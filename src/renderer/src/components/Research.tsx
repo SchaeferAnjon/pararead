@@ -12,9 +12,9 @@ import { t } from '@shared/i18n'
 
 const MODES: { kind: ResearchKind; icon: typeof MessagesSquare; title: string; desc: string; ph: string; tries: string[] }[] = [
   { kind: 'ask', icon: MessagesSquare, title: t('问文献库'), desc: t('只看你库里的论文回答，带出处'), ph: t('问你的文献库，比如「库里哪些论文比较过这几种方法的延迟？」'), tries: [t('库里这些论文主要在解决哪几类问题？'), t('把最近读的几篇按方法分成几类，各举一篇')] },
-  { kind: 'find', icon: Telescope, title: t('找论文'), desc: t('说想找什么，去全网检索并挑出来'), ph: t('想找什么论文？比如「2022 年后有开源代码的存内乘法器」'), tries: [t('近三年这个方向引用最多的综述'), t('有开源代码、能复现的相关工作')] },
-  { kind: 'guide', icon: Network, title: t('学习指南'), desc: t('把一个方向的概念理成一张图'), ph: t('想入门哪个方向？比如「存内计算」'), tries: [t('我库里论文所在的这个方向'), t('这个领域的基本概念和常用方法')] },
-  { kind: 'review', icon: ScrollText, title: t('写综述报告'), desc: t('定计划、检索、读摘要、成文'), ph: t('输入研究课题，比如「基于忆阻器的存内乘法器」'), tries: [] }
+  { kind: 'find', icon: Telescope, title: t('查找论文'), desc: t('说明要查找什么，在全网检索并筛选'), ph: t('想查找什么论文？如「2022 年后有开源代码的存内乘法器」'), tries: [t('近三年这个方向引用最多的综述'), t('有开源代码、能复现的相关工作')] },
+  { kind: 'guide', icon: Network, title: t('学习指南'), desc: t('把一个方向的概念理成一张图'), ph: t('想入门哪个方向？如「存内计算」'), tries: [t('我库里论文所在的这个方向'), t('这个领域的基本概念和常用方法')] },
+  { kind: 'review', icon: ScrollText, title: t('写综述报告'), desc: t('定计划、检索、读摘要、成文'), ph: t('输入研究课题，如「基于忆阻器的存内乘法器」'), tries: [] }
 ]
 const MODE = Object.fromEntries(MODES.map((m) => [m.kind, m])) as Record<ResearchKind, (typeof MODES)[number]>
 
@@ -152,7 +152,7 @@ function NewSession(props: { papers: Paper[]; folders: Folder[]; sideHidden: boo
 
 const stageName = (s: string): string =>
   ({
-    在文献库里找相关论文: t('在文献库里找相关论文'),
+    '在文献库中搜索相关论文': t('在文献库中搜索相关论文'),
     读论文: t('读论文'),
     '理解需求，拆成检索词': t('理解需求，拆成检索词'),
     检索: t('检索'),
@@ -456,7 +456,7 @@ function Answer(props: { m: ResearchMessage; kind: ResearchKind; title: string; 
         <div className="acts">
           <button
             className="icon-btn"
-            title={t('复制')}
+            title={t('拷贝')}
             onClick={() => {
               void navigator.clipboard.writeText(m.content)
             }}
@@ -477,7 +477,7 @@ function SourceList(props: { sources: Source[]; title: string; onOpen: (n: numbe
       <div className="sec-t">{props.title}</div>
       <div className="srcl">
         {shown.map((x) => (
-          <button className="r" key={x.n} onClick={() => props.onOpen(x.n)} title={x.paperId ? t('在 ParaRead 里打开') : t('在浏览器里打开')}>
+          <button className="r" key={x.n} onClick={() => props.onOpen(x.n)} title={x.paperId ? t('在 ParaRead 中打开') : t('在浏览器中打开')}>
             <span className="num hint" style={{ width: 22 }}>
               [{x.n}]
             </span>

@@ -1,7 +1,7 @@
 {
   "name": "pararead",
   "productName": "ParaRead",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "private": true,
   "description": "读英文论文：重排成好读的版面、逐段对照翻译、划词解释、AI 问答",
   "main": "./out/main/index.js",
@@ -28,6 +28,7 @@
     "@babel/traverse": "7.29.14",
     "@cn/ai-chat": "workspace:*",
     "@cn/ai-engines": "workspace:*",
+    "@cn/atomic": "workspace:*",
     "@cn/design": "workspace:*",
     "@cn/family": "workspace:*",
     "@cn/format": "workspace:*",

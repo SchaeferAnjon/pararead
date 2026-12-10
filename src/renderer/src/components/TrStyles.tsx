@@ -57,6 +57,7 @@ const PREVIEW: [string, number][][][] = [
   ],
   [
     [['Over the last few decades,', 0], ['computer architects have enjoyed', 1], ['orders of magnitude improvement in computer performance.', 2]],
+    // ui-text-keep：译文样例原文照录
     [['在过去几十年里，', 0], ['计算机架构师享受到了', 1], ['计算机性能数量级的提升。', 2]]
   ]
 ]

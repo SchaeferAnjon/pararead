@@ -10,7 +10,7 @@ declare const Office: any
 declare const Word: any
 
 const store = (): any => Office.context.document.settings
-const save = (): Promise<void> => new Promise((res, rej) => store().saveAsync((r: any) => (r.status === 'succeeded' ? res() : rej(new Error(r.error?.message ?? t('文档设置没存上'))))))
+const save = (): Promise<void> => new Promise((res, rej) => store().saveAsync((r: any) => (r.status === 'succeeded' ? res() : rej(new Error(r.error?.message ?? t('文档设置保存失败'))))))
 
 export const docItems = (): Items => (store().get('pr.items') as Items | null) ?? {}
 export const docStyle = (): WordStyle | null => (store().get('pr.style') as WordStyle | null) ?? null

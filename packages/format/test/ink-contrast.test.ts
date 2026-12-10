@@ -1,4 +1,4 @@
-// 墨水对比度（2026-11-25 用户看了 143「可以」，红 #9f2323、蓝 #1e4aa4）：十套主题 × 红 / 蓝 / 橙 / 黑 × 白板底 / 卡片底 / 便签底。
+// 墨水对比度（2026-11-25 红 #9f2323、蓝 #1e4aa4；2026-11-26 橙 #c27700、深色便签纸调暗）：十套主题 × 红 / 蓝 / 橙 / 黑 × 白板 / 卡片 / 浅色便签 / 深色便签。
 // 深色主题照 PencilKit 反亮度（darkInk）算实际画出来的颜色。主题的底色读 packages/design/src/themes.css；
 // 便签纸色取自白板装饰的 NOTE_PAPER（ink-decor.ts，Mac 的 decor.css 和 iPad 的 DecorPaint 都照它），每色三档都算、取最低。
 // 低于 3:1 的列在 LOW 里，变了这条测试就红，提醒重新看。
@@ -33,11 +33,15 @@ const PAPER_DARK = Object.values(NOTE_PAPER).flatMap((p) => p.dark)
 
 const INKS: Record<string, string> = { 黑: INK_COLORS[0], 蓝: INK_COLORS[1], 红: INK_COLORS[2], 橙: INK_COLORS[4] }
 
-/** 每套主题、每种墨水在三种底上的对比度（便签取 18 种纸色里最低的） */
+/**
+ * 每套主题、每种墨水在四种底上的对比度：白板、卡片、浅色便签（18 种纸色里最低的）、深色便签（同上）。
+ * 便签纸跟着主题走（浅色主题是浅色纸、深色主题是深色纸），另一种纸那一格也算出来对照（null 是这套主题里不会出现）
+ */
 export function inkContrastTable() {
   return SKINS.flatMap((s) =>
     Object.entries(INKS).map(([name, c]) => {
       const drawn = s.dark ? darkInk(c) : c
+      const low = (list: readonly string[]) => Math.min(...list.map((p) => ratio(drawn, p)))
       return {
         skin: s.id,
         tone: s.dark ? '深' : '浅',
@@ -45,61 +49,51 @@ export function inkContrastTable() {
         drawn,
         board: ratio(drawn, s.board),
         card: ratio(drawn, s.card),
-        note: Math.min(...(s.dark ? PAPER_DARK : PAPER_LIGHT).map((p) => ratio(drawn, p))),
+        noteLight: s.dark ? null : low(PAPER_LIGHT),
+        noteDark: s.dark ? low(PAPER_DARK) : null,
       }
     }),
   )
 }
 
-describe('墨水对比度（十套主题 × 白板底 / 卡片底 / 便签底）', () => {
+describe('墨水对比度（十套主题 × 白板 / 卡片 / 浅色便签 / 深色便签 × 红蓝橙黑）', () => {
   const table = inkContrastTable()
   const r2 = (v: number) => Math.round(v * 100) / 100
+  const NAMES = { board: '白板', card: '卡片', noteLight: '浅色便签', noteDark: '深色便签' } as const
 
-  it('色板是新值；文件里的旧红旧蓝照新值画（文件不动）', () => {
-    expect(INKS).toEqual({ 黑: '#1d2421', 蓝: '#1e4aa4', 红: '#9f2323', 橙: '#e08a00' })
+  it('色板是新值；文件里的旧红、旧蓝、旧橙照新值画（文件不动）', () => {
+    expect(INKS).toEqual({ 黑: '#1d2421', 蓝: '#1e4aa4', 红: '#9f2323', 橙: '#c27700' })
     expect(inkColor('#d64545')).toBe('#9f2323')
     expect(inkColor('#2459C6')).toBe('#1e4aa4')
+    expect(inkColor('#e08a00')).toBe('#c27700')
     expect(inkColor('#d6454580')).toBe('#9f232380')
     expect(inkColor('#12805a')).toBe('#12805a')
   })
 
-  it('红、蓝在十套主题的白板底和卡片底上都不低于 3:1（深色按 PencilKit 反亮度画出来的颜色算）', () => {
-    for (const row of table.filter((x) => x.ink === '红' || x.ink === '蓝')) {
-      expect(row.board, `${row.skin} ${row.ink} 白板`).toBeGreaterThanOrEqual(3)
-      expect(row.card, `${row.skin} ${row.ink} 卡片`).toBeGreaterThanOrEqual(3)
+  it('红、蓝、黑在十套主题的白板、卡片、便签上都不低于 3:1；橙在白板、卡片上不低于 3:1（深色按 PencilKit 反亮度画出来的颜色算）', () => {
+    for (const row of table) {
+      const keys = row.ink === '橙' ? (['board', 'card'] as const) : (['board', 'card', 'noteLight', 'noteDark'] as const)
+      for (const k of keys) {
+        const v = row[k]
+        if (v !== null) expect(v, `${row.skin} ${row.ink} ${NAMES[k]}`).toBeGreaterThanOrEqual(3)
+      }
     }
   })
 
-  it('低于 3:1 的（变了就重新看）', () => {
+  it('深色便签上：红、蓝不低于 3.1，黑不低于 8（调暗以前 5.69）', () => {
+    const dark = table.filter((x) => x.noteDark !== null)
+    for (const row of dark.filter((x) => x.ink === '红' || x.ink === '蓝')) expect(row.noteDark!).toBeGreaterThanOrEqual(3.1)
+    for (const row of dark.filter((x) => x.ink === '黑')) expect(row.noteDark!).toBeGreaterThanOrEqual(8)
+  })
+
+  it('深色便签上的字（#EDE7D3）在调暗以后的纸上更清楚：每种纸都不低于 8.9', () => {
+    for (const p of PAPER_DARK) expect(ratio('#EDE7D3', p), p).toBeGreaterThanOrEqual(8.9)
+  })
+
+  it('低于 3:1 的（变了就重新看）：只剩橙在浅色便签上', () => {
     const low = table.flatMap((x) =>
-      (['board', 'card', 'note'] as const).filter((k) => x[k] < 3).map((k) => `${x.skin}${x.tone} ${x.ink} ${{ board: '白板', card: '卡片', note: '便签' }[k]} ${r2(x[k])}`),
+      (['board', 'card', 'noteLight', 'noteDark'] as const).filter((k) => x[k] !== null && x[k]! < 3).map((k) => `${x.skin}${x.tone} ${x.ink} ${NAMES[k]} ${r2(x[k]!)}`),
     )
-    expect(low).toEqual([
-      'mint浅 橙 白板 2.5',
-      'mint浅 橙 卡片 2.69',
-      'mint浅 橙 便签 1.64',
-      'sky浅 橙 白板 2.49',
-      'sky浅 橙 卡片 2.69',
-      'sky浅 橙 便签 1.64',
-      'sakura浅 橙 白板 2.51',
-      'sakura浅 橙 卡片 2.69',
-      'sakura浅 橙 便签 1.64',
-      'lilac浅 橙 白板 2.47',
-      'lilac浅 橙 卡片 2.69',
-      'lilac浅 橙 便签 1.64',
-      'stone浅 橙 白板 2.62',
-      'stone浅 橙 卡片 2.69',
-      'stone浅 橙 便签 1.64',
-      'pine深 蓝 便签 2.14',
-      'pine深 红 便签 2.1',
-      'petrol深 蓝 便签 2.14',
-      'petrol深 红 便签 2.1',
-      'cocoa深 蓝 便签 2.14',
-      'cocoa深 红 便签 2.1',
-      'ink深 蓝 便签 2.14',
-      'ink深 红 便签 2.1',
-      'graphite深 蓝 便签 2.14',
-      'graphite深 红 便签 2.1',
-    ])
+    expect(low).toEqual(['mint浅 橙 浅色便签 2.15', 'sky浅 橙 浅色便签 2.15', 'sakura浅 橙 浅色便签 2.15', 'lilac浅 橙 浅色便签 2.15', 'stone浅 橙 浅色便签 2.15'])
   })
 })

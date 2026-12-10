@@ -501,7 +501,8 @@ export interface LookSkin {
 export interface LookText {
   /** 「主题」和后面那句：不跟系统时 themeHint，跟系统时 themeHintSys */
   theme: string
-  themeHint: string
+  /** 不写就不出这句（画布笔记 2026-11-27 拿掉了「点一张就换」这类旁白） */
+  themeHint?: string
   themeHintSys: string
   light: string
   dark: string
@@ -514,7 +515,7 @@ export interface LookText {
   dayUse: string
   nightUse: string
   frame: string
-  frameHint: string
+  frameHint?: string
   winBg: string
   /** 窗口背景后面那句：B 浮岛书桌时、A 照 VS Code 时 */
   winBgHintA: string
@@ -625,7 +626,7 @@ export interface AppearancePageProps<W extends string> {
   /** 能力：导入 VS Code 主题。不给就没有导入那一行，导入的主题也不能删 */
   importTheme?: { label: string; note: string; run(): Promise<void>; remove(s: LookSkin): void; removeLabel(name: string): string; removeTip: string }
   /** 能力：首页样式（画布笔记有，画布今日没有）：小标题、后面那句和下面的内容 */
-  home?: { title: string; hint: string; body: ReactNode }
+  home?: { title: string; hint?: string; body: ReactNode }
 }
 
 /**
@@ -668,7 +669,7 @@ export function AppearancePage<W extends string>(props: AppearancePageProps<W>) 
     <>
       <h4>
         {T.theme}
-        <span>{props.followSystem ? T.themeHintSys : T.themeHint}</span>
+        {(props.followSystem ? T.themeHintSys : T.themeHint) && <span>{props.followSystem ? T.themeHintSys : T.themeHint}</span>}
       </h4>
       <div role="radiogroup" aria-label={T.theme} data-row="skin">
         <div className="skins-h">{T.light}</div>
@@ -717,7 +718,7 @@ export function AppearancePage<W extends string>(props: AppearancePageProps<W>) 
 
       <h4>
         {T.frame}
-        <span>{T.frameHint}</span>
+        {T.frameHint && <span>{T.frameHint}</span>}
       </h4>
       <FramePicker label={T.frame} value={props.frame.value} tab={(props.skins.find((s) => s.id === props.current) ?? props.skins[0]!).tab} pv={props.frame.pv} a={props.frame.a} b={props.frame.b} onChange={props.frame.onChange} />
 
@@ -735,7 +736,7 @@ export function AppearancePage<W extends string>(props: AppearancePageProps<W>) 
         <>
           <h4>
             {props.home.title}
-            <span>{props.home.hint}</span>
+            {props.home.hint && <span>{props.home.hint}</span>}
           </h4>
           {props.home.body}
         </>

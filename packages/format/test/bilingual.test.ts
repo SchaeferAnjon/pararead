@@ -46,7 +46,7 @@ describe('不拍扁一格一格的表（CN-31）', () => {
   })
 })
 
-describe('存成双语笔记', () => {
+describe('保存为双语笔记', () => {
   it('网页的笔记进收件箱，名字里不能有的字换掉', () => {
     expect(webBiNotePath('Rotation matrix - Wikipedia: a/b')).toBe('收件箱/Rotation matrix - Wikipedia a b 双语.md')
   })

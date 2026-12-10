@@ -123,11 +123,11 @@ export function useComposer(onNotice: (text: string) => void): Composer {
         }
       }
       if (mats.length >= MAX_MATERIALS) {
-        notice.current(tNow('最多{n}块', { n: MAX_MATERIALS }))
+        notice.current(tNow('最多 {n} 块', { n: MAX_MATERIALS }))
         return false
       }
       if (m.kind === 'image' && images() >= MAX_PASTED) {
-        notice.current(tNow('最多{n}张', { n: MAX_PASTED }))
+        notice.current(tNow('最多 {n} 张', { n: MAX_PASTED }))
         return false
       }
       const mat = { ...m, id: ++matSeq, ...(o.doc ? { doc: o.doc } : {}) } as Mat
@@ -200,7 +200,7 @@ export function useComposer(onNotice: (text: string) => void): Composer {
       if (!imgs.length) return false
       for (const f of imgs) {
         if (images() >= MAX_PASTED) {
-          notice.current(tNow('最多{n}张', { n: MAX_PASTED }))
+          notice.current(tNow('最多 {n} 张', { n: MAX_PASTED }))
           break
         }
         try {
@@ -227,7 +227,7 @@ export function useComposer(onNotice: (text: string) => void): Composer {
     },
     async addWebImage(img) {
       if (images() >= MAX_PASTED) {
-        notice.current(tNow('最多{n}张', { n: MAX_PASTED }))
+        notice.current(tNow('最多 {n} 张', { n: MAX_PASTED }))
         return false
       }
       try {
@@ -235,13 +235,13 @@ export function useComposer(onNotice: (text: string) => void): Composer {
         const { name, label } = await chat.webImage.paste(img)
         return c.add({ kind: 'image', name, src: label, ...(/^https?:/i.test(img.url) ? { url: img.url } : {}) })
       } catch (e) {
-        notice.current(tNow('这张图没附上：{why}', { why: errText(e) }))
+        notice.current(tNow('图片未附加：{why}', { why: errText(e) }))
         return false
       }
     },
     async pickImages() {
       const room = MAX_PASTED - images()
-      if (room <= 0) return notice.current(tNow('最多{n}张', { n: MAX_PASTED }))
+      if (room <= 0) return notice.current(tNow('最多 {n} 张', { n: MAX_PASTED }))
       try {
         for (const g of await chat.aiPickImages(room)) c.add({ kind: 'image', name: g.name, src: g.label })
       } catch (e) {
@@ -269,7 +269,7 @@ export function sendText(text: string, mats: readonly Material[]): string {
 }
 
 /** 底行提示：有材料时「3段引用、2张图 · 字里的 ①② 是它们的位置」 */
-export const matsHint = (mats: readonly Material[]) => tNow('{count} · 字里的 ①② 是它们的位置', { count: countLine(mats) })
+export const matsHint = (mats: readonly Material[]) => tNow('{count}', { count: countLine(mats) })
 
 // ---------- 输入框 ----------
 
@@ -285,6 +285,8 @@ export interface Lead {
   /** × 的说法 */
   removeLabel: string
   onRemove(): void
+  /** 扩展点：点这张（× 以外）时宿主自己处理（MeetCaption：回到引用的那句字幕）；不给是展开看全文 */
+  onOpen?(): void
 }
 
 export interface AiInputProps {
@@ -332,6 +334,10 @@ export interface AiInputProps {
    * 点它 onWake（收起旁支），光标回到这里。字和材料都留着
    */
   slim?: { onWake(): void } | null
+  /** 扩展点：false 时不收图（没有「+」，贴图、拖图不接；MeetCaption 问 AI 只问字）；不给是收 */
+  images?: boolean
+  /** 扩展点：AI 现在用不了（MeetCaption 场次用完）：字打不进去、发不出去 */
+  disabled?: boolean
 }
 
 /** 开着的 AI 输入框：右键「问 AI 这张图」附进看得见的那个（网页图拖进对话） */
@@ -404,6 +410,8 @@ export function AiInput(p: AiInputProps) {
   const atOpen = !!query && atItems.length > 0 && atShut !== query.from
   const atAt = Math.min(atOn, Math.max(0, atItems.length - 1))
   useEffect(() => setAtOn(0), [query?.from, query?.q])
+  // @ 菜单：点输入框外面（网页里也算）、窗口失焦收起，同 esc：这一次 @ 接着打字也不再弹（公共的 useDismiss；esc 归输入框的键盘处理）
+  useDismiss(atOpen, [root], () => query && setAtShut(query.from), { esc: false })
   const putCaret = (at: number) => {
     prevCaret.current = at
     setCaret(at)
@@ -470,8 +478,8 @@ export function AiInput(p: AiInputProps) {
         data-testid="ai-input-slim"
         role="button"
         tabIndex={0}
-        aria-label={t('回到主对话的输入框')}
-        title={t('点这里收起旁支、回到主对话')}
+        aria-label={t('返回主对话')}
+        title={t('收起旁支')}
         onClick={go}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
@@ -488,10 +496,11 @@ export function AiInput(p: AiInputProps) {
     <>
       <div
         ref={root}
-        className={'aiin' + (p.className ? ' ' + p.className : '') + (drop ? ' hot' : '') + (p.omni || p.note ? ' with-omni' : '')}
+        className={'aiin' + (p.className ? ' ' + p.className : '') + (drop ? ' hot' : '') + (p.omni || p.note ? ' with-omni' : '') + (p.disabled ? ' off' : '')}
         data-testid="ai-input"
         data-composer=""
         onDragOver={(e) => {
+          if (p.images === false || p.disabled) return
           const file = [...e.dataTransfer.items].some((i) => i.kind === 'file' && i.type.startsWith('image/'))
           // 右栏网页里拖出来的图：带的是网址和 html（不是文件），网页开始拖时报过（宿主的 webImage.dragLive）
           const web = !file && !!chat.webImage?.dragLive() && (e.dataTransfer.types.includes('text/uri-list') || e.dataTransfer.types.includes('text/html'))
@@ -524,7 +533,7 @@ export function AiInput(p: AiInputProps) {
         {drop && (
           <div className="aiin-drop" data-testid="ai-drop-say" aria-hidden="true">
             <Icon name="file-media" size={14} />
-            {t('松手附上这张图')}
+            {t('松开以附加图片')}
           </div>
         )}
         {atOpen && <AtMenu items={atItems} on={atAt} composing={ime !== null} onPick={pickAt} onHover={setAtOn} />}
@@ -538,6 +547,7 @@ export function AiInput(p: AiInputProps) {
           rows={1}
           aria-label={t('问 AI')}
           placeholder={p.placeholder}
+          disabled={p.disabled}
           value={c.text}
           data-own={p.own ? '1' : undefined}
           onChange={(e) => {
@@ -551,6 +561,7 @@ export function AiInput(p: AiInputProps) {
           onCompositionEnd={() => setIme(null)}
           onKeyDown={onKeyDown}
           onPaste={(e) => {
+            if (p.images === false) return
             const files = imageFiles([...e.clipboardData.items].filter((i) => i.kind === 'file').map((i) => i.getAsFile()))
             if (!files.length) return
             e.preventDefault()
@@ -568,7 +579,7 @@ export function AiInput(p: AiInputProps) {
         {/* 贴成字之后：字原样在（没再打字、没发出去）就一直给，8 秒后收起 */}
         {alt && c.text === alt.after && (
           <div className="aiin-alt" data-testid="ai-paste-alt">
-            <span>{alt.files.length > 1 ? t('同时有{n}张图', { n: alt.files.length }) : t('同时有一张图')}</span>
+            <span>{alt.files.length > 1 ? t('{n} 张图片', { n: alt.files.length }) : t('1 张图片')}</span>
             <span aria-hidden="true">·</span>
             <button
               data-testid="ai-paste-alt-go"
@@ -578,24 +589,26 @@ export function AiInput(p: AiInputProps) {
                 void c.pasteAsImages(alt.at, alt.text, alt.files)
               }}
             >
-              {t('改贴图片')}
+              {t('粘贴为图片')}
             </button>
           </div>
         )}
         <div className={'ft' + (row.tight ? ' tight' : '')} ref={row.ref}>
-          <button className="pick add" aria-label={t('加图')} data-tip={t('加图')} data-side="above" onClick={() => void c.pickImages()}>
-            <Icon name="add" size={14} />
-          </button>
+          {p.images !== false && (
+            <button className="pick add" aria-label={t('添加图片')} data-tip={t('添加图片')} data-side="above" onClick={() => void c.pickImages()}>
+              <Icon name="add" size={14} />
+            </button>
+          )}
           {p.bar ?? (p.picks && (p.picks.none ? <NoAi onSetup={p.picks.none.onSetup} /> : <AiPicks {...p.picks} />))}
           <span className="k" data-testid="ai-hint">
             {hint}
           </span>
           {p.running ? (
-            <button className="send" aria-label={t('停下')} onClick={p.onStop}>
+            <button className="send" aria-label={t('停止')} onClick={p.onStop}>
               <Icon name="primitive-square" size={12} />
             </button>
           ) : (
-            <button className="send" aria-label={t('发送')} disabled={p.sendDisabled} data-tip={p.sendTip} data-side="above-left" onClick={p.onSend}>
+            <button className="send" aria-label={t('发送')} disabled={p.sendDisabled || p.disabled} data-tip={p.sendTip} data-side="above-left" onClick={p.onSend}>
               <Icon name="arrow-up" size={14} />
             </button>
           )}
@@ -662,6 +675,10 @@ export interface NoteLineProps {
   onSide(): void
   /** 点「《记进哪篇》▾」：在 at 下面弹「记进哪篇」 */
   onTarget(at: HTMLElement): void
+  /** 扩展点：没有旁支（MeetCaption 问 AI）时不画右边那颗「旁支」；不给照画 */
+  noSide?: boolean
+  /** 扩展点：记进哪篇是定死的（MeetCaption：这节课的上课记录），那一颗只是字、不能点、没有 ▾；不给照旧能点 */
+  fixedTarget?: boolean
 }
 
 
@@ -679,20 +696,30 @@ function NoteLine(p: NoteLineProps) {
   const { t } = useUi()
   return (
     <div className="ai-omni ai-note-sw" data-testid="ai-note-sw">
-      <button className="om" role="switch" aria-checked={p.main} aria-label={t('记笔记')} data-testid="ai-note-main" data-tip={t('这段对话答一条记一条，记进下面这篇')} data-side="above-start" onClick={p.onMain}>
+      <button className="om" role="switch" aria-checked={p.main} aria-label={t('记笔记')} data-testid="ai-note-main" data-tip={t('将每条回答记录到下方笔记')} data-side="above-start" onClick={p.onMain}>
         <span className="sw" aria-hidden="true" />
         <span className="nm">{t('记笔记')}</span>
       </button>
-      <button className="tgt" data-testid="ai-note-target" aria-label={t('记进哪篇')} data-tip={t('记进哪篇')} data-side="above" onClick={(e) => p.onTarget(e.currentTarget)}>
-        {p.target ? <span className="nm">{`《${noteName(p.target, 15)}》`}</span> : <span className="dim">{t('选一篇')}</span>}
-        <Icon name="chevron-down" size={12} />
-      </button>
-      <span className="gap" />
-      <span className="vr" aria-hidden="true" />
-      <button className="om" role="switch" aria-checked={p.side} aria-label={t('旁支也记')} data-testid="ai-note-side" data-tip={t('旁支答完也记进去；单条旁支在它框头上另拨')} data-side="above-end" onClick={p.onSide}>
-        <span className="sw" aria-hidden="true" />
-        <span className="nm">{t('旁支')}</span>
-      </button>
+      {p.fixedTarget ? (
+        <span className="tgt" data-testid="ai-note-target">
+          {p.target ? <span className="nm">{`《${noteName(p.target, 15)}》`}</span> : <span className="dim">{t('选择笔记')}</span>}
+        </span>
+      ) : (
+        <button className="tgt" data-testid="ai-note-target" aria-label={t('记录到笔记')} data-tip={t('记录到笔记')} data-side="above" onClick={(e) => p.onTarget(e.currentTarget)}>
+          {p.target ? <span className="nm">{`《${noteName(p.target, 15)}》`}</span> : <span className="dim">{t('选择笔记')}</span>}
+          <Icon name="chevron-down" size={12} />
+        </button>
+      )}
+      {!p.noSide && (
+        <>
+          <span className="gap" />
+          <span className="vr" aria-hidden="true" />
+          <button className="om" role="switch" aria-checked={p.side} aria-label={t('包括旁支')} data-testid="ai-note-side" data-tip={t('旁支的回答也记录到笔记；单条旁支在其标题栏设置')} data-side="above-end" onClick={p.onSide}>
+            <span className="sw" aria-hidden="true" />
+            <span className="nm">{t('旁支')}</span>
+          </button>
+        </>
+      )}
     </div>
   )
 }
@@ -713,9 +740,9 @@ export interface OmniProps {
 /** 悬停说清两种模式各能做什么（三段：开着、关着、两种都一样的） */
 export const omniTip = (engine: string) =>
   [
-    tNow('开着：和在终端里用{engine}一样，AI能读写这台Mac上的文件、跑命令、上网搜、开子Agent，不停下来问你。', { engine }),
-    tNow('关着：AI只在库里动手（新建、改写、改名、挪动、删笔记，建文件夹），不碰库外的文件、不跑命令、不上网搜。'),
-    tNow('两种都是一轮改动提交一次，能撤回；AI对话和读PDF共用这一个开关。'),
+    tNow('开启：与在终端中使用 {engine} 相同，AI 可读写本机文件、运行命令、联网搜索、启动子 Agent，无需确认。', { engine }),
+    tNow('关闭：AI 仅在库内操作（新建、编辑、重命名、移动、删除笔记，新建文件夹），不访问库外文件、不运行命令、不联网搜索。'),
+    tNow('两种模式下每轮改动提交一次，可撤销；AI 对话与读 PDF 共用此开关。'),
   ].join('\n')
 
 /**
@@ -723,7 +750,7 @@ export const omniTip = (engine: string) =>
  * 开着时轨道是强调色（开关是「选中」，强调色只给选中和标记）。
  * 那句说明放不下时整句藏起来（不省略成半截），只留开关和「全能模式」，悬停提示里有全文（英文版设计稿第 2 节）
  */
-function OmniLine(p: OmniProps) {
+export function OmniLine(p: OmniProps) {
   const { t } = useUi()
   const say = useRef<HTMLSpanElement>(null)
   const [fits, setFits] = useState(true)
@@ -738,12 +765,12 @@ function OmniLine(p: OmniProps) {
   }, [p.on, t])
   return (
     <div className="ai-omni" data-testid="ai-omni">
-      <button className="om" role="switch" aria-checked={p.on && !p.off} aria-label={t('全能模式')} disabled={p.off} data-tip={p.off ? (p.say?.disabled ?? t('还没接AI：接上API Key或Claude Code后能用')) : (p.say?.tip ?? omniTip(p.engine))} data-side="above-start" data-tip-class="tip-para" onClick={p.onToggle}>
+      <button className="om" role="switch" aria-checked={p.on && !p.off} aria-label={t('全能模式')} disabled={p.off} data-tip={p.off ? (p.say?.disabled ?? t('未连接 AI：在设置 › AI 添加 API Key 或 Claude Code')) : (p.say?.tip ?? omniTip(p.engine))} data-side="above-start" data-tip-class="tip-para" onClick={p.onToggle}>
         <span className="sw" aria-hidden="true" />
         <span className="nm">{t('全能模式')}</span>
         {/* 放不下时藏起来、照样占着那一格：宽了量得出它又放得下（composer.css 别的分支正改着，样式写在这里） */}
         <span ref={say} className="say" style={fits ? undefined : { visibility: 'hidden' }}>
-          {p.on ? (p.say?.on ?? t('能读写这台Mac上的文件、跑命令、上网')) : (p.say?.off ?? t('关着：只在库里新建、改名、挪动、删笔记'))}
+          {p.on ? (p.say?.on ?? t('可读写本机文件、运行命令、联网')) : (p.say?.off ?? t('关闭时：仅在库内新建、重命名、移动、删除笔记'))}
         </span>
       </button>
     </div>
@@ -783,7 +810,9 @@ function Shelf(p: { c: Composer; lead: Lead | null }) {
           className={'chipm lead' + (p.lead.quote !== undefined ? ' q' : ' img')}
           data-testid="reading-att"
           onClick={(e) => {
-            if (!(e.target as Element).closest('.pxx')) open('lead', e.currentTarget)
+            if ((e.target as Element).closest('.pxx')) return
+            if (p.lead!.onOpen) p.lead!.onOpen()
+            else open('lead', e.currentTarget)
           }}
         >
           {p.lead.quote !== undefined ? (
@@ -856,7 +885,7 @@ function Shelf(p: { c: Composer; lead: Lead | null }) {
               <span className="ct">{m.text}</span>
             </span>
           )}
-          <button className="pxx" aria-label={t('删掉这块')} data-tip={t('删掉这块')} data-side="above" onClick={() => c.remove(m.id)}>
+          <button className="pxx" aria-label={t('移除')} data-tip={t('移除')} data-side="above" onClick={() => c.remove(m.id)}>
             <Icon name="close" size={11} />
           </button>
         </div>
@@ -889,7 +918,7 @@ function Peek(p: { item: Mat | Lead; anchor: HTMLElement; onClose(): void }) {
   const img = 'kind' in it ? (it.kind === 'image' ? pastedUrl(it.name) : null) : (it.img ?? null)
   const src = 'kind' in it ? it.src : it.label
   return createPortal(
-    <div ref={ref} className="ai-peek" data-testid="ai-peek" data-composer-pop="" role="dialog" aria-label={t('看全文')} style={pos ?? { visibility: 'hidden' }}>
+    <div ref={ref} className="ai-peek" data-testid="ai-peek" data-composer-pop="" role="dialog" aria-label={t('查看全文')} style={pos ?? { visibility: 'hidden' }}>
       {img && <img src={img} alt={src} />}
       {quote !== null && <div className="pt">{quote}</div>}
       <div className="ps">{src}</div>
@@ -991,7 +1020,7 @@ function NoAi(p: { onSetup(): void }) {
   const { t } = useUi()
   return (
     <button className="aipk-noai" data-testid="ai-noai" onClick={p.onSetup}>
-      {t('还没接AI')}
+      {t('未连接 AI')}
     </button>
   )
 }
@@ -1014,13 +1043,13 @@ export function AiPicks(p: PicksProps) {
       look="bar"
       ids={{ family: 'ai-engine', model: 'ai-model', effort: 'ai-effort' }}
       familyMenu={t('AI 引擎')}
-      familyHead={t('谁来答')}
+      familyHead={t('AI 引擎')}
       families={p.engines.map(engineFamily)}
       value={{ family: p.pick.engine, model: p.pick.model ?? '', ...(p.pick.effort ? { effort: p.pick.effort } : {}) }}
       // Claude Code、Codex 一直有一档（没选是 High）；OpenCode 的模型不选就是它自己的默认档
       // 宿主多出来的那一家（ParaRead 设置里那家）一直有一档，没有「它自己的默认档」
-      unsetEffort={hasEffort(p.pick.engine as EngineId) || !isEngineId(p.pick.engine) ? null : { label: t('默认档'), note: t('它自己的') }}
-      effortFoot={t('只管这个对话；默认在设置 › AI「AI对话」那一行。')}
+      unsetEffort={hasEffort(p.pick.engine as EngineId) || !isEngineId(p.pick.engine) ? null : { label: t('默认'), note: t('单独设置') }}
+      effortFoot={t('仅当前对话；默认值在设置 › AI › AI 对话')}
       hideFamily={p.engine === false}
       onFamily={(id) => id && p.onEngine(id)}
       onModel={p.onModel}
@@ -1064,34 +1093,53 @@ export function MatMsg(p: { text: string; mats: Material[]; mentions?: readonly 
           <MentionText text={p.text} {...(p.mentions ? { mentions: p.mentions } : {})} plain={(s) => withDots(s, p.mats.length)} />
         </div>
       )}
-      <div className="fnl">
-        {p.mats.map((m, i) => (
-          <div key={i} className="fni" title={m.kind === 'quote' ? m.text : m.src}>
-            <span className="fn">{i + 1}</span>
-            {m.kind === 'image' ? (
-              <>
-                <img src={pastedUrl(m.name)} alt={m.src} />
-                <span className="fs">{m.src}</span>
-              </>
-            ) : (
-              <>
-                <span className="fq">{m.text}</span>
-                {/* 网页上引的：来源是回到那一段的链接（右栏网页滚到那几句、亮一下） */}
-                {m.url && chat.openQuoteSource ? (
-                  <>
-                    <span className="fs">·</span>
-                    <button className="fs back" data-testid="mat-back" title={tNow('回到网页里这一段')} onClick={() => chat.openQuoteSource!(m.url!, m.text)}>
-                      {`${m.src} ↩`}
-                    </button>
-                  </>
-                ) : (
-                  <span className="fs">{`· ${m.src}`}</span>
-                )}
-              </>
-            )}
-          </div>
-        ))}
-      </div>
+      <MatRows
+        className="fnl"
+        rows={p.mats.map((m) => (m.kind === 'image' ? { kind: 'image', src: m.src, img: pastedUrl(m.name) } : { kind: 'quote', text: m.text, src: m.src, ...(m.url ? { url: m.url } : {}) }))}
+        {...(chat.openQuoteSource ? { onBack: chat.openQuoteSource } : {})}
+      />
+    </div>
+  )
+}
+
+/** 材料列表的一行：引用（原文、来源、网页上引的带网址）或图（img 是画出来用的地址） */
+export type MatRow = { kind: 'quote'; text: string; src: string; url?: string } | { kind: 'image'; src: string; img: string }
+
+/**
+ * 材料一行一条（发出去的那一条气泡里、读 PDF 笔记里问题条下面）：编号圆点 + 引用原文「· 来源」或 36 高小图 + 来源。
+ * 一行放不下时原文和来源各自末尾省略号、谁短谁先拿够（composer.css 的 .mat-rows），不撑宽外面那一层；悬停写全文（data-tip，同输入框顶上那张卡的写法）。
+ * onBack：网页上引的那块，来源是回到那一段的按钮（右栏网页滚到那几句、亮一下）
+ */
+export function MatRows(p: { rows: readonly MatRow[]; className?: string; onBack?(url: string, text: string): void }) {
+  const { t } = useUi()
+  return (
+    <div className={'mat-rows' + (p.className ? ' ' + p.className : '')}>
+      {p.rows.map((m, i) => (
+        <div key={i} className="fni" data-tip={m.kind === 'quote' ? t('{src}：{text}', { src: m.src, text: m.text }) : m.src} data-side="below-left">
+          <span className="fn">{i + 1}</span>
+          {m.kind === 'image' ? (
+            <>
+              <img src={m.img} alt={m.src} />
+              <span className="fs">{m.src}</span>
+            </>
+          ) : (
+            <>
+              <span className="fq">{m.text}</span>
+              {m.url && p.onBack ? (
+                <>
+                  <span className="fs mid">·</span>
+                  <button className="fs back" data-testid="mat-back" data-tip={`${m.src}\n${t('在网页中定位')}`} data-tip-class="tip-para" data-side="below-left" onClick={() => p.onBack!(m.url!, m.text)}>
+                    <span className="bt">{m.src}</span>
+                    <span className="ar">{' ↩'}</span>
+                  </button>
+                </>
+              ) : (
+                <span className="fs">{`· ${m.src}`}</span>
+              )}
+            </>
+          )}
+        </div>
+      ))}
     </div>
   )
 }
@@ -1107,7 +1155,7 @@ function answerSelection(list: HTMLElement | null): { text: string; rect: DOMRec
   if (!a || a !== at(sel.focusNode) || !list.contains(a)) return null
   const text = sel.toString().replace(/\s+/g, ' ').trim()
   if (text.length < 2) return null
-  return { text, rect: sel.getRangeAt(0).getBoundingClientRect(), src: a.closest<HTMLElement>('[data-src]')?.dataset.src ?? tNow('AI的回答') }
+  return { text, rect: sel.getRangeAt(0).getBoundingClientRect(), src: a.closest<HTMLElement>('[data-src]')?.dataset.src ?? tNow('AI 的回答') }
 }
 
 /**

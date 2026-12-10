@@ -124,7 +124,7 @@ export function AgentPage(props: { project: Project | null; sideHidden: boolean;
   if (!p)
     return (
       <div className="lib-empty">
-        <Empty icon={<FlaskConical size={32} strokeWidth={1.5} />} title={t('没找到这个项目')} text={t('可能被移走或删了。在左边新建一个研究项目。')} />
+        <Empty icon={<FlaskConical size={32} strokeWidth={1.5} />} title={t('未找到此项目')} text={t('可能已被移走或删除。在左侧新建研究项目。')} />
       </div>
     )
 
@@ -262,7 +262,7 @@ export function AgentPage(props: { project: Project | null; sideHidden: boolean;
             }}
           />
         ) : (
-          <h1 className="page-title" onDoubleClick={() => setRenaming(true)} title={t('双击改名')}>
+          <h1 className="page-title" onDoubleClick={() => setRenaming(true)} title={t('双击重命名')}>
             {p.name}
           </h1>
         )}
@@ -319,9 +319,9 @@ export function AgentPage(props: { project: Project | null; sideHidden: boolean;
                 <div className="ai-hero" style={{ fontSize: 'var(--fs-xl)' }}>
                   {t('在「{0}」里做研究', p.name)}
                 </div>
-                <div className="hint">{t('Agent 能读写这个项目文件夹、跑代码、查你的文献库和全网文献。跑命令前会先问你。')}</div>
+                <div className="hint">{t('Agent 可读写此项目文件夹、运行代码、检索文献库和全网文献。运行命令前会先确认。')}</div>
                 <div className="sugg" style={{ marginTop: 8 }}>
-                  {[t('把文献库里和这个课题相关的论文找出来，每篇写三行笔记，存成 notes.md'), t('读一篇论文的实验部分，用 Python 复现它的主要表格'), t('全网找近三年的相关工作，列成表存成 related.csv')].map((q) => (
+                  {[t('从文献库中查找与此课题相关的论文，每篇写三行笔记，保存为 notes.md'), t('读一篇论文的实验部分，用 Python 复现它的主要表格'), t('全网检索近三年的相关工作，整理成表保存为 related.csv')].map((q) => (
                     <button className="s" key={q} onClick={() => setInput(q)}>
                       {q}
                     </button>
@@ -517,7 +517,7 @@ function ProjectSettings(props: { project: Project; onClose: () => void; onSaved
         <textarea id="ins" className="input area" rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder={t('每次都告诉 Agent 的话：研究课题、用什么语言写代码、结果放哪个文件夹、要注意什么')} />
         <div className="callout">
           <ShieldCheck size={14} />
-          <span>{t('Agent 只能读写这个项目文件夹；跑命令前都会问你，「这一轮都允许」只管当前这一轮。')}</span>
+          <span>{t('Agent 只能读写此项目文件夹；运行命令前都会确认，「本轮全部允许」只对当前这一轮有效。')}</span>
         </div>
       </div>
       <div className="m-ft">

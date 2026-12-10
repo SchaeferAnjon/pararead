@@ -214,10 +214,10 @@ export function ChatToc(props: {
         {items.map((it, i) => (fit.slim && it.kind === 'h' ? null : <i key={i} className={mark(it) + (i === cur ? ' on' : '')} />))}
       </div>
       {open && (
-        <nav className="chat-tocpop" aria-label={t('这段对话的目录')} data-part="对话目录浮层" /* 不翻：data-part 是 e2e、设计复审认的 */>
+        <nav className="chat-tocpop" aria-label={t('对话目录')} data-part="对话目录浮层" /* 不翻：data-part 是 e2e、设计复审认的 */>
           <div className="hd">
             <span>{t('这段对话 · {n} 问', { n: asks })}</span>
-            <span>{t('↑↓ 选 · ↵ 跳过去')}</span>
+            <span>{t('↑↓ 选择 · ↵ 跳转')}</span>
           </div>
           <div className="rows" ref={rows}>
             {items.map((it, i) => (

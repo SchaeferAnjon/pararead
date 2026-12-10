@@ -159,7 +159,7 @@ function One(props: { paper: Paper; settings: SettingsView; folders: Folder[]; o
               </>
             )}
             <dt>{t('文件夹')}</dt>
-            <dd>{p.folders.length ? p.folders.map((id) => props.folders.find((f) => f.id === id)).filter((f): f is Folder => !!f).map((f) => folderPath(props.folders, f)).join('、') : t('没放进文件夹')}</dd>
+            <dd>{p.folders.length ? p.folders.map((id) => props.folders.find((f) => f.id === id)).filter((f): f is Folder => !!f).map((f) => folderPath(props.folders, f)).join('、') : t('未添加到文件夹')}</dd>
             <dt>{t('添加于')}</dt>
             <dd className="num">{new Date(p.createdAt).toLocaleDateString('zh-CN')}</dd>
             {p.pageCount > 0 && (
@@ -170,7 +170,7 @@ function One(props: { paper: Paper; settings: SettingsView; folders: Folder[]; o
             )}
             {!!stats?.total && (
               <>
-                <dt>{t('读了')}</dt>
+                <dt>{t('已读时长')}</dt>
                 <dd className="num">{fmtDuration(stats.total)}</dd>
               </>
             )}
@@ -179,13 +179,13 @@ function One(props: { paper: Paper; settings: SettingsView; folders: Folder[]; o
       </div>
       {isLink && (
         <div className="insp-link">
-          <div className="il-t">{t('这篇只存了信息，还没有 PDF')}</div>
-          <div className="il-d">{t('多半是要订阅才能下载的论文。在学校网络里，或者用学校账号登录出版社页面，就能下 PDF；下好以后补上，或者直接把 PDF 拖到这里。用浏览器插件在出版社页面点一下，也会补进这一条。')}</div>
+          <div className="il-t">{t('这篇只保存了信息，尚无 PDF')}</div>
+          <div className="il-d">{t('多为需要订阅才能下载的论文。在学校网络中，或用学校账户登录出版社页面，即可下载 PDF；下载后补上，或直接将 PDF 拖到这里。在出版社页面点击浏览器插件，也会补到这一条。')}</div>
           <div className="il-b">
             {landing && (
               <a className="btn" href={landing} target="_blank" rel="noreferrer">
                 <ExternalLink size={15} />
-                {t('去出版社页面下载')}
+                {t('在出版社页面下载')}
               </a>
             )}
             <button className="btn primary" disabled={attaching} onClick={() => void attach()}>
@@ -205,7 +205,7 @@ function One(props: { paper: Paper; settings: SettingsView; folders: Folder[]; o
         {p.kind === 'pdf' && (
           <button className="btn ghost" onClick={() => props.onOpen(p.id, 'pdf')}>
             <FileText size={16} />
-            <span className="ellipsis">{t('看原文')}</span>
+            <span className="ellipsis">{t('查看原文')}</span>
           </button>
         )}
         <span className="spacer" />
@@ -228,7 +228,7 @@ function GlancePane(props: { g: Glance | null | undefined; busy: boolean; err: s
       <div className="callout">
         <Sparkles size={14} />
         <div style={{ flex: 1 }}>
-          <div style={{ color: 'var(--text)' }}>{t('还没生成速览')}</div>
+          <div style={{ color: 'var(--text)' }}>{t('尚未生成速览')}</div>
           <div>{t('AI 读一遍全文，写出一句话总结、研究问题、方法和关键词，问一次 AI。')}</div>
           {props.err && <div style={{ color: 'var(--red)', marginTop: 4 }}>{t('生成失败：')}{props.err}</div>}
           <button className="btn sm" style={{ marginTop: 8 }} disabled={props.busy || !props.canGen} onClick={props.onGen}>
@@ -309,7 +309,7 @@ function AbstractPane(props: { paper: Paper; lang: string }) {
       <div>
         <button className="btn ghost sm" style={{ marginLeft: -8 }} disabled={!tr} onClick={() => setShowTr((v) => !v)}>
           {tr ? <Languages size={14} /> : <span className="spin spin-12" />}
-          {!tr ? t('翻译中…') : showTr ? t('看原文') : t('看译文')}
+          {!tr ? t('翻译中…') : showTr ? t('查看原文') : t('查看译文')}
         </button>
       </div>
     </>
@@ -317,7 +317,7 @@ function AbstractPane(props: { paper: Paper; lang: string }) {
 }
 
 function NotesPane(props: { notes: Annotation[] }) {
-  if (!props.notes.length) return <div className="hint">{t('还没有高亮和笔记。阅读时选中文字，点色点或「笔记」。')}</div>
+  if (!props.notes.length) return <div className="hint">{t('尚无高亮和笔记。阅读时选中文字，点色点或「笔记」。')}</div>
   return (
     <div>
       {props.notes.map((a) => (
@@ -350,7 +350,7 @@ function Multi(props: { papers: Paper[]; onAsk: () => void }) {
         <div>
           <h3 className="num">{t('已选 {0} 篇', ps.length)}</h3>
           <div className="meta num" style={{ marginTop: 4 }}>
-            {[unread ? t('都还没读') : '', years.length ? (Math.min(...years) === Math.max(...years) ? `${years[0]}` : t('{0} 到 {1}', Math.min(...years), Math.max(...years))) : ''].filter(Boolean).join(' · ')}
+            {[unread ? t('全部未读') : '', years.length ? (Math.min(...years) === Math.max(...years) ? `${years[0]}` : t('{0} 到 {1}', Math.min(...years), Math.max(...years))) : ''].filter(Boolean).join(' · ')}
           </div>
         </div>
         <div className="srcl">
@@ -370,7 +370,7 @@ function Multi(props: { papers: Paper[]; onAsk: () => void }) {
         )}
         <div className="callout">
           <MessagesSquare size={14} />
-          <span>{t('「一起问 AI」会把这 {0} 篇放进同一个对话，比如问它们各自怎么做、结论有什么不同。', ps.length)}</span>
+          <span>{t('「一起问 AI」会把这 {0} 篇添加到同一个对话，如问它们各自的方法、结论有何不同。', ps.length)}</span>
         </div>
         <div>
           <button className="btn" onClick={props.onAsk}>

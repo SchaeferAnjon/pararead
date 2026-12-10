@@ -52,7 +52,7 @@ export function TrBanner(props: { inst: BabelInstallState | null; state: LayoutT
         {inst.phase === 'failed' && (
           <div className="tb-err">
             <span className="dot err sm" />
-            {t('没装成：{0}', inst.error ?? '')}
+            {t('安装失败：{0}', inst.error ?? '')}
           </div>
         )}
         <div className="tb-actions">
@@ -144,12 +144,12 @@ export function PendingCard(props: { n: number; inst: BabelInstallState | null; 
     )
   }
   // 「翻成对照」那张卡露着：页上只写灰字，不重复按钮
-  if (state.paused && !state.started) return <div className="tr-pend-card muted">{t('第 {0} 页还没翻', n)}</div>
+  if (state.paused && !state.started) return <div className="tr-pend-card muted">{t('第 {0} 页尚未翻译', n)}</div>
   if (state.paused)
     return (
       <div className="tr-pend-card">
         <Languages size={14} />
-        <span className="tp-text">{t('第 {0} 页还没翻', n)}</span>
+        <span className="tp-text">{t('第 {0} 页尚未翻译', n)}</span>
         <button className="text-btn" onClick={() => void api.layoutTrResume(props.paperId)}>
           {t('继续翻译')}
         </button>

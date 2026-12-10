@@ -42,7 +42,7 @@ export interface Family {
 }
 
 /** 三条路的组名（设计页第 4 节：组名写谁付钱） */
-const ROUTE_HEAD = () => ({ cli: tNow('本机命令行 · 订阅'), api: tNow('API Key · 按用量'), local: tNow('本机模型 · 不花钱') })
+const ROUTE_HEAD = () => ({ cli: tNow('本机命令行 · 订阅'), api: tNow('API Key · 按用量'), local: tNow('本机模型 · 免费') })
 
 /** 家前面多出来的一项：跟默认、按顺序（翻译） */
 export interface FamilyLead {
@@ -89,17 +89,17 @@ export interface AiPickerProps {
 /** 谁来答这一列的一家（task-m55m7）：右边写版本和在哪找到（没找到、运行不了灰掉），自查出问题的标红 */
 export function engineFamily(e: ChatEngine): Family {
   const bad = e.health?.state === 'bad' ? problemText(e.health.problems) : undefined
-  const where = e.path || !e.broken ? e.where : tNow('运行不了')
+  const where = e.path || !e.broken ? e.where : tNow('不可用')
   // API Key：「Key · 钥匙串」/「没填 Key」；本机模型：「本机 · 3个模型」/「没找到」（task-587os）
   const note =
     e.route === 'api'
       ? e.path
         ? tNow('Key · 钥匙串')
-        : tNow('没填Key')
+        : tNow('未设置 Key')
       : e.route === 'local'
         ? e.path
-          ? tNow('本机 · {n}个模型', { n: e.models.filter((m) => m.id).length })
-          : tNow('没找到')
+          ? tNow('本机 · {n} 个模型', { n: e.models.filter((m) => m.id).length })
+          : tNow('未找到')
         : e.path && e.version
           ? `${e.version} · ${where}`
           : where
@@ -170,8 +170,8 @@ export function AiPicker(p: AiPickerProps) {
         onToggle={toggle}
         onClose={close}
         look={p.look}
-        label={p.label ? t('{name}用哪一家', { name: p.label }) : t('选 AI 引擎')}
-        tip={fam?.warn ? warnTip(fam) : box ? undefined : fam ? t('谁来答：{name}', { name: fam.name ?? fam.label }) : t('谁来答')}
+        label={p.label ? t('{name}使用的引擎', { name: p.label }) : t('选 AI 引擎')}
+        tip={fam?.warn ? warnTip(fam) : box ? undefined : fam ? t('AI 引擎：{name}', { name: fam.name ?? fam.label }) : t('AI 引擎')}
         testid={p.ids.family}
         className={box ? 'fam' + (fam ? '' : ' lead') : 'eng'}
         warn={fam?.warn}
@@ -204,7 +204,7 @@ export function AiPicker(p: AiPickerProps) {
         onToggle={toggle}
         onClose={close}
         look={p.look}
-        label={p.label ? t('{name}用哪个模型', { name: p.label }) : t('选模型')}
+        label={p.label ? t('{name} · 模型', { name: p.label }) : t('选模型')}
         tip={box ? undefined : t('模型')}
         testid={p.ids.model}
         className="mdl"
@@ -226,15 +226,15 @@ export function AiPicker(p: AiPickerProps) {
         onToggle={toggle}
         onClose={close}
         look={p.look}
-        label={p.label ? t('{name}想多久', { name: p.label }) : t('选想多久（effort）')}
-        tip={box ? undefined : t('想多久（effort）')}
+        label={p.label ? t('{name} · 推理强度', { name: p.label }) : t('选择推理强度')}
+        tip={box ? undefined : t('推理强度')}
         testid={p.ids.effort}
         className="eff"
         width={280}
-        menuLabel={t('想多久（effort）')}
+        menuLabel={t('推理强度')}
         menu={
           <>
-            <div className="mh">{t('想多久（effort）')}</div>
+            <div className="mh">{t('推理强度')}</div>
             {p.unsetEffort && (
               <button className="it" role="menuitemradio" aria-checked={!p.value.effort} onClick={() => (close(), p.onEffort(null))}>
                 <span className="ck">{!p.value.effort && <Icon name="check" size={14} />}</span>
@@ -259,7 +259,7 @@ export function AiPicker(p: AiPickerProps) {
   }
   if (!box) return <>{segs}</>
   return (
-    <div className={'aipk' + (fam ? '' : ' leading')} role="group" aria-label={p.label ? t('{name}用哪个AI', { name: p.label }) : t('用哪个AI')}>
+    <div className={'aipk' + (fam ? '' : ' leading')} role="group" aria-label={p.label ? t('{name} · AI 引擎', { name: p.label }) : t('AI 引擎')}>
       {segs}
     </div>
   )
@@ -371,7 +371,7 @@ function FamilyMenu(p: AiPickerProps & { current: string | null; close(): void }
   if (which)
     return (
       <>
-        <div className="mh">{t('指定哪一家装在哪')}</div>
+        <div className="mh">{t('指定安装位置')}</div>
         {p.families.filter((f) => !f.route || f.route === 'cli').map((f) => (
           <button key={f.id} className="it" role="menuitem" data-tip={f.title} data-side="left" onClick={() => (p.close(), p.locate!(f.id))}>
             <span className="ck" />
@@ -442,7 +442,7 @@ function FamilyMenu(p: AiPickerProps & { current: string | null; close(): void }
             }}
           >
             <span className="ck" />
-            {t('装在别处？指定位置…')}
+            {t('指定安装位置…')}
           </button>
         </>
       )}
@@ -468,7 +468,7 @@ function ModelMenu(p: { family: Family; value: string; /** 选着的不在拉到
   return (
     <>
       <div className="mh">{t('{name}的模型', { name: p.family.name ?? p.family.label })}</div>
-      {long && <input ref={find} className="aipk-find" placeholder={t('找模型（{n} 个）', { n: p.family.models.length })} aria-label={t('找模型')} value={q} onChange={(e) => setQ(e.currentTarget.value)} />}
+      {long && <input ref={find} className="aipk-find" placeholder={t('搜索模型（{n} 个）', { n: p.family.models.length })} aria-label={t('搜索模型')} value={q} onChange={(e) => setQ(e.currentTarget.value)} />}
       <div className="aipk-list">
         {p.current && p.value && !q && (
           <button className="it" role="menuitemradio" aria-checked="true" title={p.value} onClick={p.close}>
@@ -476,7 +476,7 @@ function ModelMenu(p: { family: Family; value: string; /** 选着的不在拉到
               <Icon name="check" size={14} />
             </span>
             <span className="nm">{p.current}</span>
-            <span className="r">{t('这次没拉到')}</span>
+            <span className="r">{t('获取失败')}</span>
           </button>
         )}
         {shown.map((m) => {
@@ -492,7 +492,7 @@ function ModelMenu(p: { family: Family; value: string; /** 选着的不在拉到
             </div>
           )
         })}
-        {!shown.length && <div className="sub">{t('没有叫这个的')}</div>}
+        {!shown.length && <div className="sub">{t('无匹配结果')}</div>}
       </div>
       {p.family.pulled && <div className="sub foot">{p.family.pulled}</div>}
     </>

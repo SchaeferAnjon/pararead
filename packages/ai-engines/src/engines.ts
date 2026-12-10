@@ -133,7 +133,7 @@ function need(id: CliId): string {
 
 const withHistory = (r: EngineRun, fresh: boolean) => (fresh && r.history ? `${r.history}\n\n${r.prompt}` : r.prompt)
 
-const aborted = () => Object.assign(new Error(t('停下了')), { name: 'AbortError' })
+const aborted = () => Object.assign(new Error(t('已停止')), { name: 'AbortError' })
 
 /**
  * 没答完（停下、出错、步数到上限）也带上会话号：已经做了的几步、读过的东西都在这个会话里，
@@ -382,7 +382,7 @@ function runClaude(exe: string, args: string[], prompt: string, r: EngineRun): P
         }
       } else if (m.type === 'result') {
         if (m.subtype === 'success' && !m.is_error) result = m.result ?? ''
-        else error = (m.subtype === 'success' ? m.result : m.subtype) || t('不知道为什么')
+        else error = (m.subtype === 'success' ? m.result : m.subtype) || t('未知原因')
       }
     }
 
@@ -397,16 +397,16 @@ function runClaude(exe: string, args: string[], prompt: string, r: EngineRun): P
     })
     child.stderr!.setEncoding('utf8')
     child.stderr!.on('data', (d: string) => (stderr = (stderr + d).slice(-4000)))
-    child.on('error', (e) => finish(() => reject(new Error(t('{name} 启动不了：{error}', { name: exe, error: e.message })))))
+    child.on('error', (e) => finish(() => reject(new Error(t('无法启动 {name}：{error}', { name: exe, error: e.message })))))
     child.on('close', (code) =>
       finish(() => {
         onLine(buf)
         if (r.signal.aborted) return reject(tagSession(aborted(), session))
         const why = stderr.trim().split('\n').slice(-3).join(' ')
-        const reason = error === 'error_max_turns' ? t('步数到了上限') : error
-        if (error) return reject(tagSession(new Error(why ? t('Claude Code 没答完：{reason}（{why}）', { reason, why }) : t('Claude Code 没答完：{reason}', { reason })), session))
+        const reason = error === 'error_max_turns' ? t('已达步数上限') : error
+        if (error) return reject(tagSession(new Error(why ? t('Claude Code 未完成回答：{reason}（{why}）', { reason, why }) : t('Claude Code 未完成回答：{reason}', { reason })), session))
         if (result === null && !text) {
-          return reject(tagSession(new Error(code ? (why ? t('Claude Code 退出了（{code}）：{why}', { code, why }) : t('Claude Code 退出了（{code}）', { code })) : t('Claude Code 没有回答。确认这台 Mac 上的 Claude Code 已经登录（终端里运行 claude）。')), session))
+          return reject(tagSession(new Error(code ? (why ? t('Claude Code 已退出（{code}）：{why}', { code, why }) : t('Claude Code 已退出（{code}）', { code })) : t('Claude Code 没有返回回答。请确认本机 Claude Code 已登录（在终端运行 claude）。')), session))
         }
         if (!streamed && result) r.onText(result)
         resolve({ text: streamed ? text.trim() : (result ?? ''), session })
@@ -494,7 +494,7 @@ export function codexStep(item: Record<string, unknown> | undefined, done: boole
       const command = Array.isArray(item.command) ? item.command.join(' ') : String(item.command ?? '')
       const code = typeof item.exitCode === 'number' ? item.exitCode : 0
       if (done && status === 'ok' && code !== 0) return { ...base, status: 'err', tool: 'Bash', input: { command }, detail: t('退出码 {n}', { n: code }) }
-      return { ...base, tool: 'Bash', input: { command }, ...(status === 'err' ? { detail: st === 'declined' ? t('没放行') : t('没跑成') } : {}) }
+      return { ...base, tool: 'Bash', input: { command }, ...(status === 'err' ? { detail: st === 'declined' ? t('未允许') : t('运行失败') } : {}) }
     }
     case 'fileChange': {
       const changes = (Array.isArray(item.changes) ? item.changes : []) as { path?: string; kind?: { type?: string } }[]
@@ -502,7 +502,7 @@ export function codexStep(item: Record<string, unknown> | undefined, done: boole
       const tool = first?.kind?.type === 'add' ? 'Write' : first?.kind?.type === 'delete' ? 'Delete' : 'Edit'
       // 一次改好几个文件：步骤行写第一个，paths 是全部（这一轮结束时分清哪些是 AI 改的）
       const paths = changes.flatMap((c) => (typeof c.path === 'string' && c.path ? [c.path] : []))
-      return { ...base, tool, input: { file_path: first?.path ?? '', ...(paths.length > 1 ? { paths } : {}) }, ...(status === 'err' ? { detail: st === 'declined' ? t('没放行') : t('没改成') } : {}) }
+      return { ...base, tool, input: { file_path: first?.path ?? '', ...(paths.length > 1 ? { paths } : {}) }, ...(status === 'err' ? { detail: st === 'declined' ? t('未允许') : t('修改失败') } : {}) }
     }
     case 'webSearch':
       return { ...base, tool: 'WebSearch', input: { query: String(item.query ?? '') } }
@@ -626,17 +626,17 @@ export function codexEngine(command?: string, prefix: string[] = []): Engine {
             if (step) r.onStep(step)
           } else if (method === 'error' && !params.willRetry) {
             off()
-            reject(new Error(t('Codex 出错了：{error}', { error: (params.error as { message?: string })?.message ?? t('不知道为什么') })))
+            reject(new Error(t('Codex 出错：{error}', { error: (params.error as { message?: string })?.message ?? t('未知原因') })))
           } else if (method === 'turn/completed') {
             off()
             const turn = params.turn as { status?: string; error?: { message?: string } | null }
-            if (turn.status === 'failed') reject(new Error(t('Codex 没答完：{error}', { error: turn.error?.message ?? '' })))
+            if (turn.status === 'failed') reject(new Error(t('Codex 未完成回答：{error}', { error: turn.error?.message ?? '' })))
             else resolve()
           }
         })
         void p.exited.then(() => {
           off()
-          reject(new Error(t('Codex 退出了：{error}', { error: p.lastError.split('\n').slice(-2).join(' ') })))
+          reject(new Error(t('Codex 已退出：{error}', { error: p.lastError.split('\n').slice(-2).join(' ') })))
         })
       })
       const stop = () => turnId && void p.request('turn/interrupt', { threadId, turnId }).catch(() => undefined)
@@ -863,14 +863,14 @@ export function acpEngine(o: AcpOptions): Engine {
           st.now = { model: want }
         }
       } catch (e) {
-        throw new Error(t('{name} 换不成模型 {model}：{error}', { name: label, model: want, error: (e as Error).message }))
+        throw new Error(t('{name} 无法切换到模型 {model}：{error}', { name: label, model: want, error: (e as Error).message }))
       }
     }
     if (st.via !== 'config' || !st.effortOpt) return
     const effort = r.effort && st.efforts.includes(r.effort) ? r.effort : st.first.effort
     if (!effort || effort === st.now.effort) return
     await p.request('session/set_config_option', { sessionId, configId: st.effortOpt, value: effort }).catch((e) => {
-      throw new Error(t('{name} 换不成这一档 {effort}：{error}', { name: label, effort, error: (e as Error).message }))
+      throw new Error(t('{name} 无法切换推理强度 {effort}：{error}', { name: label, effort, error: (e as Error).message }))
     })
     st.now = { ...st.now, effort }
   }
@@ -996,7 +996,7 @@ export function acpEngine(o: AcpOptions): Engine {
             if (!st || (status !== 'completed' && status !== 'failed')) return
             steps.delete(id)
             const said = Array.isArray(u.content) ? (u.content as { content?: { text?: unknown } }[]).map((c) => (typeof c.content?.text === 'string' ? c.content.text : '')).join('\n') : ''
-            onStep({ ...st.step, status: status === 'failed' ? 'err' : 'ok', ...(status === 'failed' ? { detail: firstLine(said) || t('没做成') } : {}) })
+            onStep({ ...st.step, status: status === 'failed' ? 'err' : 'ok', ...(status === 'failed' ? { detail: firstLine(said) || t('失败') } : {}) })
           })
         const stop = () => p.notify('session/cancel', { sessionId: sid })
         r.signal.addEventListener('abort', stop)
@@ -1076,7 +1076,7 @@ export const geminiEngine = () =>
     },
     // 用到时才取（跟界面语言）
     get loginHint() {
-      return t('Gemini 还没登录：在终端里运行一次 gemini，选「Log in with Google」，或者设好 GEMINI_API_KEY')
+      return t('Gemini 未登录：在终端运行 gemini，选「Log in with Google」，或设置 GEMINI_API_KEY')
     },
     // 没登录时 gemini --acp 要等一分钟才报错，先看有没有登录凭据
     loggedIn: () => geminiLoggedIn(),
@@ -1102,6 +1102,6 @@ export const opencodeEngine = () =>
     // 全能模式都放行（给了 beforeTool 时跑命令、改文件那几样来问）；关着 OpenCode 自己改文件、跑命令、上网一律不许，改笔记走我们的工具
     env: (mode) => ({ OPENCODE_CONFIG_CONTENT: opencodeConfig(mode) }),
     get loginHint() {
-      return t('OpenCode 还没登录：在终端里运行 opencode auth login')
+      return t('OpenCode 未登录：在终端运行 opencode auth login')
     },
   })

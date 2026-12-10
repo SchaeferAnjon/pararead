@@ -183,7 +183,7 @@ interface Line {
 
 export async function ccStream(o: CcCall, onDelta?: (text: string) => void): Promise<string> {
   const cli = await findClaude()
-  if (!cli) throw new GlmError(t('这台电脑上没找到 Claude Code（claude 命令）：装好并登录后，到设置里点「重新检测」'))
+  if (!cli) throw new GlmError(t('本机未找到 Claude Code（claude 命令）：安装并登录后，在设置中点「重新检测」'))
   const { system, content } = toPrompt(o.messages, o.tools)
   mkdirSync(o.dir, { recursive: true })
   const sysFile = join(o.dir, `${randomUUID()}.txt`)

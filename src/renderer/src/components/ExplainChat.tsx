@@ -30,7 +30,7 @@ export function ExplainTurns(props: { a: Annotation; live: Live | null; onToChat
       {turns.length > 0 && !props.live && (
         <button className="text-btn ex-tochat" onClick={props.onToChat}>
           <MessageSquareShare size={14} />
-          {t('放到 AI 问答里接着聊')}
+          {t('添加到 AI 问答继续对话')}
         </button>
       )}
     </div>

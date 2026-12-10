@@ -80,15 +80,15 @@ function kindText(kind: ProblemKind, whats: string[]): string {
   const n = whats.length
   switch (kind) {
     case 'flag':
-      return n === 1 ? t('有一个参数不认了：{list}', { list: ws }) : t('有{n}个参数不认了：{list}', { n, list: ws })
+      return n === 1 ? t('有 1 个参数无法识别：{list}', { list: ws }) : t('有 {n} 个参数无法识别：{list}', { n, list: ws })
     case 'value':
-      return t('参数的值不认了：{list}', { list: ws })
+      return t('参数值无法识别：{list}', { list: ws })
     case 'method':
-      return t('接口变了：{list} 没有了', { list: ws })
+      return t('接口已变更：{list} 已移除', { list: ws })
     case 'format':
-      return t('输出格式变了：{list}', { list: ws })
+      return t('输出格式已变更：{list}', { list: ws })
     case 'feature':
-      return t('全能模式关着时关不掉：{list}', { list: ws })
+      return t('全能模式关闭时无法关闭：{list}', { list: ws })
   }
 }
 
@@ -110,9 +110,9 @@ export function problemText(problems: EngineProblem[]): string {
 
 /** 设置 › AI 那一行、引擎菜单里写的：「2.1.330 · 能用」「2.2.0 · 有一个参数不认了：--xxx，AI 对话可能出错」 */
 export function healthText(h: EngineHealth): string {
-  if (h.state === 'unknown') return h.note ? t('{v} · 没查成：{note}', { v: h.version, note: h.note }) : t('{v} · 没查成', { v: h.version })
-  if (h.state === 'ok') return t('{v} · 能用', { v: h.version })
-  if (h.state === 'warn') return t('{v} · 能用（{problems}）', { v: h.version, problems: problemText(h.problems) })
+  if (h.state === 'unknown') return h.note ? t('{v} · 检查失败：{note}', { v: h.version, note: h.note }) : t('{v} · 检查失败', { v: h.version })
+  if (h.state === 'ok') return t('{v} · 可用', { v: h.version })
+  if (h.state === 'warn') return t('{v} · 可用（{problems}）', { v: h.version, problems: problemText(h.problems) })
   return `${h.version} · ${problemText(h.problems)}`
 }
 
@@ -137,8 +137,8 @@ export function whenText(at: number, now = Date.now()): string {
  * 这次没拉成再说一句为什么；一次都没拉到是「自带的几个」
  */
 export function pulledText(o: { at?: number; err?: string; since: number; now?: number }): string {
-  if (!o.at) return o.err ? t('没拉到（{err}），用的是自带的几个', { err: o.err }) : t('自带的几个，还没拉')
-  if (o.at >= o.since && !o.err) return t('刚拉的')
+  if (!o.at) return o.err ? t('获取失败（{err}），使用内置列表', { err: o.err }) : t('内置列表，尚未获取')
+  if (o.at >= o.since && !o.err) return t('刚刚获取')
   const when = whenText(o.at, o.now)
-  return o.err ? t('上次拉的 {when}，这次没拉到（{err}）', { when, err: o.err }) : t('上次拉的 {when}', { when })
+  return o.err ? t('上次获取于 {when}，本次失败（{err}）', { when, err: o.err }) : t('上次获取于 {when}', { when })
 }

@@ -14,7 +14,7 @@ function fakeEngine(id: EngineId, log: string[]): Engine {
 
 const FOUND: Record<CliId, CliFound> = {
   claude: { path: '/fake/claude', where: '~/.local/bin' },
-  codex: { path: null, where: '没找到', hint: '装一下' },
+  codex: { path: null, where: '未找到', hint: '装一下' },
   gemini: { path: null, where: '/opt/homebrew/bin', broken: '跑不了', hint: '重装' },
   opencode: { path: '/fake/opencode', where: '~/.opencode/bin' },
 }
@@ -38,15 +38,15 @@ describe('createEngines', () => {
     expect(list.map((e) => e.id)).toEqual(ALL_IDS)
     const by = Object.fromEntries(list.map((e) => [e.id, e]))
     expect(by.claude).toMatchObject({ label: 'Claude Code', route: 'cli', path: '/fake/claude', where: '~/.local/bin' })
-    expect(by.codex).toMatchObject({ path: null, where: '没找到', hint: '装一下' })
+    expect(by.codex).toMatchObject({ path: null, where: '未找到', hint: '装一下' })
     expect(by.codex!.models.map((m) => m.id)).toContain('gpt-9')
     expect(by.gemini).toMatchObject({ path: null, broken: '跑不了' })
     expect(by.anthropic).toMatchObject({ route: 'api', path: 'api:anthropic', where: '', tail: '5678' })
-    expect(by.openai).toMatchObject({ path: null, where: '没填Key' })
+    expect(by.openai).toMatchObject({ path: null, where: '未设置 Key' })
     expect(by.openai!.tail).toBeUndefined()
     expect(by.ollama).toMatchObject({ route: 'local', path: 'local:ollama' })
     expect(by.ollama!.models.map((m) => m.id)).toEqual(['qwen3:8b'])
-    expect(by.lmstudio).toMatchObject({ path: null, where: '没找到' })
+    expect(by.lmstudio).toMatchObject({ path: null, where: '未找到' })
     // Claude Code 自带的几个模型、默认那个的 effort
     expect(by.claude!.models.length).toBeGreaterThan(1)
     expect(by.claude!.efforts.length).toBeGreaterThan(0)

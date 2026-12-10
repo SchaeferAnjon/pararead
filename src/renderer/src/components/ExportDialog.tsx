@@ -86,7 +86,7 @@ export function ExportDialog(props: { id: string; onClose: () => void }) {
           {!ready ? (
             <div className="callout warn">
               <Info size={14} />
-              <span>{t('这篇还没重排好，重排好以后才能导出。')}</span>
+              <span>{t('这篇尚未完成重排，重排后才能导出。')}</span>
             </div>
           ) : (
             layout !== 'src' && (

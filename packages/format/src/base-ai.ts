@@ -331,6 +331,7 @@ export function aiAsk(d: AiColDef, col: string, rec: BaseRec, options: string[],
     '只回答这一格的内容本身：不要解释你在做什么，不要客套，不要用代码块包起来。用这条笔记的语言回答。'
   const files = attached.filter((a) => a.text.trim())
   const prompt = [
+    // ui-text-keep：写给 AI 的提示词，不在界面上
     '命令：数据库AI列',
     `列名：${col}`,
     `要求：${d.prompt}`,

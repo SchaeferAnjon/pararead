@@ -151,7 +151,7 @@ describe.skipIf(process.platform === 'win32')('一批翻不成：只标那几页
     lt.focus('p', 1, TOTAL)
     const s = await settle(lt, 'p')
     lt.stop()
-    expect([s.error, s.errorRaw]).toEqual(['翻译服务的 Key 不对或没登录', expect.stringMatching(/401/)])
+    expect([s.error, s.errorRaw]).toEqual(['翻译服务的 Key 无效或未登录', expect.stringMatching(/401/)])
     expect(runs().length).toBe(1)
   }, 60_000)
 })

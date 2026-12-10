@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { commitAll, commitPaths, currentBranch, git, headState, gitPath, init, isRepo, lastCommitOf, log, parseStatus, remote, revert, revertPaths, setRemote, status } from '../src'
+import { commitAll, commitPaths, commitPending, withCommitLock, currentBranch, git, headState, gitPath, init, isRepo, lastCommitOf, log, parseStatus, remote, revert, revertPaths, setRemote, status } from '../src'
 
 let dir: string
 beforeEach(async () => {
@@ -18,6 +18,25 @@ it('新库：是仓库、分支 main、没有提交', async () => {
   expect(await currentBranch(dir)).toBe('main')
   expect(await log(dir)).toEqual([])
   expect(await isRepo(tmpdir())).toBe(false)
+})
+
+it('放在别的仓库下面的文件夹不算仓库（2026-11-26 收件箱：空文件夹当库、上层是仓库，软件拿上层的仓库用，提交了上层的文件）', async () => {
+  writeFileSync(join(dir, '上层的文件.txt'), '上层\n')
+  mkdirSync(join(dir, '笔记/新库'), { recursive: true })
+  const sub = join(dir, '笔记/新库')
+  expect(await isRepo(sub)).toBe(false)
+  // 软件这时给它建自己的仓库：建完它就是仓库，状态和提交只管它自己，上层的文件不进来
+  await init(sub)
+  expect(await isRepo(sub)).toBe(true)
+  await git(sub, ['config', 'user.name', 'Test'])
+  await git(sub, ['config', 'user.email', 'test@example.com'])
+  expect(await status(sub)).toEqual([])
+  writeFileSync(join(sub, '第一篇.md'), '# 第一篇\n')
+  await commitAll(sub, '第一篇')
+  expect((await log(sub))[0]!.files.map((f) => f.path)).toEqual(['第一篇.md'])
+  // 路径写法不同（多一个 /、经过 .. ）也认得是同一个文件夹
+  expect(await isRepo(join(dir, '笔记/../笔记/新库/'))).toBe(true)
+  expect(await isRepo(join(dir, '笔记'))).toBe(false)
 })
 
 it('状态、提交、历史里有改了哪些文件（中文文件名不转义）', async () => {
@@ -76,7 +95,7 @@ it('只提交 AI 改的那几个文件；撤回是一次反向提交', async () 
   expect(existsSync(join(dir, 'new.md'))).toBe(false)
   expect(readFileSync(join(dir, 'b.md'), 'utf8')).toBe('b 用户正在改\n')
   // 撤回的说明是中文「撤回」+ 原来那次的说明（以前是 git 自己的英文「Revert "…"」）
-  expect((await log(dir, 1))[0]!.subject).toBe('撤回AI：加一行')
+  expect((await log(dir, 1))[0]!.subject).toBe('撤销AI：加一行')
 })
 
 it('提交完到取提交号之间别处又提交了一次（视频条存字幕全文）：返回的还是自己那次，不是最新那次', async () => {
@@ -108,13 +127,13 @@ it('自动提交把 AI 改的和别处的字一起收进去了：找得到是哪
   expect((await log(dir, 1, auto!))[0]!.subject).toBe('更新 3 个文件')
   // 之后日记又写了一句（没提交）
   writeFileSync(join(dir, '日记.md'), '今天\n下午\n晚上\n')
-  const r = await revertPaths(dir, auto!, ['白板.md', 'AI新的.md'], '撤回AI：存成卡片')
+  const r = await revertPaths(dir, auto!, ['白板.md', 'AI新的.md'], '撤销AI：存成卡片')
   expect(readFileSync(join(dir, '白板.md'), 'utf8')).toBe('卡一\n')
   expect(existsSync(join(dir, 'AI新的.md'))).toBe(false)
   expect(readFileSync(join(dir, '日记.md'), 'utf8')).toBe('今天\n下午\n晚上\n')
   const [c] = await log(dir, 1)
   expect(c!.hash).toBe(r)
-  expect(c!.subject).toBe('撤回AI：存成卡片')
+  expect(c!.subject).toBe('撤销AI：存成卡片')
   expect(c!.files.map((f) => f.path).sort()).toEqual(['AI新的.md', '白板.md'])
   expect(await status(dir)).toEqual([{ code: ' M', path: '日记.md' }])
   // 白板之后又被改过同一处：打不回去，什么都不动
@@ -122,7 +141,7 @@ it('自动提交把 AI 改的和别处的字一起收进去了：找得到是哪
   const again = await commitAll(dir, '又加回来')
   writeFileSync(join(dir, '白板.md'), '卡一改了\nAI 的卡改了\n')
   await commitAll(dir, '又改')
-  await expect(revertPaths(dir, again!, ['白板.md'], '撤回')).rejects.toThrow('撤回不了')
+  await expect(revertPaths(dir, again!, ['白板.md'], '撤回')).rejects.toThrow('无法撤销：之后这几处又被修改过，需要手动处理。')
   expect(readFileSync(join(dir, '白板.md'), 'utf8')).toBe('卡一改了\nAI 的卡改了\n')
 })
 
@@ -178,7 +197,7 @@ it('撤回可以给自己的提交说明；同一行两边改的不是同一处�
   writeFileSync(join(dir, 'a.md'), '一行：新链接 后来打的字\n')
   await commitAll(dir, '更新 1 个文件：a')
   // 不给 resolve：按行合不了，照旧报错、什么都不动
-  await expect(revert(dir, h)).rejects.toThrow('撤回不了')
+  await expect(revert(dir, h)).rejects.toThrow('无法撤销：之后这几处又被修改过，需要手动处理。')
   expect(readFileSync(join(dir, 'a.md'), 'utf8')).toBe('一行：新链接 后来打的字\n')
   // 给 resolve（按字合并）：撤得回，说明是给的那句
   const fine = (base: string, ours: string, theirs: string) => (base === '一行：新链接\n' && ours === '一行：新链接 后来打的字\n' && theirs === '一行：旧链接\n' ? '一行：旧链接 后来打的字\n' : null)
@@ -257,8 +276,8 @@ describe('同步途中的库（git:state 不抛「HEAD is not a symbolic ref」�
     await forked()
     await expect(git(dir, ['rebase', 'other'])).rejects.toThrow()
     expect(existsSync(join(dir, '.git', 'rebase-merge'))).toBe(true)
-    // 以前 git:state 就是这一步抛的
-    await expect(currentBranch(dir)).rejects.toThrow(/not a symbolic ref/)
+    // 以前 git:state 就是这一步抛的（「ref HEAD is not a symbolic ref」）；现在说清是停在变基的半路上
+    await expect(currentBranch(dir)).rejects.toThrow(/库正在变基/)
     expect(await headState(dir)).toEqual({ branch: 'main', busy: 'rebase' })
     expect((await status(dir)).map((s) => s.path)).toEqual(['a.md'])
     await git(dir, ['rebase', '--abort'])
@@ -272,5 +291,58 @@ describe('同步途中的库（git:state 不抛「HEAD is not a symbolic ref」�
     await git(dir, ['merge', '--abort'])
     await git(dir, ['checkout', '-q', '--detach', 'HEAD~1'])
     expect(await headState(dir)).toEqual({ branch: null, busy: null })
+  })
+})
+
+// 2026-11-26「AI 这一轮提交没成功」：AI 删了一篇、改了一篇，自动提交先把它们（连删除）收走了；AI 这一轮结束时又改了一下，
+// 按自己的清单再提交，清单里那篇删掉的已经不在工作区、暂存区、上一次提交里，以前 git commit 报 pathspec did not match，「再提交一次」也一样
+describe('别的提交先把一部分收走了，再按清单提交（AI提交撞车）', () => {
+  it('清单里有已经被提交走的删除：照样提交剩下的改动，不报 pathspec', async () => {
+    writeFileSync(join(dir, '读书清单.md'), '# 读书清单\n')
+    writeFileSync(join(dir, 'Spaced repetition is an.md'), '剪藏\n')
+    await commitAll(dir, '起点')
+    writeFileSync(join(dir, '读书清单.md'), '# 读书清单\n- 一\n')
+    rmSync(join(dir, 'Spaced repetition is an.md'))
+    // 自动提交收走了 AI 改的这两处
+    await commitPending(dir)
+    // AI 这一轮又改了一下
+    writeFileSync(join(dir, '读书清单.md'), '# 读书清单\n- 一\n- 二\n')
+    const hash = await commitPaths(dir, ['读书清单.md', 'Spaced repetition is an.md'], 'AI：收拾剪藏')
+    expect(hash).toMatch(/^[0-9a-f]{40}$/)
+    expect((await log(dir, 1))[0]!.files.map((f) => f.path)).toEqual(['读书清单.md'])
+    expect(await status(dir)).toEqual([])
+  })
+
+  it('清单里的全被提交走了：返回 null（界面照「已经记进历史」说），不报错', async () => {
+    writeFileSync(join(dir, 'a.md'), 'a\n')
+    await commitAll(dir, '起点')
+    rmSync(join(dir, 'a.md'))
+    await commitPending(dir)
+    expect(await commitPaths(dir, ['a.md'], 'AI：删 a')).toBeNull()
+    expect(await lastCommitOf(dir, ['a.md'])).toBe((await git(dir, ['rev-parse', 'HEAD'])).trim())
+  })
+
+  it('同一个库的提交排队：自动提交和按清单的提交同时来，各提交各的、都不报错，AI 的那几个在 AI 那一次里', async () => {
+    writeFileSync(join(dir, '起点.md'), '起点\n')
+    await commitAll(dir, '起点')
+    for (let i = 0; i < 20; i++) writeFileSync(join(dir, `ai${i}.md`), `${i}\n`)
+    writeFileSync(join(dir, '用户.md'), '用户的字\n')
+    const order: string[] = []
+    const ai = withCommitLock(dir, async () => {
+      order.push('ai 开始')
+      await new Promise((r) => setTimeout(r, 200))
+      const h = await commitPaths(dir, Array.from({ length: 20 }, (_, i) => `ai${i}.md`), 'AI：二十篇')
+      order.push('ai 完')
+      return h
+    })
+    const auto = commitPending(dir).then((h) => (order.push('自动提交完'), h))
+    const [ha, hp] = await Promise.all([ai, auto])
+    expect(order).toEqual(['ai 开始', 'ai 完', '自动提交完'])
+    expect(ha).toMatch(/^[0-9a-f]{40}$/)
+    expect(hp).toMatch(/^[0-9a-f]{40}$/)
+    const subjects = (await log(dir, 3)).map((c) => c.subject)
+    expect(subjects[1]).toBe('AI：二十篇')
+    expect((await log(dir, 2))[1]!.files).toHaveLength(20)
+    expect((await log(dir, 1))[0]!.files.map((f) => f.path)).toEqual(['用户.md'])
   })
 })

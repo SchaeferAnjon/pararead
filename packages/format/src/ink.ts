@@ -96,13 +96,13 @@ export const INK_PENS: Record<string, string> = {
  * 笔盘的颜色（浅色下的值，文件里也记这个；深色主题照 darkInk 画）：墨水 5 色、荧光笔 3 色（设计页 134「每套主题配 5 色墨水 + 3 色荧光笔」，
  * 颜色取自 design/ipad-ink/README.md）。十套主题共用这一份：文件里记的是颜色本身，换主题、换设备不变；深色五套由 darkInk 校准
  */
-export const INK_COLORS = ['#1d2421', '#1e4aa4', '#9f2323', '#12805a', '#e08a00'] as const
+export const INK_COLORS = ['#1d2421', '#1e4aa4', '#9f2323', '#12805a', '#c27700'] as const
 
 /**
  * 改过色值的墨水（2026-11-25 用户看了 143「可以」：深色主题下红、蓝在深色卡上太暗，照设计复审改成红 #9f2323、蓝 #1e4aa4，
- * 接受浅色下红偏砖红）：文件里记着旧值的笔（#d64545、#2459c6）文件一个字节不动，画的时候照新值画（inkColor）；改色时写新值
+ * 接受浅色下红偏砖红；2026-11-26 橙 #e08a00 → #c27700，浅色主题下在白板、卡片上够 3:1）：文件里记着旧值的笔（#d64545、#2459c6、#e08a00）文件一个字节不动，画的时候照新值画（inkColor）；改色时写新值
  */
-export const INK_RENAMED: Readonly<Record<string, string>> = { '#d64545': '#9f2323', '#2459c6': '#1e4aa4' }
+export const INK_RENAMED: Readonly<Record<string, string>> = { '#d64545': '#9f2323', '#2459c6': '#1e4aa4', '#e08a00': '#c27700' }
 
 /** 画这一笔用的颜色（浅色下）：旧色值换成新的，带透明度的保留透明度；别的原样 */
 export function inkColor(c: string): string {
@@ -619,13 +619,19 @@ export interface InkMergeResult {
   text: string
   /** 两边都改了同一行的有几处（取了后改的那一版） */
   clashes: number
+  /**
+   * 一边擦了、另一边改了的笔有几笔：一边整笔删掉、另一边改了（留改过的），一边擦断、另一边整笔删掉（留擦剩的几段）；
+   * 一边擦断、另一边改了算在 clashes 里。
+   * 同步时真冲突数 = clashes + erased（task-urq7b，规则文件 queue/urq7b-sync-spec.md 第二节）
+   */
+  erased: number
 }
 
 /** 两台设备都改了这块白板的笔迹：按编号三方合并（规矩见文件开头第四条）；keep 是 t 一样时留哪边 */
 export function mergeInk(base: string, local: string, remote: string, keep: 'local' | 'remote'): InkMergeResult {
-  if (local === remote) return { text: local, clashes: 0 }
-  if (local === base) return { text: remote, clashes: 0 }
-  if (remote === base) return { text: local, clashes: 0 }
+  if (local === remote) return { text: local, clashes: 0, erased: 0 }
+  if (local === base) return { text: remote, clashes: 0, erased: 0 }
+  if (remote === base) return { text: local, clashes: 0, erased: 0 }
   const [aText, bText] = keep === 'local' ? [local, remote] : [remote, local]
   const O = byKey(parseInk(base))
   const Ad = parseInk(aText)
@@ -633,6 +639,8 @@ export function mergeInk(base: string, local: string, remote: string, keep: 'loc
   const A = byKey(Ad)
   const B = byKey(Bd)
   let clashes = 0
+  /** 一边整笔删了、另一边改了的笔（留了改过的） */
+  const erasedKeys = new Set<string>()
   /** 合好的每个键用哪一行（undefined 是删了） */
   const pick = new Map<string, InkLine | undefined>()
   for (const k of new Set([...O.keys(), ...A.keys(), ...B.keys()])) {
@@ -643,8 +651,10 @@ export function mergeInk(base: string, local: string, remote: string, keep: 'loc
     if (ta === tb) pick.set(k, a)
     else if (ta === to) pick.set(k, b)
     else if (tb === to) pick.set(k, a)
-    else if (!a || !b) pick.set(k, a ?? b)
-    else {
+    else if (!a || !b) {
+      pick.set(k, a ?? b)
+      if ((a ?? b)!.kind === 'stroke') erasedKeys.add(k)
+    } else {
       clashes++
       pick.set(k, timeOf(b) > timeOf(a) ? b : a)
     }
@@ -677,9 +687,15 @@ export function mergeInk(base: string, local: string, remote: string, keep: 'loc
     }
     const [pieces, other] = pa ? [pa, B] : [pb!, A]
     const x = other.get(k)
-    if (x?.kind !== 'stroke' || textOf(x) === textOf(o)) continue
+    // 一边擦断、另一边整笔擦掉：留擦剩的几段（照旧），记一处真冲突（task-urq7b 规则文件第二节）
+    if (!x) {
+      erasedKeys.add(k)
+      continue
+    }
+    if (x.kind !== 'stroke' || textOf(x) === textOf(o)) continue
     // 另一边改了这一笔：它不回来，改的颜色、组、笔种换到擦剩的几段上
     clashes++
+    erasedKeys.delete(k)
     pick.set(k, undefined)
     for (const pk of pieces) {
       const l = pick.get(pk)
@@ -731,7 +747,7 @@ export function mergeInk(base: string, local: string, remote: string, keep: 'loc
   // 组行只在 base 里有（拿回来的）：weave 已经按 base 的先后放好
   const lines = order.map((k) => pick.get(k)!)
   const end = lines.length ? '\n' : ''
-  return { text: lines.length ? lines.map(textOf).join('\n') + end : '', clashes }
+  return { text: lines.length ? lines.map(textOf).join('\n') + end : '', clashes, erased: erasedKeys.size }
 }
 
 // ---------------------------------------------------------------- 深色主题下的颜色

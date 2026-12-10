@@ -421,7 +421,7 @@ links:
     expect(unplaceUnit(one, splitDoc(one).placed[0]!)).toBe('## 一\n\n甲\n')
   })
 
-  it('删一张卡：这段连编号行一起删，连着它的线也去掉；复制一份：紧跟在后面，空白处的换新编号错开 24', () => {
+  it('删一张卡：这段连编号行一起删，连着它的线也去掉；复制：紧跟在后面，空白处的换新编号错开 24', () => {
     const b = splitDoc(B)
     const k1 = b.columns.find((c) => c.title === '出发前')!.cards[1]!
     const gone = removeUnit(B, k1)

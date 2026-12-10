@@ -9,11 +9,11 @@ import { useToast } from '../lib/ui'
 import { CLAUDE_CODE_DOCS, logoOf, TARGET_LANGS } from './SettingsPage'
 
 const STEPS = (): [string, string][] => [
-  [t('欢迎'), t('看一眼怎么用')],
+  [t('欢迎'), t('查看用法')],
   [t('AI'), t('选怎么用 AI')],
   [t('语言'), t('读什么、翻成什么')],
   [t('重排'), t('装本地引擎')],
-  [t('导入'), t('放进第一篇论文')]
+  [t('导入'), t('添加第一篇论文')]
 ]
 
 // 首次引导：左边步骤清单（能点着跳），右边一屏一件事，底部「上一步 / 先跳过 / 继续」。照会议字幕的引导。
@@ -171,10 +171,10 @@ function AiStep({ s, onPricing }: { s: SettingsView; onPricing: () => void }) {
           <div className="ct2">
             <Star size={14} /> {t('会员')} <span className="tag accent sm">{t('省心')}</span>
           </div>
-          <div className="cd2">{m.isMember ? t('你已经是会员，AI 走会员通道，不用 Key') : t('不用申请 Key，装好就能用；{0} / 月，随时取消', price)}</div>
+          <div className="cd2">{m.isMember ? t('你已经是会员，AI 走会员通道，不用 Key') : t('无需申请 Key，安装后即可使用；{0} / 月，随时取消', price)}</div>
           {mode === 'member' && !m.isMember && (
             <span className="btn sm" style={{ marginTop: 8 }} onClick={onPricing}>
-              {t('看看会员')}
+              {t('查看会员')}
             </span>
           )}
         </div>
@@ -210,7 +210,7 @@ function AiStep({ s, onPricing }: { s: SettingsView; onPricing: () => void }) {
               <div className="line" style={{ marginTop: 8 }} onClick={(e) => e.stopPropagation()}>
                 {prov.local ? (
                   <span className="hint" style={{ flex: 1 }}>
-                    {!cli ? t('正在找…') : !cli.found ? t('这台电脑上没找到 claude 命令。') : cli.loggedIn === false ? t('还没登录：在终端里运行 claude auth login，再点「验证」') : t('找到了，版本 {0}', cli.version)}
+                    {!cli ? t('正在查找…') : !cli.found ? t('本机未找到 claude 命令。') : cli.loggedIn === false ? t('未登录：在终端中运行 claude auth login，再点「验证」') : t('已找到，版本 {0}', cli.version)}
                   </span>
                 ) : (
                   <>
@@ -247,12 +247,12 @@ function AiStep({ s, onPricing }: { s: SettingsView; onPricing: () => void }) {
                       {t('怎么安装')}
                     </a>
                   ) : (
-                    t('用的是你自己装好、登录了的 Claude Code 和它的订阅，不用 Key')
+                    t('使用你已安装并登录的 Claude Code 及其订阅，无需 Key')
                   )
                 ) : (
                   prov.keyPage && (
                     <a href={prov.keyPage} target="_blank" rel="noreferrer" className="text-btn" style={{ padding: 0 }} onClick={(e) => e.stopPropagation()}>
-                      {t('去 {0} 拿 Key', prov.name)}
+                      {t('在 {0} 获取 Key', prov.name)}
                     </a>
                   )
                 )}
@@ -312,13 +312,13 @@ function LangStep({ s }: { s: SettingsView }) {
 }
 
 export const PHASE_NAME = (): Record<MineruInstallState['phase'], string> => ({
-  none: t('还没装'),
+  none: t('未安装'),
   uv: t('下载安装工具'),
   python: t('准备 Python 环境'),
   packages: t('下载 MinerU 和 PyTorch'),
   models: t('下载识别模型'),
-  done: t('装好了'),
-  failed: t('没装成')
+  done: t('已安装'),
+  failed: t('安装失败')
 })
 
 export function useMineruInstall(): MineruInstallState | null {
@@ -336,7 +336,7 @@ function ReflowStep({ s }: { s: SettingsView }) {
   return (
     <>
       <h2>{t('重排引擎')}</h2>
-      <div className="lead">{t('论文导入后转成网页，才能逐段对照和划词。精细重排用本地的 MinerU：公式转成 LaTeX，表格能复制，论文不出电脑。')}</div>
+      <div className="lead">{t('论文导入后转成网页，才能逐段对照和划词。精细重排使用本机的 MinerU：公式转成 LaTeX，表格可拷贝，论文不离开本机。')}</div>
       <div className="choice on" style={{ cursor: 'default' }}>
         <Layers size={18} />
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -346,13 +346,13 @@ function ReflowStep({ s }: { s: SettingsView }) {
                 <span className="ok-t">
                   <Check size={14} />
                 </span>{' '}
-                {t('MinerU 已经装好')}
+                {t('MinerU 已安装')}
               </div>
               <div className="cd2 mono ellipsis">{s.mineruPath.replace(/^\/Users\/[^/]+/, '~')}</div>
             </>
           ) : (
             <>
-              <div className="ct2">{working ? t('正在下载 MinerU：{0}', PHASE_NAME()[st.phase]) : st?.phase === 'failed' ? t('MinerU 没装成') : t('下载 MinerU（约 2.2 GB）')}</div>
+              <div className="ct2">{working ? t('正在下载 MinerU：{0}', PHASE_NAME()[st.phase]) : st?.phase === 'failed' ? t('MinerU 安装失败') : t('下载 MinerU（约 2.2 GB）')}</div>
               {working && (
                 <>
                   <span className="bar accent" style={{ margin: '8px 0 6px' }}>
@@ -374,7 +374,7 @@ function ReflowStep({ s }: { s: SettingsView }) {
           )}
         </div>
       </div>
-      {!s.mineruInstalled && <div className="callout">{t('不用等它：下载在后台进行，可以继续下一步。装好之前导入的论文先用简单重排（只有文字），装好后自动换成精细的。')}</div>}
+      {!s.mineruInstalled && <div className="callout">{t('无需等待：下载在后台进行，可继续下一步。安装完成前导入的论文先用简单重排（仅文字），安装后自动换成精细重排。')}</div>}
     </>
   )
 }
@@ -405,8 +405,8 @@ function ImportStep(props: { onDone: (then?: 'zotero') => void }) {
   }
   return (
     <>
-      <h2>{t('放进第一篇论文')}</h2>
-      <div className="lead">{t('拖 PDF 进来，或者从你原来用的软件搬过来。也可以先跳过，之后在文献库右上角「导入」。')}</div>
+      <h2>{t('添加第一篇论文')}</h2>
+      <div className="lead">{t('拖入 PDF，或从原来使用的应用导入。也可先跳过，之后在文献库右上角「导入」。')}</div>
       <button
         className={'onb-drop' + (drag ? ' on' : '')}
         onClick={() => void imp()}

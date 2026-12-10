@@ -36,7 +36,7 @@ try {
     await win.locator('.col-right textarea').press('Enter')
     for (let i = 0; i < 240 && st.done === was && !st.err; i++) await sleep(500)
     await sleep(300)
-    return { text: st.text, reasoning: st.reasoning.length, err: st.err, badge: (await win.locator('.col-right [data-testid=pr-answer]').last().locator('.think-row').count()) > 0 }
+    return { text: st.text, reasoning: st.reasoning.length, err: st.err, badge: (await win.locator('.col-right [data-testid=pr-answer]').last().locator('.pr-think').count()) > 0 }
   }
   // 从输入框底行「想多久」的菜单里选一档
   const setLevel = async (name) => {

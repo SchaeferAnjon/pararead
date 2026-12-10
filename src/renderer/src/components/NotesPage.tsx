@@ -96,7 +96,7 @@ export function NotesPage(props: { sideHidden: boolean; onOpen: (paperId: string
         <span className="spacer" />
         <Segmented className="sm" value={only} onChange={setFilter} options={[{ value: 'all', label: t('全部') }, { value: 'noted', label: t('有批注的') }, { value: 'confused', label: LABEL_NAME.confused }, { value: 'doubt', label: LABEL_NAME.doubt }]} />
         {only === 'confused' && (
-          <button className="btn primary" disabled={picked.size < 2 || panel?.kind === 'group'} title={picked.size < 2 ? t('勾上两条以上还没懂的') : undefined} onClick={startGroup}>
+          <button className="btn primary" disabled={picked.size < 2 || panel?.kind === 'group'} title={picked.size < 2 ? t('勾选两条以上未懂的') : undefined} onClick={startGroup}>
             <Layers size={16} />
             {picked.size ? t('一起讲（{0}）', picked.size) : t('一起讲')}
           </button>
@@ -120,12 +120,12 @@ export function NotesPage(props: { sideHidden: boolean; onOpen: (paperId: string
               value={sub}
               onChange={(v) => (setSub(v), setPicked(new Set()))}
               options={[
-                { value: 'open', label: `${only === 'confused' ? t('还没懂') : t('还没判断')} ${openN}` },
+                { value: 'open', label: `${only === 'confused' ? t('未懂') : t('未判断')} ${openN}` },
                 { value: 'done', label: `${only === 'confused' ? t('懂了') : t('判断过的')} ${ofLabel.length - openN}` },
                 { value: 'all', label: t('全部') }
               ]}
             />
-            <span className="hint">{only === 'confused' ? t('勾上几条还没懂的，「一起讲」会先找它们共同卡在哪') : t('把质疑过的地方整理成能发给作者的问题')}</span>
+            <span className="hint">{only === 'confused' ? t('勾选几条未懂的，「一起讲」会先查找它们的共同难点') : t('把质疑过的地方整理成能发给作者的问题')}</span>
           </div>
         )}
         {panel?.kind === 'group' && (
@@ -142,7 +142,7 @@ export function NotesPage(props: { sideHidden: boolean; onOpen: (paperId: string
               </div>
             )}
             <div className="np-panel-ft">
-              <span className="hint">{t('这段讲解会存成一条笔记，挂在这 {0} 处上', groupItems.length)}</span>
+              <span className="hint">{t('这段讲解将保存为一条笔记，关联到这 {0} 处', groupItems.length)}</span>
               <span className="spacer" />
               <button className="btn ghost" onClick={() => (setPanel(null), groupItems[0] && props.onOpen(groupItems[0].paperId, groupItems[0].id))}>
                 {t('逐条再看')}
@@ -157,7 +157,7 @@ export function NotesPage(props: { sideHidden: boolean; onOpen: (paperId: string
         {panel?.kind === 'asks' && (
           <div className="np-panel" data-panel="asks">
             <h4>{t('问作者清单')}</h4>
-            <div className="hint">{t('从你判断为「质疑成立」「还要查」的地方整理；「质疑不成立」的不放进来')}</div>
+            <div className="hint">{t('从判断为「质疑成立」「还要查」的地方整理；不含「质疑不成立」的')}</div>
             {asks.length ? (
               asks.map((g) => (
                 <div key={g.paperTitle} className="np-asks">
@@ -175,7 +175,7 @@ export function NotesPage(props: { sideHidden: boolean; onOpen: (paperId: string
                 </div>
               ))
             ) : (
-              <div className="hint np-asks-empty">{t('还没有判断为成立或还要查的质疑。在论文的右栏「疑问」里过一遍，判断完的会到这里。')}</div>
+              <div className="hint np-asks-empty">{t('尚无判断为成立或还要查的质疑。在论文右栏「疑问」中逐条判断后会显示在这里。')}</div>
             )}
             <div className="np-panel-ft">
               <span className="spacer" />
@@ -187,13 +187,13 @@ export function NotesPage(props: { sideHidden: boolean; onOpen: (paperId: string
                 disabled={!asks.length}
                 onClick={() => {
                   void navigator.clipboard.writeText(askMarkdown(asks)).then(
-                    () => toast(t('复制好了，可以贴进邮件或笔记')),
-                    (e) => toast(t('没复制上：{0}', errText(e)))
+                    () => toast(t('已拷贝，可粘贴到邮件或笔记')),
+                    (e) => toast(t('拷贝失败：{0}', errText(e)))
                   )
                 }}
               >
                 <Copy size={14} />
-                {t('复制为 Markdown')}
+                {t('拷贝为 Markdown')}
               </button>
             </div>
           </div>
@@ -201,7 +201,7 @@ export function NotesPage(props: { sideHidden: boolean; onOpen: (paperId: string
         {all && !groups.length && !panel && (
           <div className="np-empty">
             <NotebookPen size={28} strokeWidth={1.5} />
-            <b>{all.length ? t('没有符合的笔记') : t('还没有笔记')}</b>
+            <b>{all.length ? t('没有符合的笔记') : t('尚无笔记')}</b>
             <span>{all.length ? t('换个词，或者切回「全部」') : t('读论文时选中文字，点颜色做高亮、点 U 划线、点「笔记」写批注，都会汇到这里')}</span>
           </div>
         )}
@@ -234,7 +234,7 @@ export function NotesPage(props: { sideHidden: boolean; onOpen: (paperId: string
                       <span className="np-chips">
                         <LabelChips a={a} />
                         {isOpen(a) && (a.explain?.misses ?? 0) > 0 && <span className="hint">{t('讲过 {0} 次', a.explain!.versions.length)}</span>}
-                        {isOpen(a) && !!a.explain?.versions.length && !a.explain.misses && <span className="hint">{t('讲解备好了')}</span>}
+                        {isOpen(a) && !!a.explain?.versions.length && !a.explain.misses && <span className="hint">{t('讲解已就绪')}</span>}
                       </span>
                     )}
                     <span className="np-quote">{a.text}</span>

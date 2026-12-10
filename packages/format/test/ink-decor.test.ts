@@ -91,7 +91,7 @@ describe('改装饰：只动那一行', () => {
     const out = printInk(deleteDecors(doc, ['tape:t2bbbbbb', 'sticker:nope']))
     expect(out).toBe(DECOR_DOC.replace(/^\{"tape":"t2bbbbbb".*\n/m, ''))
   })
-  it('放到最上面：那一行挪到文末，字不变', () => {
+  it('移到最上层：那一行挪到文末，字不变', () => {
     const out = printInk(raiseDecor(doc, 'sticker', 's1cccccc'))
     const line = lines.find((l) => l.includes('s1cccccc'))!
     expect(out).toBe(DECOR_DOC.replace(line + '\n', '') + line + '\n')
@@ -131,8 +131,8 @@ describe('两台设备都改了：装饰行按编号三方合并', () => {
     const c = byName('一边删了贴纸、另一边挪了它：留挪过的')
     expect(inkDecors(parseInk(mergeInk(c.base, c.local, c.remote, 'local').text)).find((d) => d.id === 's1cccccc')).toMatchObject({ x: 520 })
   })
-  it('一边放到最上面、另一边写了一笔：贴纸在最上面，新笔也在', () => {
-    const c = byName('一边放到最上面、另一边写了一笔')
+  it('一边移到最上层、另一边写了一笔：贴纸在最上面，新笔也在', () => {
+    const c = byName('一边移到最上层、另一边写了一笔')
     const d = parseInk(mergeInk(c.base, c.local, c.remote, 'local').text)
     expect(inkDecors(d).at(-1)!.id).toBe('s1cccccc')
     expect(inkStrokes(d).some((s) => s.id === 'ipds0005')).toBe(true)

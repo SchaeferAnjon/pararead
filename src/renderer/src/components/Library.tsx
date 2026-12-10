@@ -161,7 +161,7 @@ export function Library(props: {
     // 「仅链接」的还没有全文：不打开空的阅读页，选中它，右边面板里补 PDF
     if (props.papers?.find((x) => x.id === id)?.kind === 'link') {
       setSelected([id])
-      toast(t('这篇还没有 PDF：在右边补上就能读'))
+      toast(t('这篇尚无 PDF：在右侧补充后即可阅读'))
       return
     }
     remember(query)
@@ -214,7 +214,7 @@ export function Library(props: {
         { id: 'file', label: t('导入 PDF 或 EPUB…'), icon: <FileText size={16} />, hint: '⌘O' },
         { id: 'url', label: t('从网址导入…'), icon: <Link size={16} />, hint: 'arXiv、DOI' },
         { id: 'zotero', label: t('从 Zotero 导入…'), icon: <LibraryBig size={16} />, hint: zoteroCount !== null ? t('{0} 篇', zoteroCount) : undefined },
-        { id: 'scholaread', label: t('从 Scholaread 导入…'), icon: <Download size={16} />, hint: sr?.found ? t('{0} 篇', sr.papers) : t('没找到'), enabled: !!sr?.found },
+        { id: 'scholaread', label: t('从 Scholaread 导入…'), icon: <Download size={16} />, hint: sr?.found ? t('{0} 篇', sr.papers) : t('未找到'), enabled: !!sr?.found },
         { type: 'separator' },
         { id: 'web', label: t('全网检索论文…'), icon: <Globe size={16} />, hint: '⇧⌘F' },
         { id: 'bookmarklet', label: t('浏览器小书签…'), icon: <Bookmark size={16} /> }
@@ -269,7 +269,7 @@ export function Library(props: {
     if (fid === '__new') {
       const id = await api.createFolder(t('新文件夹'), null)
       await api.setFolders(ids, [id], [])
-      toast(t('已放进「新文件夹」，在左边双击改名'))
+      toast(t('已添加到「新文件夹」，在左侧双击重命名'))
       return
     }
     const ps = all.filter((p) => ids.includes(p.id))
@@ -279,7 +279,7 @@ export function Library(props: {
       toast(t('已从「{0}」移出', name))
     } else {
       await api.setFolders(ids, [fid], [])
-      toast(t('已放进「{0}」', name))
+      toast(t('已添加到「{0}」', name))
     }
   }
   const citeEntries = (): MenuEntry[] => [
@@ -299,7 +299,7 @@ export function Library(props: {
     // BibTeX 的 key 和导出的 .bib 一致（撞车的加了 a、b）
     const keys = style === 'bibtex' ? bibKeys(all) : null
     void navigator.clipboard.writeText(ps.map((p, i) => (style === 'ieee' && ps.length > 1 ? `[${i + 1}] ` : '') + (keys ? bibEntry(p, keys.get(p.id)!) : citationText(p, style))).join(sep))
-    toast(t('已复制{0} {1} 引用', ps.length > 1 ? t(' {0} 条', ps.length) : '', CITE_STYLES.find((c) => c.id === style)?.name))
+    toast(t('已拷贝{0} {1} 引用', ps.length > 1 ? t(' {0} 条', ps.length) : '', CITE_STYLES.find((c) => c.id === style)?.name))
   }
   const markRead = async (ids: string[], read: boolean): Promise<void> => {
     for (const i of ids) await api.updatePaper(i, { progress: read ? 1 : 0 })
@@ -324,17 +324,17 @@ export function Library(props: {
         ...(one
           ? [
               { id: 'open', label: t('打开'), icon: <BookOpen size={16} />, hint: '↩' },
-              ...(p.kind === 'pdf' ? [{ id: 'pdf', label: t('看原文'), icon: <FileText size={16} /> }] : []),
+              ...(p.kind === 'pdf' ? [{ id: 'pdf', label: t('查看原文'), icon: <FileText size={16} /> }] : []),
               { id: 'insp', label: insp ? t('收起速览栏') : t('速览'), icon: <Eye size={16} />, hint: t('空格') },
               sep
             ]
           : []),
         { label: t('移到文件夹'), icon: <FolderIcon size={16} />, submenu: folderEntries(ids) },
         // 放进画布笔记库（PDF 和配对笔记一起）；已经在库里的：在画布笔记里看它的笔记
-        ...(one && p.kind === 'pdf' && !p.cn ? [{ id: 'place', label: t('放到画布笔记…'), icon: <BookMarked size={16} /> }] : []),
-        ...(one && p.cn ? [{ id: 'cn-note', label: t('在画布笔记里看笔记'), icon: <NotebookText size={16} /> }] : []),
+        ...(one && p.kind === 'pdf' && !p.cn ? [{ id: 'place', label: t('添加到画布笔记…'), icon: <BookMarked size={16} /> }] : []),
+        ...(one && p.cn ? [{ id: 'cn-note', label: t('在画布笔记中查看笔记'), icon: <NotebookText size={16} /> }] : []),
         ...(one ? [{ id: 'info', label: t('编辑文献信息…'), icon: <Pencil size={16} />, hint: '⌘I' }] : []),
-        { label: t('复制引用'), icon: <Quote size={16} />, submenu: citeEntries() },
+        { label: t('拷贝引用'), icon: <Quote size={16} />, submenu: citeEntries() },
         p.progress >= 1 ? { id: 'unread', label: t('标记为未读'), icon: <BookOpen size={16} /> } : { id: 'read', label: t('标记为读完'), icon: <BookOpenCheck size={16} /> },
         ...(!one ? [{ id: 'ask', label: t('一起问 AI（{0} 篇）', ids.length), icon: <MessagesSquare size={16} /> }] : []),
         ...(!one ? [{ id: 'matrix', label: t('做对比表（{0} 篇）', ids.length), icon: <Sheet size={16} /> }] : []),
@@ -680,7 +680,7 @@ export function Library(props: {
             <div className="lib-empty">
               <Empty
                 icon={<FileText size={32} strokeWidth={1.5} />}
-                title={t('还没有论文')}
+                title={t('尚无论文')}
                 text={t('把 PDF 或 EPUB 拖进窗口，或点右上角「导入」；也能粘贴 arXiv、DOI 网址。')}
                 action={
                   zoteroCount ? (
@@ -705,7 +705,7 @@ export function Library(props: {
                 {sort.key === 'added' ? <SortHead k="added" label={t('添加时间')} className="c-time" /> : <SortHead k="opened" label={t('最近打开')} className="c-time" />}
               </div>
               <div className="lib-scroll" ref={listRef} tabIndex={0} onKeyDown={onListKey}>
-                {shown.length === 0 && <div className="no-result">{q ? t('没有找到「{0}」', query.trim()) : curFolder ? t('这个文件夹里还没有论文，把论文拖到左边的文件夹上') : t('这里还没有论文')}</div>}
+                {shown.length === 0 && <div className="no-result">{q ? t('没有找到「{0}」', query.trim()) : curFolder ? t('此文件夹中尚无论文，将论文拖到左侧的文件夹上') : t('这里尚无论文')}</div>}
                 {shown.map((p, i) => {
                   const t_ = titleLine(p)
                   const on = selected.includes(p.id)
@@ -764,7 +764,7 @@ export function Library(props: {
                 </button>
               </div>
               <div className="lib-scroll" ref={listRef} tabIndex={0} onKeyDown={onListKey}>
-                {shown.length === 0 && <div className="no-result">{q ? t('没有找到「{0}」', query.trim()) : t('这里还没有论文')}</div>}
+                {shown.length === 0 && <div className="no-result">{q ? t('没有找到「{0}」', query.trim()) : t('这里尚无论文')}</div>}
                 <div className="grid">
                   {shown.map((p, i) => (
                     <Card
@@ -818,7 +818,7 @@ export function Library(props: {
                 }}
               >
                 <Quote size={16} />
-                {t('复制引用')}
+                {t('拷贝引用')}
               </button>
               <button className="btn ghost" disabled={selected.length < 2} onClick={() => props.onAskTogether(selected)}>
                 <MessagesSquare size={16} />

@@ -60,7 +60,7 @@ export function PlaceDialog(props: { paper: Paper; onClose: () => void; onPlaced
     setBusy(true)
     try {
       const r = await api.cnPlace(props.paper.id, root, folder)
-      toast(t('放进了「{0}」：{1}', folderName, r.pdf.split('/').pop() ?? r.pdf))
+      toast(t('已添加到「{0}」：{1}', folderName, r.pdf.split('/').pop() ?? r.pdf))
       props.onPlaced()
       props.onClose()
     } catch (e) {
@@ -101,8 +101,8 @@ export function PlaceDialog(props: { paper: Paper; onClose: () => void; onPlaced
   )
 
   return (
-    <Modal width={560} label={t('放到画布笔记')} onClose={props.onClose} className="cn-place">
-      <ModalHead title={t('放到画布笔记')} sub={t('PDF 和它的笔记一起放进画布笔记库里的一个文件夹，划线、问答、读到哪写进那篇笔记。')} onClose={props.onClose} />
+    <Modal width={560} label={t('添加到画布笔记')} onClose={props.onClose} className="cn-place">
+      <ModalHead title={t('添加到画布笔记')} sub={t('PDF 和它的笔记一起添加到画布笔记库中的一个文件夹，划线、问答、阅读位置写入那篇笔记。')} onClose={props.onClose} />
       <div className="m-bd">
         <div className="cn-place-paper">
           <div className="ellipsis">{props.paper.title}</div>
@@ -113,7 +113,7 @@ export function PlaceDialog(props: { paper: Paper; onClose: () => void; onPlaced
           )}
         </div>
         {info && info.vaults.length === 0 ? (
-          <div className="hint">{t('还没连画布笔记的库：在设置 › 画布笔记里连一个。')}</div>
+          <div className="hint">{t('未连接画布笔记的库：在设置 › 画布笔记中连接。')}</div>
         ) : (
           <>
             <div className="cn-place-top">
@@ -134,7 +134,7 @@ export function PlaceDialog(props: { paper: Paper; onClose: () => void; onPlaced
               )}
               <label className="field-fill" style={{ flex: 1 }}>
                 <SearchIcon size={16} />
-                <input autoFocus placeholder={t('找文件夹')} value={q} onChange={(e) => setQ(e.target.value)} />
+                <input autoFocus placeholder={t('查找文件夹')} value={q} onChange={(e) => setQ(e.target.value)} />
               </label>
             </div>
             <div className="z-tree cn-place-tree">
@@ -152,7 +152,7 @@ export function PlaceDialog(props: { paper: Paper; onClose: () => void; onPlaced
             </div>
             {pre && (
               <div className="cn-place-names">
-                <div className="cn-place-sub">{t('放进去以后')}</div>
+                <div className="cn-place-sub">{t('添加后')}</div>
                 <div className="cn-place-name">
                   <FileText size={14} />
                   <span className="ellipsis">{pre.pdf.split('/').join(' › ')}</span>
@@ -177,7 +177,7 @@ export function PlaceDialog(props: { paper: Paper; onClose: () => void; onPlaced
         </button>
         <button className="btn primary" disabled={!root || busy || !pre} onClick={() => void place()}>
           {busy ? <span className="spin spin-12" /> : null}
-          {t('放进「{0}」', folderName)}
+          {t('添加到「{0}」', folderName)}
         </button>
       </div>
     </Modal>

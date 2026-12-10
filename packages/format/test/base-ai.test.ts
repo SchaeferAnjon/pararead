@@ -151,7 +151,7 @@ describe('一格怎么写', () => {
     expect(aiCellWrites(ctx3, { path: P3, col: '难度', value: '中', by: BY, read: '' })).toEqual([])
   })
 
-  it('手改：值换掉，「AI填的」里去掉这一列（算你写的）；整列重跑跳过它，只跑空着的也跳过', () => {
+  it('手改：值换掉，「AI填的」里去掉这一列（算你写的）；整列重新运行跳过它，只跑空着的也跳过', () => {
     const s2 = withCol(ECP_BASE, '难度', { ...DEF, output: 'select', folder: null, twoWay: null })
     let files = { ...LECTURES }
     for (const p of Object.keys(LECTURES)) files = apply(files, aiCellWrites(ctxOf(s2, files), { path: p, col: '难度', value: '易', by: BY, read: '' }))
@@ -171,7 +171,7 @@ describe('一格怎么写', () => {
     expect(aiQueue(ctxOf(s2, LECTURES), '难度', 'sample', order)).toEqual(order.slice(0, 3))
   })
 
-  it('练习题那篇头上写着「改过」：算你写的，整列重跑跳过', () => {
+  it('练习题那篇头上写着「改过」：算你写的，整列重新运行跳过', () => {
     const files = { ...LECTURES, [P3]: AI_LECTURE, [N3]: AI_NOTE.replace('读了《第3讲 生产》', '读了《第3讲 生产》 · 改过') }
     const ctx = ctxOf(src, files)
     expect(aiCellOf(ctx, ctx.recs.find((r) => r.path === P3)!, '练习题').state).toBe('mine')

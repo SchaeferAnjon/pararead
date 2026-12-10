@@ -15,7 +15,7 @@ applyTheme()
 mq.addEventListener('change', applyTheme)
 
 const root = createRoot(document.getElementById('root')!)
-const notWord = (): void => root.render(<div className="wp-empty" style={{ paddingTop: 80 }}>{t('这个页面要在 Word 里打开：开始 › 加载项 › ParaRead')}</div>)
+const notWord = (): void => root.render(<div className="wp-empty" style={{ paddingTop: 80 }}>{t('此页面需在 Word 中打开：开始 › 加载项 › ParaRead')}</div>)
 // 不在 Office 里（比如用浏览器直接打开）时 onReady 给的 host 是 null
 if (typeof Office === 'undefined') notWord()
 else void Office.onReady((info: { host: string | null }) => (info.host === 'Word' ? root.render(<Pane />) : notWord()))

@@ -73,7 +73,7 @@ export function WriteDrawer(props: { v: MatrixView; sel: string[]; label: (id: s
   const toWord = async (): Promise<void> => {
     try {
       const r = await api.matrixToWord(sid)
-      toast(r.paneOpen ? t('已送进 Word：插在光标处，{0} 处引用交给 Word 插件管', r.cites) : t('已送到 Word：在 Word 里打开 ParaRead 窗格，点「插入」'))
+      toast(r.paneOpen ? t('已送进 Word：插在光标处，{0} 处引用交给 Word 插件管', r.cites) : t('已发送到 Word：在 Word 中打开 ParaRead 窗格，点击「插入」'))
     } catch (e) {
       if (errText(e) === 'word-off') setWordOff(true)
       else toast(errText(e))
@@ -101,7 +101,7 @@ export function WriteDrawer(props: { v: MatrixView; sel: string[]; label: (id: s
       const where = [...new Set(s.src.map((id) => srcWhere(v, id)))].join('；')
       return where || t('有出处')
     }
-    return { nosrc: t('推断：没有一篇原文直接这么说，可以删掉，或者改成你自己的判断'), 'nosrc-cited': t('引了论文，但没有用到表里的格子，找不到出处'), stray: t('引的论文不在它用到的格子里') }[c.why] ?? t('原文撑不住：{0}', c.why)
+    return { nosrc: t('推断：没有原文直接这样说，可删除或改为自己的判断'), 'nosrc-cited': t('引了论文，但没有用到表里的格子，找不到出处'), stray: t('引的论文不在它用到的格子里') }[c.why] ?? t('原文撑不住：{0}', c.why)
   }
 
   return (
@@ -133,7 +133,7 @@ export function WriteDrawer(props: { v: MatrixView; sel: string[]; label: (id: s
         )}
         {v.ideas.length > 0 && (
           <span className="idea-add">
-            <button className="tag dash" disabled={!ideasLeft.length} title={ideasLeft.length ? undefined : t('表里这几篇的灵感都加进来了')} onClick={() => setIdeaMenu((x) => !x)}>
+            <button className="tag dash" disabled={!ideasLeft.length} title={ideasLeft.length ? undefined : t('已添加表中这几篇的灵感')} onClick={() => setIdeaMenu((x) => !x)}>
               <Plus size={12} />
               {t('灵感')}
             </button>
@@ -172,7 +172,7 @@ export function WriteDrawer(props: { v: MatrixView; sel: string[]; label: (id: s
         ]}
       />
       <div className="mx-subh">
-        {t('提纲')} <span className="hint">{t('先看提纲，顺序不对就挪')}</span>
+        {t('提纲')} <span className="hint">{t('先查看提纲，可拖动调整顺序')}</span>
         <span className="spacer" />
         {stale && (
           <button className="text-btn" onClick={() => void outline(d!.org, d!.lang)}>
@@ -283,7 +283,7 @@ export function WriteDrawer(props: { v: MatrixView; sel: string[]; label: (id: s
             </button>
             <button className="btn" disabled={busy !== null} onClick={() => void openLatex()}>
               <CodeXml size={16} />
-              {t('复制成 LaTeX')}
+              {t('拷贝为 LaTeX')}
             </button>
           </div>
         </div>
@@ -310,7 +310,7 @@ function srcWhere(v: MatrixView, id: string): string {
   if (!p) return ''
   if (col === 'n') return t('{0} · 你的批注', p.short)
   const cell = v.state.rows.find((r) => r.paperId === paperId)?.cells[col]
-  return cell?.found && cell.page ? `${p.short} ${t('第 {0} 页', cell.page)}` : t('{0}（原文没找到这句）', p.short)
+  return cell?.found && cell.page ? `${p.short} ${t('第 {0} 页', cell.page)}` : t('{0}（原文中未找到这句）', p.short)
 }
 
 function ErrLine(props: { text: string; onRetry: () => void }) {
@@ -339,14 +339,14 @@ function LatexDialog(props: { data: Awaited<ReturnType<typeof api.matrixLatex>>;
   const copy = (): void => {
     void navigator.clipboard.writeText(data.text)
     setCopied(true)
-    toast(t('已复制，{0} 篇写成了 \\cite', data.items.length))
+    toast(t('已拷贝，{0} 篇写成 \\cite', data.items.length))
   }
   return (
     <div className="backdrop" onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}>
-      <div className="modal" style={{ width: 680 }} role="dialog" aria-label={t('复制成 LaTeX')}>
+      <div className="modal" style={{ width: 680 }} role="dialog" aria-label={t('拷贝为 LaTeX')}>
         <div className="m-hd">
           <div>
-            <h2>{t('复制成 LaTeX')}</h2>
+            <h2>{t('拷贝为 LaTeX')}</h2>
             <p>
               {t('引用写成')} <code className="mono">\cite{'{key}'}</code>
               {t('，key 和文献库导出的 .bib 一致。')}
@@ -373,12 +373,12 @@ function LatexDialog(props: { data: Awaited<ReturnType<typeof api.matrixLatex>>;
             {bib.dir && !bib.error ? (
               <>
                 <b style={{ fontWeight: 500, color: 'var(--text)' }}>{t('.bib 里有这 {0} 篇。', data.items.length)}</b> {t('文献库每次加论文、改文献信息都会更新 {0}。', home(bib.file))}{' '}
-                {t('用 Overleaf：把这个 .bib 拖进项目一次；付费账号可以把它放进和 Overleaf 用 Git 同步的文件夹，以后自动跟上。')}
+                {t('用 Overleaf：将此 .bib 拖入项目一次；付费账户可将它添加到与 Overleaf 通过 Git 同步的文件夹，之后自动更新。')}
               </>
             ) : bib.error ? (
               t('.bib 没写上：{0}', bib.error)
             ) : (
-              t('还没导出 .bib：选一个文件夹，文献库整个导出成 ParaRead.bib，以后每加一篇都自动更新。LaTeX 和 Overleaf 都用这个文件。')
+              t('尚未导出 .bib：选择一个文件夹，整个文献库导出为 ParaRead.bib，之后每添加一篇都自动更新。LaTeX 和 Overleaf 都使用此文件。')
             )}
           </div>
         </div>
@@ -399,7 +399,7 @@ function LatexDialog(props: { data: Awaited<ReturnType<typeof api.matrixLatex>>;
             {t('关闭')}
           </button>
           <button className="btn primary" onClick={copy}>
-            {copied ? t('已复制') : t('复制')}
+            {copied ? t('已拷贝') : t('拷贝')}
           </button>
         </div>
       </div>
@@ -410,11 +410,11 @@ function LatexDialog(props: { data: Awaited<ReturnType<typeof api.matrixLatex>>;
 export function WordOffDialog(props: { onClose: () => void }) {
   return (
     <div className="backdrop" onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}>
-      <div className="modal" role="dialog" aria-label={t('Word 插件还没开')}>
+      <div className="modal" role="dialog" aria-label={t('Word 插件未打开')}>
         <div className="m-hd">
           <div>
-            <h2>{t('Word 插件还没开')}</h2>
-            <p>{t('送进 Word 要用 ParaRead 的 Word 插件：段落插在光标处，引用变成插件管的引用，参考文献表跟着更新。先在设置里装好它。')}</p>
+            <h2>{t('Word 插件未打开')}</h2>
+            <p>{t('发送到 Word 需要 ParaRead 的 Word 插件：段落插入光标处，引用由插件管理，参考文献表同步更新。请先在设置中安装。')}</p>
           </div>
         </div>
         <div className="m-ft">
@@ -429,7 +429,7 @@ export function WordOffDialog(props: { onClose: () => void }) {
               props.onClose()
             }}
           >
-            {t('去设置')}
+            {t('打开设置')}
           </button>
         </div>
       </div>

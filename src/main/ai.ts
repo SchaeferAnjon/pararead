@@ -54,12 +54,12 @@ export class Ai {
     const deep = this.settings.apiKey('deepseek').key
     const dsModel = s.provider === 'deepseek' ? s.textModel : providerOf('deepseek').text!
     if (want === 'member' || (!want && tok)) {
-      if (!tok) throw new Error(t('翻译用 ParaRead 会员，但还没登录会员：设置 › 会员'))
+      if (!tok) throw new Error(t('翻译使用 ParaRead 会员，但尚未登录会员：设置 › 会员'))
       const p = providerOf('member')
       return { provider: 'member', apiKey: tok, baseUrl: p.baseUrl!, model: p.text!, serial: false, headers: {} }
     }
     if (want === 'deepseek' || (!want && deep)) {
-      if (!deep) throw new Error(t('翻译用 DeepSeek，但没填 DeepSeek 的 Key：设置 › AI 服务'))
+      if (!deep) throw new Error(t('翻译使用 DeepSeek，但未填写 DeepSeek 的 Key：设置 › AI 服务'))
       return { provider: 'deepseek', apiKey: deep, baseUrl: providerOf('deepseek').baseUrl!, model: dsModel, serial: false, headers: {} }
     }
     if (want === 'claude-code') return { provider: 'claude-code', apiKey: '', baseUrl: '', model: ccModel(s.trCcModel), serial: false, headers: {} }
@@ -72,8 +72,8 @@ export class Ai {
   trReady(): string | null {
     try {
       const c = this.trConf()
-      if (providerOf(c.provider).local) return claudeFound() ? null : t('没找到本机的 claude 命令')
-      return c.apiKey ? null : t('翻译用的服务没填 Key：设置 › AI 服务')
+      if (providerOf(c.provider).local) return claudeFound() ? null : t('未找到本机的 claude 命令')
+      return c.apiKey ? null : t('翻译服务未填写 Key：设置 › AI 服务')
     } catch (e) {
       return (e as Error).message
     }

@@ -154,11 +154,11 @@ try {
   console.log(await shot(win, 'explain-walk-doubt'))
   await win.locator('.q-foot [data-verdict="upheld"]').click()
   await sleep(600)
-  ok('过完给小结', ((await win.locator('.q-done h4').textContent()) ?? '').includes('过完了'))
+  ok('过完给小结', ((await win.locator('.q-done h4').textContent()) ?? '').includes('本轮已完成'))
   const askN = await win.locator('.q-asks li').count()
   ok('问作者清单攒好了', askN > 0, `${askN} 条`)
   if (askN) {
-    await win.locator('.q-asks button', { hasText: '复制' }).click()
+    await win.locator('.q-asks button', { hasText: '拷贝' }).click()
     const clip = (await ev(() => window.__copied)) ?? ''
     ok('问作者清单复制成 Markdown', clip.startsWith('# 问作者清单') && clip.includes('（质疑成立）'), clip.split('\n').slice(0, 5).join(' | '))
   }
@@ -172,7 +172,7 @@ try {
   await win.locator(`.q-item[data-ann="${first.id}"]`).click()
   await sleep(400)
   ok('讲过的再打开：当场出来，不再问 AI', (await win.locator('.q-walk .ex-one').count()) === 1 && (await win.locator('.q-walk .skel').count()) === 0 && (await ev(() => window.api.explainPending())).length === 0)
-  ok('懂了的那条底下给「其实还没懂，放回疑问」，不再是「懂了，下一条」', (await win.locator('.q-foot button', { hasText: '其实还没懂' }).count()) === 1 && (await win.locator('.q-foot .btn.primary').count()) === 0)
+  ok('懂了的那条底下给「其实还没懂，放回疑问」，不再是「懂了，下一条」', (await win.locator('.q-foot button', { hasText: '仍未懂' }).count()) === 1 && (await win.locator('.q-foot .btn.primary').count()) === 0)
   await sleep(1500)
   ok('讲解的版数没变', JSON.stringify((await anns(id)).map((a) => a.explain?.versions?.length ?? 0)) === before)
   // 讲过、接着问过的那条再打开：两轮问答都在；放到 AI 问答里接着聊
@@ -197,7 +197,7 @@ try {
   await label(3, 'confused')
   ok('开着「后台先备讲解」：列表里先是「在备讲解」', await until(() => win.locator('.q-item .q-prep', { hasText: '在备讲解' }).count(), 8000))
   console.log(await shot(win, 'explain-prefetch'))
-  ok('后台讲好变成「讲解备好了」', await until(() => win.locator('.q-item .q-prep', { hasText: '讲解备好了' }).count(), 150000))
+  ok('后台讲好变成「讲解备好了」', await until(() => win.locator('.q-item .q-prep', { hasText: '讲解已就绪' }).count(), 150000))
   await ev(() => window.api.setSettings({ explainPrefetch: false }))
   await label(4, 'confused')
 
@@ -228,7 +228,7 @@ try {
   await win.locator('.np-bar .btn.primary', { hasText: '整理成问作者清单' }).click()
   await sleep(300)
   ok('问作者清单按论文列出判为成立的', (await win.locator('.np-panel[data-panel="asks"] li').count()) === askN)
-  await win.locator('.np-panel button', { hasText: '复制为 Markdown' }).click()
+  await win.locator('.np-panel button', { hasText: '拷贝为 Markdown' }).click()
   const md = (await ev(() => window.__copied)) ?? ''
   ok('复制成 Markdown：论文一个二级标题', md.startsWith('# 问作者清单') && /\n## .+\n/.test(md))
   console.log(await shot(win, 'explain-asks'))
@@ -259,7 +259,7 @@ try {
   await win.locator('.q-walkbar button', { hasText: '列表' }).click()
   await label(5, 'doubt')
   await win.locator('.q-head .btn.primary').click()
-  ok('没有 Key：就地说缺什么，带「去设置」', await until(() => win.locator('.q-walk .ex-err', { hasText: 'Key' }).count(), 20000) && (await win.locator('.q-walk .ex-err button', { hasText: '去设置' }).count()) === 1, (await win.locator('.q-walk .ex-err').textContent().catch(() => '')) ?? '')
+  ok('没有 Key：就地说缺什么，带「去设置」', await until(() => win.locator('.q-walk .ex-err', { hasText: 'Key' }).count(), 20000) && (await win.locator('.q-walk .ex-err button', { hasText: '打开设置' }).count()) === 1, (await win.locator('.q-walk .ex-err').textContent().catch(() => '')) ?? '')
   console.log(await shot(win, 'explain-nokey'))
 } finally {
   await close(app)

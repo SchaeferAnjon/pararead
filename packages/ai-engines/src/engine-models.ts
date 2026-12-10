@@ -67,7 +67,7 @@ export function claudeModels(exe: string, timeoutMs = 20_000): Promise<{ models:
       setTimeout(() => child.kill('SIGTERM'), 500).unref()
       f()
     }
-    const timer = setTimeout(() => done(() => reject(new Error(t('Claude Code {s} 秒没报模型', { s: Math.round(timeoutMs / 1000) })))), timeoutMs)
+    const timer = setTimeout(() => done(() => reject(new Error(t('Claude Code {s} 秒未返回模型', { s: Math.round(timeoutMs / 1000) })))), timeoutMs)
     child.stdout!.setEncoding('utf8')
     child.stdout!.on('data', (d: string) => {
       buf += d
@@ -84,7 +84,7 @@ export function claudeModels(exe: string, timeoutMs = 20_000): Promise<{ models:
         }
         if (m.type !== 'control_response' || m.response?.request_id !== id) continue
         const r = m.response
-        if (r.subtype === 'error') return done(() => reject(new Error(r.error || t('Claude Code 没报模型'))))
+        if (r.subtype === 'error') return done(() => reject(new Error(r.error || t('Claude Code 未返回模型'))))
         const models = claudeModelOptions(r.response?.models)
         const version = typeof r.response?.claude_code_version === 'string' ? r.response.claude_code_version : undefined
         if (!models.length) return done(() => reject(new Error(t('Claude Code 报的模型是空的'))))
@@ -93,8 +93,8 @@ export function claudeModels(exe: string, timeoutMs = 20_000): Promise<{ models:
     })
     child.stderr!.setEncoding('utf8')
     child.stderr!.on('data', (d: string) => (stderr = (stderr + d).slice(-4000)))
-    child.on('error', (e) => done(() => reject(new Error(t('{name} 启动不了：{error}', { name: exe, error: e.message })))))
-    child.on('close', (code) => done(() => reject(new Error(stderr.trim() ? t('Claude Code 没报模型就退出了（{code}）：{why}', { code, why: lastLine(stderr) }) : t('Claude Code 没报模型就退出了（{code}）', { code })))))
+    child.on('error', (e) => done(() => reject(new Error(t('无法启动 {name}：{error}', { name: exe, error: e.message })))))
+    child.on('close', (code) => done(() => reject(new Error(stderr.trim() ? t('Claude Code 未返回模型即退出（{code}）：{why}', { code, why: lastLine(stderr) }) : t('Claude Code 未返回模型即退出（{code}）', { code })))))
     child.stdin!.on('error', () => undefined)
     child.stdin!.write(JSON.stringify({ type: 'control_request', request_id: id, request: { subtype: 'initialize' } }) + '\n')
   })
@@ -133,11 +133,11 @@ export function parseOpencodeModels(out: string): ModelOption[] {
 
 export async function opencodeModels(exe: string): Promise<ModelOption[]> {
   const r = await runProc(exe, ['models', '--verbose'], { timeoutMs: 45_000 })
-  if (r.timedOut) throw new Error(t('opencode models 45 秒没跑完'))
+  if (r.timedOut) throw new Error(t('opencode models 45 秒未完成'))
   const tail = lastLine(r.stderr || r.stdout)
   if (r.code !== 0) throw new Error(tail ? t('opencode models 出错（{code}）：{why}', { code: r.code ?? r.error, why: tail }) : t('opencode models 出错（{code}）', { code: r.code ?? r.error }))
   const list = parseOpencodeModels(r.stdout)
-  if (!list.length) throw new Error(t('opencode models 一个模型都没列'))
+  if (!list.length) throw new Error(t('opencode models 未列出任何模型'))
   return list
 }
 
@@ -167,9 +167,9 @@ export async function acpHandshake(exe: string, args: string[], o: { session?: s
 
 /** Gemini CLI 的模型：登录了才开得了会话，没登录直接说 */
 export async function geminiModels(exe: string): Promise<ModelOption[]> {
-  if (!geminiLoggedIn()) throw new Error(t('Gemini 没登录'))
+  if (!geminiLoggedIn()) throw new Error(t('Gemini 未登录'))
   const { session } = await acpHandshake(exe, ['--acp'], { session: homedir() })
   const list = acpModelOptions(session ?? {})
-  if (!list.length) throw new Error(t('Gemini 开会话时没报模型'))
+  if (!list.length) throw new Error(t('Gemini 开始会话时未返回模型'))
   return list
 }

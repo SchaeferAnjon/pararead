@@ -2,7 +2,7 @@
 // 文案走 ParaRead 的九种语言 t()（组件里写 {name}，这里按名字填）；图标照 ICON_NAMES 对到 lucide；样子用 ParaRead 自己的 tokens.css；
 // 引擎、全能开关、贴图、拷贝走 window.api。贴的图存在主进程的数据目录 pasted/ 里，界面上按名字记一份 data URL（没有自定义协议）。
 import { renderToStaticMarkup } from 'react-dom/server'
-import { ArrowDown, ArrowLeftRight, ArrowUp, Bookmark, Check, ChevronDown, ChevronRight, CircleAlert, CircleHelp, Copy, Cpu, Ellipsis, FileCode, FileDown, FileText, FileType, GitCompare, Globe, Image as ImageIcon, LayoutDashboard, LoaderCircle, MessageSquare, MessagesSquare, Pencil, Play, Plus, Quote, RefreshCw, Reply, Settings, Sparkles, Square, SquareTerminal, StickyNote, Trash2, Undo2, X, type LucideIcon } from 'lucide-react'
+import { ArrowDown, ArrowLeftRight, ArrowUp, Bookmark, Check, ChevronDown, ChevronRight, CircleAlert, CircleHelp, Copy, Cpu, Ellipsis, Eye, FileCode, FileDown, FileText, FileType, GitCompare, Globe, Image as ImageIcon, LayoutDashboard, Lightbulb, LoaderCircle, MessageSquare, MessagesSquare, Pencil, Play, Plus, Quote, RefreshCw, Reply, Settings, Sparkles, Square, SquareTerminal, StickyNote, Trash2, Undo2, X, type LucideIcon } from 'lucide-react'
 import { setAiChatHost } from '@cn/ai-chat/context'
 import type { AiErrorView, ChatHost, UiHost } from '@cn/ai-chat/host'
 import { splitFollowups } from '@shared/followups'
@@ -31,6 +31,8 @@ const ICONS: Record<string, LucideIcon> = {
   edit: Pencil,
   ellipsis: Ellipsis,
   error: CircleAlert,
+  // 「看得到」那一行最左的眼睛（@cn/ai-chat seen.tsx）
+  eye: Eye,
   'git-compare': GitCompare,
   // @ 点名的文档（胶囊、候选）：文档、白板、PDF、网页、HTML
   'file-text': FileText,
@@ -51,6 +53,7 @@ const ICONS: Record<string, LucideIcon> = {
   terminal: SquareTerminal,
   // 回答下面那排（ParaRead 交的）
   bookmark: Bookmark,
+  lightbulb: Lightbulb,
   'file-down': FileDown,
   trash: Trash2
 }
@@ -135,7 +138,8 @@ const chat: ChatHost = {
     return got
   },
   pastedUrl: (name) => pasted.get(name) ?? '',
-  renderMarkdown: (text) => <Markdown text={splitFollowups(text).body} className="md" />,
+  // 包在 .cn-md 里：样子和画布笔记的回答正文一样（@cn/ai-chat/chat.css），不吃 ParaRead 讲解卡、报告那套 .md
+  renderMarkdown: (text) => <Markdown text={splitFollowups(text).body} className="cn-md" />,
   plainAnswer: (text) => splitFollowups(text).body,
   copy: (text) => navigator.clipboard.writeText(text),
   openAiSettings: () => void api.openSettings('ai'),

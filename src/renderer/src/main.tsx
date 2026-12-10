@@ -5,6 +5,8 @@ import './styles/base.css'
 import './styles/library.css'
 import './styles/dialogs.css'
 import './styles/ai.css'
+// 对话那一格的底子（消息列表、回答正文的 Markdown）：和画布笔记同一份
+import '@cn/ai-chat/chat.css'
 import './styles/aichat.css'
 import './styles/reader.css'
 import './styles/explain.css'

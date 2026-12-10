@@ -7,7 +7,7 @@ import { Empty, Skeleton } from '../../lib/ui'
 import { Quote, type Src } from './SourceDrawer'
 
 const pageLine = (page: number | null, found: boolean, inferred?: boolean): React.ReactNode =>
-  found && page ? <span className="pg">{t('第 {0} 页', page)}</span> : <span className="pg warn">{inferred ? t('推断，原文没直接说') : t('原文里没找到这句')}</span>
+  found && page ? <span className="pg">{t('第 {0} 页', page)}</span> : <span className="pg warn">{inferred ? t('推断，原文没直接说') : t('原文中未找到这句')}</span>
 
 // —— 表格 ——
 export function TableView(props: {
@@ -50,7 +50,7 @@ export function TableView(props: {
           <div className="mx-h" key={c.id} title={'ask' in c && c.ask ? c.ask : undefined}>
             <span className="ellipsis">{c.name}</span>
             {/^c\d+$/.test(c.id) && (
-              <button className="icon-btn sm" title={t('删掉这一列')} onClick={() => props.onDelCol(c.id)}>
+              <button className="icon-btn sm" title={t('删除这一列')} onClick={() => props.onDelCol(c.id)}>
                 <X size={14} />
               </button>
             )}
@@ -71,7 +71,7 @@ export function TableView(props: {
               {r.status === 'failed' ? (
                 <div className="mx-fail" style={{ gridColumn: `2 / span ${cols.length - 1}` }}>
                   <span className="dot err sm" />
-                  <span className="ellipsis">{t('没填上：{0}', r.error ?? '')}</span>
+                  <span className="ellipsis">{t('填写失败：{0}', r.error ?? '')}</span>
                   <button className="text-btn" onClick={() => props.onRetry(r.paperId)}>
                     {t('重试')}
                   </button>
@@ -142,7 +142,7 @@ export function RelationsView(props: { v: MatrixView; sel: string[]; done: boole
     return (
       <div className="mx-lead" style={{ marginTop: 40, justifyContent: 'center' }}>
         <span className="spin spin-12" />
-        {props.done ? t('正在找这几篇在正文里互相提到的地方，再判断是基于、对比还是指出不足') : t('表填完以后再看关系')}
+        {props.done ? t('正在查找这几篇在正文中互相提及的地方，再判断是基于、对比还是指出不足') : t('表填完以后再看关系')}
       </div>
     )
   if (st.relStatus === 'failed')
@@ -208,7 +208,7 @@ export function RelationsView(props: { v: MatrixView; sel: string[]; done: boole
       </div>
       {rels.length === 0 ? (
         <div style={{ marginTop: 60 }}>
-          <Empty icon={<Waypoints size={32} strokeWidth={1.5} />} title={t('没找到这几篇之间的关系')} text={t('它们的正文里没有互相引用或提到对方。关系只从正文里引用对方的那句话判断，不靠猜。')} />
+          <Empty icon={<Waypoints size={32} strokeWidth={1.5} />} title={t('未找到这几篇之间的关系')} text={t('它们的正文里没有互相引用或提到对方。关系只从正文里引用对方的那句话判断，不靠猜。')} />
         </div>
       ) : (
         <svg className="mx-rel" viewBox={`-10 ${minY} ${g.width + 20} ${g.height + 90 - minY}`} style={{ maxWidth: g.width + 20 }} role="img" aria-label={t('关系图')}>

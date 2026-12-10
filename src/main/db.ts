@@ -671,7 +671,7 @@ export function moveFolder(db: DB, id: string, parentId: string | null): void {
   // 不能挪进自己的子孙
   let p = parentId
   while (p) {
-    if (p === id) throw new Error(t('不能把文件夹挪进它自己的子文件夹'))
+    if (p === id) throw new Error(t('不能将文件夹移到它自己的子文件夹中'))
     p = (db.prepare('SELECT parent_id FROM folders WHERE id = ?').get(p) as { parent_id: string | null } | undefined)?.parent_id ?? null
   }
   db.prepare('UPDATE folders SET parent_id = ?, updated_at = ? WHERE id = ?').run(parentId, Date.now(), id)

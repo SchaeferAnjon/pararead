@@ -60,7 +60,7 @@ export function findInstalled(list: FamilyList, home: string): Promise<Installed
   const all = [...new Set(Object.values(ids).flat())]
   return new Promise((resolve, reject) => {
     execFile('/usr/bin/osascript', ['-l', 'JavaScript', '-e', JXA, JSON.stringify(all)], { timeout: 10_000, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => {
-      if (err) return reject(new Error(`问系统装了哪些软件没问成：${err.message}`))
+      if (err) return reject(new Error(`无法获取已安装的应用：${err.message}`))
       resolve(pickInstalled(JSON.parse(stdout) as Record<string, { path: string; version: string | null }[]>, ids, home))
     })
   })

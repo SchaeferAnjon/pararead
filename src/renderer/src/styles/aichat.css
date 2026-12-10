@@ -7,34 +7,27 @@
 .spin-icon { animation: spin .9s linear infinite; flex: none; }
 @keyframes blk-in { from { opacity: 0; transform: translateY(2px); } }
 
-/* 右栏的对话那一格：组件挂在 .reading-ai 下面画（气泡、回答头、材料一排），和画布笔记读 PDF 的对话同一套 */
-.chat.reading-ai .msgs { gap: 14px; }
-.chat.reading-ai .think-row { display: flex; flex-direction: column; gap: 2px; }
+/* 右栏的对话那一格：样子全在共用包里（turns.css、composer.css、answer-bar.css、greeting.css，消息列表和回答正文在 chat.css），和画布笔记读 PDF 的对话一样。
+   主题变量照画布笔记的语义指到 ParaRead 自己的变量上：--solid 是正文色（发送键黑底白字，深色反过来）、--solid-t 是窗口底色、--acc-on 是强调色底上的字 */
+.chat { --solid: var(--text); --solid-t: var(--bg); --acc-on: var(--on-accent); --text-on-accent: var(--on-accent); }
 .chat .borrow b { font-weight: 500; }
 .chat .borrow { margin: 0 12px 8px; padding: 10px 12px; border-radius: var(--r-md); background: var(--bg-elevated); box-shadow: inset 0 0 0 1px var(--stroke); display: flex; flex-direction: column; gap: 6px; font-size: var(--fs); }
 .chat .borrow .sub { color: var(--text-2); font-size: var(--fs-sm); }
 .chat .borrow .row2 { display: flex; gap: 6px; }
 .chat .ai-input-wrap { padding: 0; flex: none; }
+/* 「和另外 N 篇一起问」：气泡下面一行小字 */
+.chat .pr-with { font-size: 12px; line-height: 1.5; color: var(--text-3); }
+/* 论文太长只读了前面一截：消息列表最上面一行小字 */
+.chat .pr-trunc { font-size: 12px; line-height: 1.5; color: var(--text-3); }
+/* 想了什么（ParaRead 自己的）：照画布笔记动手的一步那一行（包里 .am .read 的 12 号 --t3），点开在下面一段竖线里（照画布笔记折叠块） */
+.chat .am .pr-think { border: 0; background: none; padding: 0; font-family: inherit; text-align: left; cursor: pointer; }
+.chat .am .pr-think:hover { color: var(--text-2); }
+.chat .pr-thinkbody { margin: 0 0 6px; padding-left: 12px; border-left: 1px solid var(--stroke-strong); font-size: 12px; line-height: 1.6; color: var(--text-2); white-space: pre-wrap; max-height: 280px; overflow: auto; }
 
 /* 各家 AI 的标志（@cn/ai-chat 的 engine-logo；画布笔记这几条在它自己的 app.css） */
 .eng-logo { display: inline-grid; place-items: center; flex: none; }
 .eng-logo svg { width: 100%; height: 100%; }
 :disabled > .eng-logo, :disabled .eng-logo { opacity: .45; }
-.chat .am .follow { margin-top: 10px; }
 
-/* 共用组件里写死的白字、开关滑块：ParaRead 叫 --on-accent */
-.chat { --acc-on: var(--on-accent); --text-on-accent: var(--on-accent); }
-/* 字里 ①② 的编号：强调色只给按钮、开关这些，编号用灰底（深色下白字压在近白的强调色上看不见） */
-.chat .aiin .chipm .nb, .chat .um.mq .fn { background: var(--fill-3); color: var(--text); }
-/* 回答下面那排右边：ParaRead 不用胶囊，圆角 6 */
-.chat .cn-ab-reply { border-radius: var(--r-sm); }
 /* 谁来答菜单：半透明底加模糊，不透出下面的字 */
 .ai-menu { -webkit-backdrop-filter: var(--blur-pop); backdrop-filter: var(--blur-pop); }
-.reading-ai .um { text-wrap: pretty; }
-/* 空对话：一句招呼，快速开始做成输入框上面的一排小按钮 */
-.chat .greet { display: flex; flex-direction: column; gap: 4px; }
-.chat .greet .gt { font-size: var(--fs); font-weight: 500; }
-.chat .greet .gs { font-size: var(--fs-sm); color: var(--text-2); }
-.chat .quick { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 6px; flex: none; }
-.chat .quick .qb { height: 24px; padding: 0 8px; border-radius: var(--r-sm); border: 1px solid var(--btn-stroke); background: var(--btn-bg); font-size: var(--fs-sm); color: var(--text); }
-.chat .quick .qb:hover { background: var(--btn-bg-hover); }

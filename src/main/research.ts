@@ -99,7 +99,7 @@ export function registerResearch(c: Ctx): void {
   ipcMain.handle('research:create', (_e, kind: ResearchKind, paperIds: string[] = []) => {
     const id = newId()
     const now = Date.now()
-    const title = { ask: t('问文献库'), find: t('找论文'), guide: t('学习指南'), review: t('综述报告'), matrix: t('对比表') }[kind]
+    const title = { ask: t('问文献库'), find: t('查找论文'), guide: t('学习指南'), review: t('综述报告'), matrix: t('对比表') }[kind]
     db.prepare('INSERT INTO ai_sessions (id, kind, title, paper_ids, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)').run(id, kind, title, JSON.stringify(paperIds), now, now)
     c.broadcast('research:changed', null)
     return id
@@ -179,7 +179,7 @@ export function registerResearch(c: Ctx): void {
 
   // 问文献库：找相关的几篇，带编号给模型，回答里用 [n] 引用
   function askLibrary(wc: WebContents, reqId: string, s: ResearchSession, q: string, history: ResearchMessage[]): void {
-    progress(wc, s.id, '在文献库里找相关论文')
+    progress(wc, s.id, '在文献库中搜索相关论文')
     const prev = history.flatMap((m) => m.meta?.sources ?? []).filter((x) => x.paperId)
     const picked = s.paperIds.length ? retrieve(q, 20, s.paperIds) : retrieve(q, 8)
     const ids = [...new Set([...picked.map((p) => p.id), ...prev.map((x) => x.paperId!)])].slice(0, 12)
@@ -261,9 +261,9 @@ export function registerResearch(c: Ctx): void {
 
   // 学习指南：基于库里相关的论文，梳理这个方向的核心议题和概念
   async function guide(wc: WebContents, reqId: string, s: ResearchSession, topic: string): Promise<void> {
-    progress(wc, s.id, '在文献库里找相关论文')
+    progress(wc, s.id, '在文献库中搜索相关论文')
     const picked = s.paperIds.length ? retrieve(topic, 20, s.paperIds) : retrieve(topic, 12)
-    if (!picked.length) throw new Error(t('文献库里还没有论文：先添加几篇，再生成学习指南'))
+    if (!picked.length) throw new Error(t('文献库中尚无论文：请先添加几篇，再生成学习指南'))
     const ids = picked.map((p) => p.id)
     const sources: Source[] = ids.map((id, i) => ({ n: i + 1, paperId: id, title: getPaper(db, id)!.title, year: getPaper(db, id)!.year }))
     progress(wc, s.id, '梳理核心议题和概念', t('{0} 篇论文', ids.length))

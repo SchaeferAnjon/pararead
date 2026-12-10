@@ -181,7 +181,7 @@ try {
   await snap('writing-09-paragraph')
 
   // 8. 复制成 LaTeX、导出 .bib
-  await win.locator('.mx-out .btn', { hasText: '复制成 LaTeX' }).click()
+  await win.locator('.mx-out .btn', { hasText: '拷贝为 LaTeX' }).click()
   await win.locator('.mx-code').waitFor()
   const tex = await win.locator('.mx-code').innerText()
   ok('LaTeX 段落带 \\cite{key}', /~\\cite\{[a-z]+\d{4}[a-z]+/.test(tex), tex.slice(0, 140))
@@ -194,8 +194,8 @@ try {
   ok('.bib 导出到选的文件夹，段落里引的 key 都在', keys.length > 0 && keys.every((k) => bib1.includes(`{${k},`)), `${(bib1.match(/^@/gm) ?? []).length} 条，key：${[...new Set(keys)].join(', ')}`)
   // 测试窗口在屏幕外、没有焦点，系统剪贴板不让写：记下页面交给剪贴板的文字
   await ev(() => { const w = navigator.clipboard.writeText.bind(navigator.clipboard); navigator.clipboard.writeText = (x) => ((window.__copied = x), w(x).catch(() => {})) })
-  await win.locator('.modal .btn.primary', { hasText: '复制' }).click()
-  ok('复制：交给剪贴板的就是这段 LaTeX', (await ev(() => window.__copied)) === tex && (await win.locator('.modal .btn.primary').innerText()) === '已复制')
+  await win.locator('.modal .btn.primary', { hasText: '拷贝' }).click()
+  ok('复制：交给剪贴板的就是这段 LaTeX', (await ev(() => window.__copied)) === tex && (await win.locator('.modal .btn.primary').innerText()) === '已拷贝')
   await snap('writing-11-latex-bib')
   await win.keyboard.press('Escape')
   const late = await ev((x) => window.api.importUrl(x), LATE)

@@ -38,7 +38,8 @@ import {
   putReadAt,
   type ReadAt,
   READ_AT_FILE,
-  readAtJson,
+  parseReadFileStrict,
+  withPdfReadAt,
   readAtLabel,
   removeHighlight,
   removeSection,
@@ -48,7 +49,8 @@ import {
   withReadAtProps
 } from '@cn/format'
 import { canvasNotesVaults, vaultFolders, type VaultFolder } from '@cn/family/node'
-import { commitPaths } from '@cn/git'
+import { atomicWriteSync } from '@cn/atomic'
+import { commitPaths, unexcludeReadAt } from '@cn/git'
 import { annOfHl, colorOfKind, hlOfAnn, kindOf, nameOfKind, reconcile, shareable, withKind } from '../shared/cnLink'
 import { latest, plainExplain } from '../shared/explainText'
 import { annotationSection, chatSections, pairedThreadId } from '../shared/pairedNote'
@@ -359,7 +361,7 @@ export class CnLink {
         if (message) void this.commit(link.root, [link.note], message)
         return next
       }
-      if (tries >= 2) throw new Error(t('笔记刚被改过，没记上，再试一次'))
+      if (tries >= 2) throw new Error(t('笔记刚被修改，记录失败，请重试'))
     }
   }
 
@@ -415,7 +417,7 @@ export class CnLink {
           if (wasConfused) {
             const s = this.confusedSectionOf(md, link.note, hl)
             if (s) {
-              if (!this.ownAnswer(s, prev)) throw new Error(t('这处已经问过 AI，回答在笔记里；要换请先在笔记里删那一段'))
+              if (!this.ownAnswer(s, prev)) throw new Error(t('此处已问过 AI，回答在笔记中；如需更换请先在笔记中删除那一段'))
               md = removeSection(md, s.id, link.note)
             }
           }
@@ -477,7 +479,7 @@ export class CnLink {
         if (kindOf(a) === CONFUSED) {
           const s = this.confusedSectionOf(md, link.note, a.hl!)
           if (s) {
-            if (!this.ownAnswer(s, a)) throw new Error(t('这处已经问过 AI，回答在笔记里；要删请在笔记里删那一段'))
+            if (!this.ownAnswer(s, a)) throw new Error(t('此处已问过 AI，回答在笔记中；如需删除请在笔记中删除那一段'))
             md = removeSection(md, s.id, link.note)
           }
         } else md = removeHighlight(md, a.hl!, link.note)
@@ -677,12 +679,19 @@ export class CnLink {
     this.readAtQueue = this.readAtQueue
       .catch(() => undefined)
       .then(() => {
-        const map = this.readAtMap(link.root)
+        const f = join(link.root, READ_AT_FILE)
+        const prev = existsSync(f) ? readFileSync(f, 'utf8') : null
+        // 读到半截（画布笔记正好在写、被手改坏了）：这次不写，不能当空文件写回去把读到哪全清掉（下一次翻页再写）
+        if (!parseReadFileStrict(prev)) return this.c.log('读到哪.json 不完整，这次不写')
+        const map = parseReadAt(prev)
         const next = putReadAt(map, link.pdf, BY, { ...(o.page ? { page: o.page } : {}), ...(o.pct !== undefined ? { pct: Math.round(o.pct * 10) / 10 } : {}), ...(o.section ? { section: o.section } : {}), ...(pages ? { pages } : {}), ...(o.addMs ? { addMs: o.addMs } : {}), now: Date.now() })
         if (next === map) return
         mkdirSync(join(link.root, '.canvas-notes'), { recursive: true })
-        writeFileSync(join(link.root, READ_AT_FILE), readAtJson(next))
-        keepOutOfGit(link.root)
+        // 只换 PDF 那一半（files），画布笔记网页「对着看」的那几条原样留着（画布笔记同步规则第十一节版本 5）
+        // 先写临时文件再换名（@cn/atomic）：画布笔记读的时候不会读到写了一半的
+        atomicWriteSync(f, withPdfReadAt(prev, next))
+        // 以前写进 .git/info/exclude 的那一行去掉：它要跟着同步（画布笔记同步规则第十一节，iPad 也读）
+        unexcludeReadAt(link.root)
       })
       .catch((e: Error) => this.c.log(`写读到哪失败：${e.message}`))
   }
@@ -751,7 +760,7 @@ export class CnLink {
   async place(paperId: string, root: string, folder: string): Promise<PlacePreview> {
     const p = getPaper(this.c.db, paperId)
     if (!p) throw new Error(t('论文不存在'))
-    if (p.kind !== 'pdf') throw new Error(t('只有 PDF 能放进画布笔记'))
+    if (p.kind !== 'pdf') throw new Error(t('只有 PDF 能添加到画布笔记'))
     if (!existsSync(root) || (folder && !existsSync(join(root, folder)))) throw new Error(t('库里没有这个文件夹'))
     const pre = this.placePreview(paperId, root, folder)
     if (!pre.reuse) {
@@ -954,17 +963,3 @@ export class CnLink {
   }
 }
 
-/**
- * 读到哪.json 不进 Git（翻一页写一次）：写进这个库自己的 .git/info/exclude（不碰用户的 .gitignore），和画布笔记同一个做法
- * （apps/notes 的 main/reading/highlights.ts keepOutOfGit）
- */
-function keepOutOfGit(root: string): void {
-  const git = join(root, '.git')
-  if (!existsSync(git) || !statSync(git).isDirectory()) return
-  const ex = join(git, 'info', 'exclude')
-  const line = `/${READ_AT_FILE}`
-  const cur = existsSync(ex) ? readFileSync(ex, 'utf8') : ''
-  if (cur.split('\n').includes(line)) return
-  mkdirSync(dirname(ex), { recursive: true })
-  writeFileSync(ex, `${cur}${cur && !cur.endsWith('\n') ? '\n' : ''}${line}\n`)
-}

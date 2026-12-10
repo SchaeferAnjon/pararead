@@ -77,7 +77,7 @@ export function GlanceView(props: { paper: Paper; hasDoc: boolean; regenSignal: 
             </>
           )}
         </div>
-        {!props.hasDoc && <div className="doc-tier">{t('还没重排完，速览基于 PDF 文字')}</div>}
+        {!props.hasDoc && <div className="doc-tier">{t('尚未完成重排，速览基于 PDF 文字')}</div>}
         {err && (
           <div className="inline-err">
             <span className="dot sm err" />

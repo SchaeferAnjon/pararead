@@ -563,9 +563,9 @@ export function ReflowView(props: {
           const blob = await (await fetch(src)).blob()
           const png = blob.type === 'image/png' ? blob : await toPng(src)
           await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
-          toast(t('已复制图片'))
+          toast(t('已拷贝图片'))
         } catch (e) {
-          toast(t('复制失败：{0}', errText(e)))
+          toast(t('拷贝失败：{0}', errText(e)))
         }
       }
     } else if (b.type === 'equation') {
@@ -573,15 +573,15 @@ export function ReflowView(props: {
       if (act === 'ai') props.onAsk(`$$${latex}$$`, t('解释这个公式：每个符号是什么意思，它在说什么'))
       if (act === 'copy') {
         void navigator.clipboard.writeText(latex)
-        toast(t('已复制 LaTeX'))
+        toast(t('已拷贝 LaTeX'))
       }
     } else if (b.type === 'table') {
-      if (act === 'ai') props.onAsk(`${capText ? capText + '\n' : ''}${plain(b.md).slice(0, 3000)}`, t('解释这张表：看什么、结论是什么'))
+      if (act === 'ai') props.onAsk(`${capText ? capText + '\n' : ''}${plain(b.md).slice(0, 3000)}`, t('解释这张表：关注什么、结论是什么'))
       if (act === 'copy') {
         const el = scroller.current?.querySelector(`[data-block="${CSS.escape(b.id)}"] table`) as HTMLTableElement | null
         const tsv = el ? [...el.rows].map((r) => [...r.cells].map((c) => c.innerText.trim()).join('\t')).join('\n') : plain(b.md)
         void navigator.clipboard.writeText(tsv)
-        toast(t('已复制表格，能直接粘贴进表格软件'))
+        toast(t('已拷贝表格，可直接粘贴到表格应用'))
       }
     }
   })
@@ -819,7 +819,7 @@ function CitePop(props: { ns: string[]; n: string; range: Range; refs: ReturnTyp
       if (r.status === 'failed') throw new Error(r.error)
       setMineId(r.paper.id)
       setAdding('done')
-      toast(r.linkOnly ? t('没有开放下载的 PDF，存成了仅链接') : t('已加入文献库'))
+      toast(r.linkOnly ? t('没有开放下载的 PDF，已保存为仅链接') : t('已加入文献库'))
     } catch (e) {
       setAdding(null)
       toast(t('加入失败：{0}', errText(e)))
@@ -844,7 +844,7 @@ function CitePop(props: { ns: string[]; n: string; range: Range; refs: ReturnTyp
       </div>
       {!entry ? (
         <div className="hint" style={{ marginTop: 6 }}>
-          {t('参考文献表里没找到第 {0} 条。', props.n)}
+          {t('参考文献表中未找到第 {0} 条。', props.n)}
         </div>
       ) : (
         <>
@@ -852,7 +852,7 @@ function CitePop(props: { ns: string[]; n: string; range: Range; refs: ReturnTyp
           {hit && <div className="hint">{[authorsShort(hit.authors), hit.venue, hit.year].filter(Boolean).join(' · ')}</div>}
           {hit === undefined && <Skeleton lines={[90, 60]} />}
           {hit && (hit.tldr || hit.abstract) && <div className="cp-abs">{hit.tldr || hit.abstract}</div>}
-          {hit === null && <div className="hint" style={{ marginTop: 6 }}>{t('网上没找到这篇的信息，上面是参考文献原文。')}</div>}
+          {hit === null && <div className="hint" style={{ marginTop: 6 }}>{t('网上未找到这篇的信息，以上是参考文献原文。')}</div>}
           <div className="cp-ft">
             {mineId ? (
               <span className="tag ok">
@@ -950,7 +950,7 @@ function HoverBar(p: { b: Block; onAct: (b: Block, a: 'ai' | 'copy' | 'zoom' | H
       </button>
       <button className="hb" onClick={() => p.onAct(p.b, 'copy')}>
         <Copy size={14} />
-        {eq ? t('复制 LaTeX') : t('复制')}
+        {eq ? t('拷贝 LaTeX') : t('拷贝')}
       </button>
       {p.b.type === 'image' && (
         <button className="hb" onClick={() => p.onAct(p.b, 'zoom')}>

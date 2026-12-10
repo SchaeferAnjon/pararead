@@ -50,7 +50,7 @@ export function SourceDrawer(props: { src: Src; paper: MPaper; picked: boolean; 
         <>
           <div className="callout warn" style={{ margin: '10px 0' }}>
             <AlertTriangle size={14} />
-            <span>{src.quote ? t('AI 给的原句在全文里没找到，可能是改写过的，别当成有出处。') : t('原文没有直接这么说，这一格是 AI 的推断。')}</span>
+            <span>{src.quote ? t('全文中未找到 AI 给出的原句，可能经过改写，请勿当作有出处。') : t('原文没有直接这么说，这一格是 AI 的推断。')}</span>
           </div>
           {src.quote && <Quote en={src.quote} zh={src.zh} meta={t('AI 给的句子，全文里对不上')} />}
         </>

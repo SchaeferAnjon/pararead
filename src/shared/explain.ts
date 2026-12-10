@@ -12,7 +12,7 @@ import { latest, plainExplain } from './explainText'
 export { latest, plainExplain }
 
 export const STATUS_NAME: Record<LabelStatus, string> = {
-  open: t('还没懂'),
+  open: t('未懂'),
   understood: t('懂了'),
   pending: t('待判断'),
   upheld: t('质疑成立'),

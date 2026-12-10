@@ -134,10 +134,10 @@ export function IdeaPeek(props: { idea: Idea; style: React.CSSProperties; onOpen
       )}
       <div className="ip-acts">
         <button className="btn sm" onClick={props.onOpenLibrary}>
-          {t('在灵感库里看')}
+          {t('在灵感库中查看')}
         </button>
         <button className="btn ghost sm" onClick={props.onRemove}>
-          {t('从灵感库拿掉')}
+          {t('从灵感库移除')}
         </button>
       </div>
     </div>

@@ -210,7 +210,7 @@ export function registerPaper(c: Ctx): void {
   // 手动选重排档位：有结果直接用，没有就排队跑（简单重排当场跑）
   ipcMain.handle('reflow:engine', async (_e, paperId: string, tier: Tier | null) => {
     // 快速、精细都要 MinerU：没装好时别记下这一档（不然标签一直转圈），直接说清楚
-    if ((tier === 'flash' || tier === 'basic') && !existsSync(c.settings.get().mineruPath)) throw new Error(t('这台电脑还没装好 MinerU，只能用简单重排；到「设置 › 重排」里下载'))
+    if ((tier === 'flash' || tier === 'basic') && !existsSync(c.settings.get().mineruPath)) throw new Error(t('本机尚未安装 MinerU，只能使用简单重排；在「设置 › 重排」中下载'))
     updatePaper(db, paperId, { engine: tier })
     const p = getPaper(db, paperId)!
     if (tier === 'flash' || tier === 'basic') {

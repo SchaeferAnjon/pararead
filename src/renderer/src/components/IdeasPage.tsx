@@ -52,12 +52,12 @@ export function IdeasPage(props: { sideHidden: boolean; settings: SettingsView; 
   const copyLatex = (i: IdeaEntry, how: IdeaHow = 'quote', para = ''): void => {
     if (!i.bibKey) return toast(t('这篇没有 .bib 的 key'))
     void navigator.clipboard.writeText(ideaLatex(i, i.bibKey, how, para))
-    toast(t('已复制 LaTeX，key 是 {0}', i.bibKey))
+    toast(t('已拷贝 LaTeX，key 为 {0}', i.bibKey))
   }
   const toWord = async (i: IdeaEntry, how: IdeaHow, lang: 'en' | 'zh'): Promise<void> => {
     try {
       const r = await api.ideaToWord(i.id, how, lang)
-      toast(r.paneOpen ? t('已送进 Word：插在光标处') : t('已送到 Word：在 Word 里打开 ParaRead 窗格，点「插入」'))
+      toast(r.paneOpen ? t('已送进 Word：插在光标处') : t('已发送到 Word：在 Word 中打开 ParaRead 窗格，点击「插入」'))
     } catch (e) {
       if (errText(e) === 'word-off') setWordOff(true)
       else toast(errText(e))
@@ -66,23 +66,23 @@ export function IdeasPage(props: { sideHidden: boolean; settings: SettingsView; 
   const remove = async (i: IdeaEntry): Promise<void> => {
     await api.ideaDelete(i.id)
     if (sel === i.id) setSel(null)
-    toast(t('已从灵感库拿掉'), { label: t('撤销'), run: () => void api.ideaSave(i) })
+    toast(t('已从灵感库移除'), { label: t('撤销'), run: () => void api.ideaSave(i) })
   }
   const menu = async (e: React.MouseEvent, i: IdeaEntry): Promise<void> => {
     const act = await showMenu(
       [
         { id: 'open', label: t('回到原处'), icon: <ArrowUpRight size={16} /> },
-        { id: 'tex', label: t('复制 LaTeX'), icon: <Code size={16} /> },
-        { id: 'plain', label: t('复制文字'), icon: <Copy size={16} /> },
+        { id: 'tex', label: t('拷贝 LaTeX'), icon: <Code size={16} /> },
+        { id: 'plain', label: t('拷贝文字'), icon: <Copy size={16} /> },
         { id: 'word', label: t('送进 Word'), icon: <Send size={16} /> },
         { type: 'separator' },
-        { id: 'del', label: t('从灵感库拿掉'), icon: <Trash2 size={16} />, danger: true }
+        { id: 'del', label: t('从灵感库移除'), icon: <Trash2 size={16} />, danger: true }
       ],
       e
     )
     if (act === 'open') props.onOpen(i.paperId, i.id)
     if (act === 'tex') copyLatex(i)
-    if (act === 'plain') void navigator.clipboard.writeText(ideaPlain(i, 'quote')).then(() => toast(t('已复制')))
+    if (act === 'plain') void navigator.clipboard.writeText(ideaPlain(i, 'quote')).then(() => toast(t('已拷贝')))
     if (act === 'word') void toWord(i, 'quote', 'en')
     if (act === 'del') void remove(i)
   }
@@ -106,7 +106,7 @@ export function IdeasPage(props: { sideHidden: boolean; settings: SettingsView; 
           <div className="np-empty">
             <Lightbulb size={28} strokeWidth={1.5} />
             <b>{all.length ? t('灵感库里没有「{0}」', q) : t('灵感库还是空的')}</b>
-            <span>{all.length ? t('换个词，或者清空搜索') : t('读论文时选中一句，点工具条上的「灵感」，写一句想怎么用、打个主题，写论文时在这里和 Word 里都找得到')}</span>
+            <span>{all.length ? t('换个词，或者清空搜索') : t('阅读论文时选中一句，点击工具栏上的「灵感」，写下用途、选择主题，写论文时可在这里和 Word 中查找')}</span>
           </div>
         )}
         {groups.map((g) => (
@@ -144,7 +144,7 @@ export function IdeasPage(props: { sideHidden: boolean; settings: SettingsView; 
                       <span className="idea-acts" onClick={(e) => e.stopPropagation()}>
                         <button className="btn ghost sm" onClick={() => copyLatex(i, i.how === 'paraphrase' && i.paraphrase?.en ? 'paraphrase' : 'quote', i.paraphrase?.en ?? '')}>
                           <Code size={14} />
-                          {t('复制 LaTeX')}
+                          {t('拷贝 LaTeX')}
                         </button>
                         <button className="btn ghost sm" onClick={() => void toWord(i, 'quote', 'en')}>
                           <Send size={14} />
@@ -258,7 +258,7 @@ function UseDrawer(props: { i: IdeaEntry; style: WordStyle; onClose: () => void;
             <div className="idea-out" data-part="quote">
               “{i.text}” {cite(i.page)}
             </div>
-            <div className="hint">{i.page ? t('直接引用带页码：第 {0} 页是 PDF 的页序，论文自己印的页码不一样时改成印的那个。', i.page) : t('这句没找到页码，引用里不带页码。')}</div>
+            <div className="hint">{i.page ? t('直接引用带页码：第 {0} 页是 PDF 的页序，论文自己印的页码不一样时改成印的那个。', i.page) : t('这句未找到页码，引用中不含页码。')}</div>
           </>
         ) : busy ? (
           <div className="idea-out">
@@ -280,7 +280,7 @@ function UseDrawer(props: { i: IdeaEntry; style: WordStyle; onClose: () => void;
           </>
         ) : (
           <div className="idea-out idea-empty">
-            <div className="hint">{t('用 AI 把这句换成你的话，花一次额度，转好的存下来')}</div>
+            <div className="hint">{t('用 AI 将这句改写为自己的话，消耗一次额度，改写结果会保存')}</div>
             <div className="idea-row">
               <Segmented className="sm" value={lang} onChange={setLang} options={[{ value: 'en', label: 'English' }, { value: 'zh', label: t('中文') }]} />
               <button className="btn" onClick={() => void paraphrase()}>
@@ -303,7 +303,7 @@ function UseDrawer(props: { i: IdeaEntry; style: WordStyle; onClose: () => void;
               {latex}
             </div>
             <div className="hint">
-              {bib?.dir && !bib.error ? t('key {0} 和自动导出的 {1} 里的一致', i.bibKey, home(bib.file)) : t('key {0} 和文献库导出的 .bib 一致；还没开自动导出：设置 › 存储 › 自动导出 .bib', i.bibKey)}
+              {bib?.dir && !bib.error ? t('key {0} 和自动导出的 {1} 里的一致', i.bibKey, home(bib.file)) : t('key {0} 与文献库导出的 .bib 一致；尚未打开自动导出：设置 › 存储 › 自动导出 .bib', i.bibKey)}
             </div>
           </>
         )}
@@ -311,11 +311,11 @@ function UseDrawer(props: { i: IdeaEntry; style: WordStyle; onClose: () => void;
       <div className="idea-df">
         <button className="btn" disabled={!ready} onClick={() => props.onLatex(i, how, para)}>
           <Code size={14} />
-          {t('复制 LaTeX')}
+          {t('拷贝 LaTeX')}
         </button>
-        <button className="btn" disabled={!ready} onClick={() => void navigator.clipboard.writeText(ideaPlain(i, how, para)).then(() => toast(t('已复制')))}>
+        <button className="btn" disabled={!ready} onClick={() => void navigator.clipboard.writeText(ideaPlain(i, how, para)).then(() => toast(t('已拷贝')))}>
           <Copy size={14} />
-          {t('复制文字')}
+          {t('拷贝文字')}
         </button>
         <span className="spacer" />
         <button className="btn primary" disabled={!ready} onClick={() => void props.onWord(i, how, lang)}>

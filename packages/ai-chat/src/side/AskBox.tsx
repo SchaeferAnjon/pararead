@@ -66,7 +66,7 @@ function answerSelection(list: HTMLElement | null): { text: string; answer: stri
   const range = sel.getRangeAt(0)
   const text = rangeText(range)
   if (text.length < 2) return null
-  return { text, answer: a.textContent ?? '', rect: range.getBoundingClientRect(), top: highlightTop(range), bottom: highlightBottom(range), msg: Number(am.dataset.msg), src: am.dataset.src ?? tNow('AI的回答'), range: range.cloneRange() }
+  return { text, answer: a.textContent ?? '', rect: range.getBoundingClientRect(), top: highlightTop(range), bottom: highlightBottom(range), msg: Number(am.dataset.msg), src: am.dataset.src ?? tNow('AI 的回答'), range: range.cloneRange() }
 }
 
 /**
@@ -143,7 +143,7 @@ export function AskBoxView(p: { at: { cx: number; top: number; bottom: number };
       ref={ref}
       className={'capbar ai-cap askbar' + (nokbd ? ' nokbd' : '')}
       role="toolbar"
-      aria-label={t('选中的这句')}
+      aria-label={t('选中内容')}
       data-composer-pop=""
       style={pos ?? { left: 0, top: 0, visibility: 'hidden' }}
     >
@@ -152,7 +152,7 @@ export function AskBoxView(p: { at: { cx: number; top: number; bottom: number };
         () => p.onAsk(''),
         <>
           {icon('ai', { size: 14 })}
-          {t('问这句')}
+          {t('询问 AI')}
           <kbd>↵</kbd>
         </>,
         'main',
@@ -193,7 +193,7 @@ export function AskBoxView(p: { at: { cx: number; top: number; bottom: number };
         </>
       )}
       {more && sc && (
-        <div className="capmenu" role="menu" aria-label={t('这句还能做什么')}>
+        <div className="capmenu" role="menu" aria-label={t('更多操作')}>
           {inMore.map((c) => (
             <button key={c.id} role="menuitem" title={c.say} onMouseDown={(e) => e.preventDefault()} onClick={run(c)}>
               {icon('ai', { size: 14 })}

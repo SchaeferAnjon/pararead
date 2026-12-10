@@ -114,7 +114,7 @@ export function Sidebar(props: {
     if (papersJson && fid) {
       const ids = JSON.parse(papersJson) as string[]
       await api.setFolders(ids, [fid], [])
-      toast(t('已把 {0} 篇放进「{1}」', ids.length, props.folders.find((x) => x.id === fid)?.name ?? ''))
+      toast(t('已将 {0} 篇添加到「{1}」', ids.length, props.folders.find((x) => x.id === fid)?.name ?? ''))
     } else if (folderId && folderId !== fid) await api.moveFolder(folderId, fid).catch((er) => toast(errText(er)))
   }
 
@@ -231,7 +231,7 @@ export function Sidebar(props: {
   return (
     <aside className="sb" style={{ width: 'var(--sidebar-w)' }}>
       <div className="sb-top drag">
-        <button className="icon-btn" title={t('收起侧栏 ⌃⌘S')} onClick={props.onHide}>
+        <button className="icon-btn" title={t('隐藏侧栏 ⌃⌘S')} onClick={props.onHide}>
           <PanelLeft size={16} />
         </button>
       </div>
@@ -321,7 +321,7 @@ export function Sidebar(props: {
                       <span className="chev">{cnShut.has(v.root) ? <ChevronRight size={12} /> : <ChevronDown size={12} />}</span>
                       <BookMarked size={16} />
                       <span className="l">{v.name}</span>
-                      {v.missing ? <span className="cn-miss">{t('没连上')}</span> : <span className="count">{props.papers.filter((p) => p.cn?.root === v.root).length || ''}</span>}
+                      {v.missing ? <span className="cn-miss">{t('未连接')}</span> : <span className="count">{props.papers.filter((p) => p.cn?.root === v.root).length || ''}</span>}
                     </div>
                     {!v.missing &&
                       !cnShut.has(v.root) &&
@@ -470,23 +470,23 @@ export function Sidebar(props: {
             <>
               <span className="t">
                 <KeyRound size={14} />
-                {t('还没设 AI 服务')}
+                {t('尚未设置 AI 服务')}
               </span>
-              <span className="d">{t('选一家服务，填上 Key 就能用翻译和问答')}</span>
+              <span className="d">{t('选择服务并填写 Key 后即可使用翻译和问答')}</span>
             </>
           )}
         </button>
         <BgParse />
         <div className="strip">
-          <span title={hasKey ? `AI：${prov.name}` : t('AI 还没设 Key')}>
+          <span title={hasKey ? `AI：${prov.name}` : t('AI 尚未设置 Key')}>
             <i className={'dot ' + (hasKey ? 'ok' : 'warn')} />
             AI
           </span>
-          <span title={s.mineruPath || t('没装重排引擎')}>
+          <span title={s.mineruPath || t('未安装重排引擎')}>
             <i className={'dot ' + (s.mineruPath ? 'ok' : 'warn')} />
             {t('重排 本地')}
           </span>
-          <span title={props.sync?.error ?? (props.sync?.enabled ? t('同步已开') : t('同步没开'))}>
+          <span title={props.sync?.error ?? (props.sync?.enabled ? t('同步已开') : t('同步未打开'))}>
             <i className={'dot ' + syncDot} />
             {t('同步')}
           </span>

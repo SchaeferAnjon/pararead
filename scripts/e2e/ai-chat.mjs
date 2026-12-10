@@ -76,7 +76,7 @@ try {
   ok('回答头写谁答的', /deepseek/i.test(a1.head), a1.head)
   const bar = answers.last().getByTestId('pr-answer-bar')
   ok('回答下面那排：拷贝、存为笔记、⋯', (await bar.getByRole('button', { name: '拷贝' }).count()) === 1 && (await bar.getByRole('button', { name: '存为笔记' }).count()) === 1)
-  await bar.getByRole('button', { name: '更多' }).click()
+  await bar.locator('[data-act=more]').click()
   await sleep(300)
   const menuItems = await win.locator('[role=menu] [role=menuitem]').allInnerTexts()
   ok('⋯ 里：引用到输入框、重新生成、导出、删除', ['引用到输入框', '重新生成', '导出', '删除'].every((x) => menuItems.some((i) => i.includes(x))), menuItems.join('|'))

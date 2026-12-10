@@ -40,14 +40,15 @@ export type CardStyle = (typeof CARD_STYLES)[number]
 /** 便签纸色：柠檬黄、薄荷绿、天蓝、樱粉、杏橙、丁香紫 */
 export const NOTE_COLORS = ['yellow', 'green', 'blue', 'pink', 'orange', 'lilac'] as const
 export type NoteColor = (typeof NOTE_COLORS)[number]
-/** 便签纸色（设计稿 decor.js 的 PAPER）：每色浅、深两套，各三档（纸面从上到下的渐变 p0 / p1 / p2）。Mac 的 decor.css、iPad 的 DecorPaint 都照这一份（有测试守着） */
+/** 便签纸色（设计稿 decor.js 的 PAPER）：每色浅、深两套，各三档（纸面从上到下的渐变 p0 / p1 / p2）。
+ * 深色那套 2026-11-26 用户定调暗（每色三档同一个倍数压 HSL 亮度，色相饱和度不变）：新红、新蓝墨水（深色下 PencilKit 反过来画）在上面 ≥ 3:1，黑笔、便签字更清楚。Mac 的 decor.css、iPad 的 DecorPaint 都照这一份（有测试守着） */
 export const NOTE_PAPER: Record<NoteColor, { light: readonly [string, string, string]; dark: readonly [string, string, string] }> = {
-  yellow: { light: ['#FFF0A0', '#FFE680', '#FFDD5E'], dark: ['#5E5526', '#57501F', '#4E4719'] },
-  green: { light: ['#D7F3DF', '#C6ECD2', '#B2E3C1'], dark: ['#2F4E3D', '#2A4737', '#243F31'] },
-  blue: { light: ['#DCEBFC', '#CBE1F9', '#B7D4F4'], dark: ['#2C4560', '#283F58', '#22384F'] },
-  pink: { light: ['#FFE0E7', '#FFD0DB', '#FCBDCC'], dark: ['#5A3643', '#53313D', '#4A2B36'] },
-  orange: { light: ['#FFE6C7', '#FFDAB0', '#FCCB94'], dark: ['#5E432A', '#573D26', '#4E3621'] },
-  lilac: { light: ['#ECE3FC', '#E0D4FA', '#D2C2F5'], dark: ['#463D62', '#40375A', '#393151'] },
+  yellow: { light: ['#FFF0A0', '#FFE680', '#FFDD5E'], dark: ['#423B1B', '#3D3816', '#373211'] },
+  green: { light: ['#D7F3DF', '#C6ECD2', '#B2E3C1'], dark: ['#274133', '#233B2E', '#1E3429'] },
+  blue: { light: ['#DCEBFC', '#CBE1F9', '#B7D4F4'], dark: ['#273D55', '#24384E', '#1E3246'] },
+  pink: { light: ['#FFE0E7', '#FFD0DB', '#FCBDCC'], dark: ['#53323E', '#4C2D38', '#442832'] },
+  orange: { light: ['#FFE6C7', '#FFDAB0', '#FCCB94'], dark: ['#4D3722', '#47321F', '#402C1B'] },
+  lilac: { light: ['#ECE3FC', '#E0D4FA', '#D2C2F5'], dark: ['#3E3657', '#393150', '#332C48'] },
 }
 /** 便签默认大小 */
 export const NOTE_SIZE = 200

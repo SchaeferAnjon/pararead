@@ -245,7 +245,7 @@ export function Reader(props: {
     const d = await api.getReflow(paperId)
     setDoc(d)
     setPaper(await api.getPaper(paperId))
-    if (mode === 'pdf' && tier === 'flash') toast(t('重排好了'), { label: t('切到重排'), run: () => switchMode('reflow') })
+    if (mode === 'pdf' && tier === 'flash') toast(t('重排已完成'), { label: t('切到重排'), run: () => switchMode('reflow') })
     if (mode === null && !pendingOpen.current) setMode('reflow')
   })
   useEffect(() => {
@@ -458,7 +458,7 @@ export function Reader(props: {
   const removeIdea = useEvent(async (i: Idea) => {
     await api.ideaDelete(i.id)
     setIdeas((l) => l.filter((x) => x.id !== i.id))
-    toast(t('已从灵感库拿掉'), { label: t('撤销'), run: () => void api.ideaSave(i).then((x) => setIdeas((l) => [...l, x])) })
+    toast(t('已从灵感库移除'), { label: t('撤销'), run: () => void api.ideaSave(i).then((x) => setIdeas((l) => [...l, x])) })
   })
   const goIdea = useEvent((i: Idea) => {
     if (i.mode === 'reflow' && i.blockId) {
@@ -503,7 +503,7 @@ export function Reader(props: {
     const n = squash(quote).slice(0, 40)
     const b = n.length >= 8 ? doc?.blocks.find((x) => x.type !== 'heading' && squash(x.md).includes(n)) : undefined
     if (b) goBlock(b.id)
-    else toast(t('没在正文里找到这一处'))
+    else toast(t('正文中未找到这一处'))
   })
   // 过一遍时正文换了档位（快速换精细）：重新滚到正在讲的那一处
   useEffect(() => {
@@ -594,7 +594,7 @@ export function Reader(props: {
     }
     if (!h && name) h = headings.find((x) => sq(x.md) === sq(name)) ?? headings.find((x) => sq(x.md).includes(sq(name)) || sq(name).includes(sq(x.md)))
     if (h) goBlock(h.id)
-    else toast(t('没找到小节「{0}」', name || sec))
+    else toast(t('未找到小节「{0}」', name || sec))
   })
 
   const exportNotes = useEvent(async () => {
@@ -787,7 +787,7 @@ export function Reader(props: {
         { id: 'flash', label: t('快速'), icon: <Zap size={16} />, hint: st('flash') || t('本地，几秒'), checked: cur === 'flash' },
         { id: 'basic', label: t('精细'), icon: <Check size={16} style={{ opacity: 0 }} />, hint: st('basic') || t('本地 MinerU'), checked: cur === 'basic' || cur === 'edited' },
         { id: 'simple', label: t('简单'), icon: <Check size={16} style={{ opacity: 0 }} />, hint: t('只取文字，不丢行'), checked: cur === 'simple' },
-        { id: 'cloud', label: t('云端精细'), icon: <Cloud size={16} />, hint: t('会员，还没开放'), enabled: false, checked: false },
+        { id: 'cloud', label: t('云端精细'), icon: <Cloud size={16} />, hint: t('会员（尚未开放）'), enabled: false, checked: false },
         { type: 'separator' },
         { id: 'region', label: t('调整重排区域…'), icon: <ScanText size={16} />, enabled: paper.reflow.basic === 'done', checked: false },
         { id: 'redo', label: t('用当前引擎重排'), icon: <RefreshCw size={16} />, checked: false }
@@ -849,7 +849,7 @@ export function Reader(props: {
   const trLabel = !trSt ? '' : trSt.error ? t('翻译出错') : trRetry ? (midW >= WIDE_BAR ? t('第 {0} 页重试中 · {1}', pagesWord(trRetry.pages), trWhyShort(trRetry.why)) : t('{0} 页重试中 · {1} / {2} 页', trRetry.pages.length, ltDone, trSt.total)) : !trSt.busy.length && trFailedN ? t('{0} 页没翻成 · {1} / {2} 页', trFailedN, ltDone, trSt.total) : trSt.paused ? t('已暂停 {0} / {1} 页', ltDone, trSt.total) : ltAllDone ? t('已翻完 {0} 页', trSt.total) : t('翻译中 {0} / {1} 页', ltDone, trSt.total)
   // 菜单头一行：出了什么事、哪几页、为什么
   const trFailedWhy = trSt ? [...new Set(Object.values(trSt.failed ?? {}))].join('；') : ''
-  const trNote = !trSt ? '' : trSt.error ? t('翻译停了：{0}', trSt.error) : trRetry ? t('第 {0} 页没翻成（{1}），排着第 {2} / {3} 次重试，别的页照常翻', pagesWord(trRetry.pages), trRetry.why, trRetry.attempt, MAX_PAGE_TRIES) : trFailedN ? t('第 {0} 页自动重试了 {1} 次还没翻成：{2}', pagesWord(Object.keys(trSt.failed).map(Number)), MAX_PAGE_TRIES, trFailedWhy) : ''
+  const trNote = !trSt ? '' : trSt.error ? t('翻译已停止：{0}', trSt.error) : trRetry ? t('第 {0} 页没翻成（{1}），排着第 {2} / {3} 次重试，别的页照常翻', pagesWord(trRetry.pages), trRetry.why, trRetry.attempt, MAX_PAGE_TRIES) : trFailedN ? t('第 {0} 页已自动重试 {1} 次，仍翻译失败：{2}', pagesWord(Object.keys(trSt.failed).map(Number)), MAX_PAGE_TRIES, trFailedWhy) : ''
   const trMenu = async (e: React.MouseEvent): Promise<void> => {
     if (!trSt) return
     const el = e.currentTarget
@@ -900,7 +900,7 @@ export function Reader(props: {
         const a: Annotation = { id: crypto.randomUUID().slice(0, 12), paperId, mode: 'reflow', color: settings.lastColor, text: quote, note: answer, page: null, rects: null, blockId: null, blockHash: null, start: null, end: null, section: t('AI 问答'), createdAt: now, updatedAt: now }
         await api.annSave(a)
         setAnns((l) => [...l, a])
-        toast(t('已存为笔记'))
+        toast(t('已保存为笔记'))
       }}
     />
   )
@@ -963,7 +963,7 @@ export function Reader(props: {
         <aside className="col-left">
           <div className="titlebar drag left-bar">
             <span className="spacer" />
-            <button className="icon-btn" title={t('收起左栏 ⌃⌘S')} onClick={toggleLeft}>
+            <button className="icon-btn" title={t('隐藏左栏 ⌃⌘S')} onClick={toggleLeft}>
               <PanelLeft size={16} />
             </button>
           </div>
@@ -1100,7 +1100,7 @@ export function Reader(props: {
           <BgParse compact />
           <div className="bar-tools">
           {cnLink && (
-            <button className="icon-btn cn-open" title={t('在画布笔记里看这篇的笔记（{0}）', cnLink.note)} onClick={() => void api.cnOpenInCn(paperId, 'note').catch((e) => toast(errText(e)))}>
+            <button className="icon-btn cn-open" title={t('在画布笔记中查看这篇的笔记（{0}）', cnLink.note)} onClick={() => void api.cnOpenInCn(paperId, 'note').catch((e) => toast(errText(e)))}>
               <BookMarked size={16} />
             </button>
           )}
@@ -1295,7 +1295,7 @@ export function Reader(props: {
                 }}
               />
             ) : (
-              <div className="center-note">{pdfErr ? t('打不开 PDF：{0}', pdfErr) : ''}</div>
+              <div className="center-note">{pdfErr ? t('无法打开 PDF：{0}', pdfErr) : ''}</div>
             ))}
           {mode === 'reflow' && (
             <ReflowView
@@ -1384,7 +1384,7 @@ export function Reader(props: {
             <button className="icon-btn" title={t('改成悬浮窗')} onClick={() => void api.setSettings({ chatFloat: true })}>
               <PictureInPicture2 size={16} />
             </button>
-            <button className="icon-btn" title={t('收起右栏 ⌃⌘I')} onClick={toggleRight}>
+            <button className="icon-btn" title={t('隐藏右栏 ⌃⌘I')} onClick={toggleRight}>
               <PanelRight size={16} />
             </button>
           </div>
@@ -1415,7 +1415,7 @@ export function Reader(props: {
             {rightTabs}
             <span className="spacer" />
             {rightTab === 'ai' && chatTools}
-            <button className="icon-btn" title={t('放回右栏')} onClick={() => void api.setSettings({ chatFloat: false })}>
+            <button className="icon-btn" title={t('移回右栏')} onClick={() => void api.setSettings({ chatFloat: false })}>
               <PanelRight size={16} />
             </button>
             <button className="icon-btn" title={t('收起')} onClick={toggleRight}>
@@ -1655,7 +1655,7 @@ function SenseButton(props: { settings: SettingsView; compact: boolean }) {
     <span className="sense-split" data-part="意群开关">
       <button
         className={'btn ghost' + (on ? ' on' : '')}
-        title={on ? t('意群开着（{0}），点一下关掉', s.senseStyle === 'underline' ? t('下划线') : t('文字着色')) : t('意群：一句一句对着看，对应的意群同色')}
+        title={on ? t('意群已打开（{0}），点击关闭', s.senseStyle === 'underline' ? t('下划线') : t('文字着色')) : t('意群：一句一句对着看，对应的意群同色')}
         onClick={() => void api.setSettings({ senseGroups: !on })}
       >
         <span className="sg-glyph" aria-hidden>

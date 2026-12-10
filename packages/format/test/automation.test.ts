@@ -268,7 +268,7 @@ describe('什么时候跑', () => {
     expect(whenFits({ on: 'changed', prop: '分类' }, ev, '外卖')).toBe('「外卖」的「分类」改成了「报销」')
     expect(whenFits({ on: 'changed', prop: '金额' }, ev, '外卖')).toBeNull()
     expect(whenFits({ on: 'changed', prop: '分类', to: '餐饮' }, ev, '外卖')).toBeNull()
-    expect(whenFits({ on: 'added' }, { kind: 'added', path: 'x.md' }, '机场打车')).toBe('新加了「机场打车」')
+    expect(whenFits({ on: 'added' }, { kind: 'added', path: 'x.md' }, '机场打车')).toBe('新增「机场打车」')
     expect(whenFits({ on: 'added' }, ev, '外卖')).toBeNull()
   })
 })
@@ -285,10 +285,10 @@ describe('模板、一句话', () => {
   })
   it('一条写成一句（照原型）', () => {
     const [guess, reimb, month] = parseAutomations(ACCOUNT_BASE)
-    expect(ruleSentence(guess!)).toBe('当 新加一条 · 如果 分类 为空 · 就 AI 写「分类」这一格')
-    expect(ruleSentence(reimb!)).toBe('当 「分类」改成「报销」 · 就 加一条待办「交报销单：名字 金额」')
+    expect(ruleSentence(guess!)).toBe('当 新建 · 如果 分类 为空 · 就 AI 写「分类」这一格')
+    expect(ruleSentence(reimb!)).toBe('当 「分类」改成「报销」 · 就 新建待办「交报销单：名字 金额」')
     expect(ruleSentence(month!)).toBe('当 每月最后一天 21:00 · 就 AI 写摘要（读合条件的几条）')
-    expect(ruleSentence(parseLibrary(null)[0]!)).toBe('当 每周日 20:00 · 就 新建「周记/{{年}}-W{{周}}」，再 运行 /写这周的周记，再 发通知「这周的周记建好了」，再 加一条待办「写周记 [[新建的那篇]]」'.replace('{{年}}-W{{周}}', '年-W周'))
+    expect(ruleSentence(parseLibrary(null)[0]!)).toBe('当 每周日 20:00 · 就 新建「周记/{{年}}-W{{周}}」，再 运行 /写这周的周记，再 发通知「已新建这周的周记」，再 新建待办「写周记 [[新建的那篇]]」'.replace('{{年}}-W{{周}}', '年-W周'))
   })
 })
 
@@ -307,10 +307,10 @@ describe('检查一条规则', () => {
     for (const r of parseAutomations(ACCOUNT_BASE)) expect(checkRule(r, ACCOUNT_SCOPE), r.name).toEqual([])
     for (const r of defaultLibRules()) expect(checkRule(r, { kind: 'library', columns: [] }), r.name).toEqual([])
   })
-  it('没有的列、钟点写错、只给按钮的一步、重名、库里写「新加一条」', () => {
+  it('没有的列、钟点写错、只给按钮的一步、重名、库里写「新建」', () => {
     const bad: AutoRule = { name: '交报销单', on: true, when: [{ on: 'changed', prop: '类别' }, { on: 'every', every: 'day', at: '25:00' }], if: null, missed: null, do: [{ do: 'open' }, { do: 'set', values: { 状态: '好' } }] }
-    expect(checkRule(bad, { ...ACCOUNT_SCOPE, names: ['交报销单'] })).toEqual(['已经有一条叫「交报销单」', '没有「类别」这一列', '「25:00」认不出是几点', '「在右栏打开它」只给按钮用', '没有「状态」这一列'])
-    expect(checkRule({ ...bad, name: 'x', when: [{ on: 'added' }], do: [{ do: 'notify', text: 'hi' }] }, { kind: 'library', columns: [] })).toEqual(['库里的规则只能定时（「新加一条」要写在数据库里）'])
+    expect(checkRule(bad, { ...ACCOUNT_SCOPE, names: ['交报销单'] })).toEqual(['已经有一条叫「交报销单」', '没有「类别」这一列', '「25:00」认不出是几点', '「在右栏打开」只给按钮用', '没有「状态」这一列'])
+    expect(checkRule({ ...bad, name: 'x', when: [{ on: 'added' }], do: [{ do: 'notify', text: 'hi' }] }, { kind: 'library', columns: [] })).toEqual(['库里的规则只能定时（「新建」要写在数据库里）'])
     const hand = parseAutomations(HAND_AUTO_BASE)[0]!
     expect(checkRule(hand, ACCOUNT_SCOPE)).toEqual(['认不出的一步「webhook」'])
   })

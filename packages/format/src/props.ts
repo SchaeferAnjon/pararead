@@ -16,6 +16,7 @@ const FM = /^---\n([\s\S]*?\n)?---(?:\n|$)/
 const LINE = /^([^\s:#\-][^:\n]*?):[ \t]*(.*?)[ \t]*$/
 
 /** 软件自己用的键，不当属性给人看（bookId：微信读书书摘认书的记号，CN-123） */
+// ui-text-keep：写进笔记属性的值，旧笔记按它认
 export const HIDDEN_KEYS = new Set(['type', 'links', 'color', 'icon', 'created', 'updated', 'source', 'draft', 'AI填的', '白板样式', '导图布局', '导图配色', '导图骨架', '导图联系线', 'import-id', 'bookId'])
 
 /** 以前写在 type 里的类型（微信读书同步写过 type: weread）：读的时候当这个「类型」，设类型时就地换掉那一行（CN-131） */
@@ -120,6 +121,7 @@ export function renameProp(text: string, from: string, to: string): string {
 
 // ---------- AI 填的属性：记在 AI填的 这一行（逗号隔开），用户改过的就去掉 ----------
 
+// ui-text-keep：写进笔记属性的值，旧笔记按它认
 export const AI_KEY = 'AI填的'
 
 export function aiFilled(text: string): string[] {

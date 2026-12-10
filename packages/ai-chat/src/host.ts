@@ -37,7 +37,7 @@ export type ThemeVar = (typeof THEME_VARS)[number]
  */
 export const ICON_NAMES = [
   'add', 'ai', 'arrow-down', 'arrow-swap', 'arrow-up', 'check', 'chevron-down', 'chevron-right', 'chip', 'close', 'comment', 'comment-discussion',
-  'copy', 'discard', 'edit', 'ellipsis', 'error', 'file-code', 'file-media', 'file-pdf', 'file-text', 'git-compare', 'globe', 'layout', 'loading', 'note', 'play',
+  'copy', 'discard', 'edit', 'ellipsis', 'error', 'eye', 'file-code', 'file-media', 'file-pdf', 'file-text', 'git-compare', 'globe', 'layout', 'loading', 'note', 'play',
   'primitive-square', 'question', 'quote', 'refresh', 'reply', 'settings', 'settings-gear', 'terminal',
 ] as const
 export type IconName = (typeof ICON_NAMES)[number]

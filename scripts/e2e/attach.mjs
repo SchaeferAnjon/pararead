@@ -27,13 +27,13 @@ try {
   await win.click(`[data-paper="${a.id}"]`)
   await sleep(600)
   const box = win.locator('.insp-link')
-  ok('右边面板说清没有 PDF，给两个按钮', (await box.count()) === 1 && (await box.locator('a.btn', { hasText: '去出版社页面下载' }).count()) === 1 && (await box.locator('button', { hasText: '补上 PDF' }).count()) === 1)
+  ok('右边面板说清没有 PDF，给两个按钮', (await box.count()) === 1 && (await box.locator('a.btn', { hasText: '在出版社页面下载' }).count()) === 1 && (await box.locator('button', { hasText: '补上 PDF' }).count()) === 1)
   ok('「去出版社页面下载」链到它的页面（在浏览器里打开）', (await box.locator('a.btn').getAttribute('href')) === 'https://ieeexplore.ieee.org/document/7755794' && (await box.locator('a.btn').getAttribute('target')) === '_blank')
   ok('仅链接的没有「打开阅读」', (await win.locator('.insp-ft .btn', { hasText: '打开阅读' }).count()) === 0)
   console.log(await shot(win, 'attach-link'))
   await win.dblclick(`[data-paper="${a.id}"]`)
   await sleep(800)
-  ok('双击不打开空的阅读页，提示去右边补', (await win.locator('.reflow, .pdf-scroller').count()) === 0 && (await win.locator('.toast', { hasText: '还没有 PDF' }).count()) === 1)
+  ok('双击不打开空的阅读页，提示去右边补', (await win.locator('.reflow, .pdf-scroller').count()) === 0 && (await win.locator('.toast', { hasText: '尚无 PDF' }).count()) === 1)
 
   // 2. 点「补上 PDF」：系统选文件框换成假的，回这篇 PDF
   await app.evaluate(({ dialog }, f) => {

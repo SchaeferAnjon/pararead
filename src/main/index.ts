@@ -166,7 +166,7 @@ const mineru = new MineruQueue({
       // 环境问题（包版本对不上之类）或连着两篇都失败：记住，之后不再每篇白跑一两分钟；设置里能「重试精细解析」
       if (!settings.get().basicBroken && (envFailure(error) || basicFails.size >= 2)) {
         settings.set({ basicBroken: { error, at: Date.now() } })
-        log(`精细解析在这台电脑上跑不了，之后不再自动跑：${error}`)
+        log(`本机无法运行精细解析，之后不再自动运行：${error}`)
         for (const j of mineru.dropTier('basic')) setReflow(db, j.paperId, 'basic', 'none', { error: null })
         broadcast('settings:changed', settings.view())
       }
@@ -1142,7 +1142,7 @@ app.on('open-file', (e, path) => {
 async function openExternalFile(path: string): Promise<void> {
   const r = await library.importFile(path)
   if (r.status === 'failed') {
-    broadcast('app:toast', t('打不开 {0}：{1}', basename(path), r.error))
+    broadcast('app:toast', t('无法打开 {0}：{1}', basename(path), r.error))
     return
   }
   if (r.status === 'added') afterImport(r.paper.id)
@@ -1191,10 +1191,10 @@ async function handleProtocol(raw: string): Promise<void> {
     if (!E2E) mainWin?.show()
     try {
       const o = await cnLink.open(raw)
-      if (!o) broadcast('app:toast', t('打不开这个链接：找不到那份 PDF'))
+      if (!o) broadcast('app:toast', t('无法打开此链接：找不到对应的 PDF'))
       else mainWin?.webContents.send('app:openPaper', o.id, o)
     } catch (err) {
-      broadcast('app:toast', t('打不开 {0}：{1}', '', (err as Error).message))
+      broadcast('app:toast', t('无法打开 {0}：{1}', '', (err as Error).message))
     }
     return
   }

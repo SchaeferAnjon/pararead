@@ -284,7 +284,7 @@ export function registerMatrix(c: Ctx, o: { word: () => WordAddin; bib: () => Bi
       st.rows.map((r) =>
         fillRow(sid, r.paperId, [col], false).catch((e: Error) => {
           const row = load(sid).rows.find((x) => x.paperId === r.paperId)
-          if (row) row.cells[col.id] = { text: t('没填上：{0}', e.message), quote: '', zh: '', page: null, found: false, inferred: true }
+          if (row) row.cells[col.id] = { text: t('填写失败：{0}', e.message), quote: '', zh: '', page: null, found: false, inferred: true }
           save(sid, load(sid))
         })
       )

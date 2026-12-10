@@ -77,7 +77,7 @@ function LitRow(props: { x: LitItem; rel: string; note: string }) {
     </>
   )
   return props.x.url ? (
-    <a className="ex-lit" href={props.x.url} target="_blank" rel="noreferrer" title={t('在浏览器里打开')}>
+    <a className="ex-lit" href={props.x.url} target="_blank" rel="noreferrer" title={t('在浏览器中打开')}>
       {body}
     </a>
   ) : (
@@ -220,7 +220,7 @@ export function ExplainBody(props: {
               {md(e.text)}
               {e.quote && props.onQuote && (
                 <button className="ex-jump" title={t('跳到正文的这一处')} onClick={() => props.onQuote!(e.quote)}>
-                  {t('看原文')}
+                  {t('查看原文')}
                 </button>
               )}
             </span>
@@ -244,7 +244,7 @@ export function ExplainBody(props: {
     const rows = d.lit!.map((l) => ({ ...l, x: lit.find((x) => x.n === l.n) })).filter((l) => l.x)
     return (
       <Sec key="lit" title={t('别的文献')} tag={t('学术检索')}>
-        {rows.length ? rows.map((l) => <LitRow key={l.n} x={l.x!} rel={l.rel} note={l.note} />) : <div className="ex-note">{t('学术检索没找到和这句直接相关的文献')}</div>}
+        {rows.length ? rows.map((l) => <LitRow key={l.n} x={l.x!} rel={l.rel} note={l.note} />) : <div className="ex-note">{t('学术检索未找到与这句直接相关的文献')}</div>}
       </Sec>
     )
   })

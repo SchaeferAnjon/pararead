@@ -201,10 +201,10 @@ export function SideInline(p: SideInlineProps) {
 
   const omni = useOmni()
   const omniTip = [
-    omni ? t('全能：能读写这台 Mac 上的文件、跑命令、上网。') : t('只在库里：能读库里的笔记，能在库里新建、改名、挪动、删笔记；不碰库外的文件、不跑命令、不上网。'),
-    t('和主对话同一个开关；{where}。', { where: p.omniWhere ?? t('在右栏 AI 输入框下面那行改，设置 › AI 里也能改') }),
+    omni ? t('全能：可读写本机文件、运行命令、联网。') : t('仅限库内：可读取库中笔记，可在库中新建、重命名、移动、删除笔记；不访问库外文件，不运行命令，不联网。'),
+    t('和主对话同一个开关；{where}。', { where: p.omniWhere ?? t('在 AI 输入框下方或设置 › AI 中更改') }),
   ].join('\n')
-  const sub = p.group.length > 1 ? t('· {n} 条，在第 {i} 条', { n: p.group.length, i: at + 1 }) : `· ${side.name}`
+  const sub = p.group.length > 1 ? t('{i} / {n}', { n: p.group.length, i: at + 1 }) : `· ${side.name}`
   return (
     <div
       ref={root}
@@ -264,7 +264,7 @@ export function SideInline(p: SideInlineProps) {
             className={'tagbtn' + (p.noteTag.on ? ' on' : '')}
             data-testid="side-note-tag"
             aria-pressed={p.noteTag.on}
-            data-tip={p.noteTag.on ? t('这条旁支答完记进笔记；点一下这条以后不记') : t('这条旁支不记进笔记；点一下记进去（答好的也补进去）')}
+            data-tip={p.noteTag.on ? t('记录到笔记：开') : t('记录到笔记：关')}
             data-side="below-left"
             onClick={p.noteTag.onToggle}
           >
@@ -277,10 +277,10 @@ export function SideInline(p: SideInlineProps) {
             {omni ? t('全能') : t('只在库里')}
           </span>
         )}
-        <button className="ib" aria-label={t('这句再开一条旁支')} title={t('这句再开一条旁支')} onClick={p.onNew}>
+        <button className="ib" aria-label={t('新建旁支')} title={t('新建旁支')} onClick={p.onNew}>
           <Icon name="add" size={14} />
         </button>
-        <button ref={menuBtn} className={'ib' + (menu ? ' open' : '')} aria-label={t('旁支菜单')} aria-haspopup="menu" aria-expanded={menu} title={t('改名、删掉、别的旁支')} onClick={() => setMenu((v) => !v)}>
+        <button ref={menuBtn} className={'ib' + (menu ? ' open' : '')} aria-label={t('旁支菜单')} aria-haspopup="menu" aria-expanded={menu} title={t('更多操作')} onClick={() => setMenu((v) => !v)}>
           <Icon name="ellipsis" size={14} />
         </button>
         <button className="ib" aria-label={t('收起旁支')} title={t('收起 esc')} onClick={p.onClose}>
@@ -288,7 +288,7 @@ export function SideInline(p: SideInlineProps) {
         </button>
       </div>
       {p.group.length > 1 && (
-        <div className="chips" role="tablist" aria-label={t('这一句的旁支')}>
+        <div className="chips" role="tablist" aria-label={t('旁支')}>
           {p.group.map((g, i) => (
             <button key={g.id} className={'chip' + (g.id === side.id ? ' on' : '')} role="tab" aria-selected={g.id === side.id} title={g.name} onClick={() => g.id !== side.id && p.onSwitch(g.id)}>
               <b>{i + 1}</b>
@@ -313,7 +313,7 @@ export function SideInline(p: SideInlineProps) {
                   {chat.renderMarkdown(m.text, { conv: p.conv ?? `side:${side.id}`, ...(m.steps ? { steps: m.steps } : {}) })}
                 </div>
               ) : m.error ? null : (
-                <p className="wait">{t('在答…')}</p>
+                <p className="wait">{t('回答中…')}</p>
               )}
               {m.error && <AiError raw={m.error} engine={{ id: m.engine ?? p.picks.pick.engine }} {...(i === side.msgs.length - 1 ? retryOf(i) : {})} />}
               {p.noted?.(m.id)}
@@ -338,12 +338,12 @@ export function SideInline(p: SideInlineProps) {
             <>
               <button onClick={() => p.onPut(lastAnswer(side, chat))}>
                 <Icon name="reply" size={12} />
-                {t('放进主对话')}
+                {t('移到主对话')}
               </button>
               {p.onNote && (
                 <button onClick={p.onNote}>
                   <Icon name="note" size={12} />
-                  {t('在笔记里看')}
+                  {t('在笔记中查看')}
                 </button>
               )}
               <button
@@ -366,7 +366,7 @@ export function SideInline(p: SideInlineProps) {
           <AiInput
             c={c}
             className="side-in"
-            placeholder={asked ? t('接着问这条旁支…') : t('问这句…（直接 ↵ 就是「{q}」）', { q: t(ASK_THIS) })}
+            placeholder={asked ? t('继续提问…') : t('提问…（↵ 发送「{q}」）', { q: t(ASK_THIS) })}
             hint={t('↵ 发送')}
             picks={{ ...p.picks, engine: false }}
             running={p.running}
@@ -439,13 +439,13 @@ function SideMenu(p: {
         <span className="ck">
           <Icon name="edit" size={13} />
         </span>
-        <span className="nm">{t('改名…')}</span>
+        <span className="nm">{t('重命名…')}</span>
       </button>
       <button className="it" role="menuitem" onClick={p.onDelete}>
         <span className="ck">
           <Icon name="close" size={13} />
         </span>
-        <span className="nm">{t('删掉这条旁支')}</span>
+        <span className="nm">{t('删除旁支')}</span>
       </button>
       <div className="sep" />
       <div className="mh">{p.title}</div>

@@ -44,6 +44,10 @@
   --cal-ev-base: var(--card);
   --cal-ev-k: 15%;
   --cal-blk-t2: color-mix(in srgb, var(--t2) 30%, var(--t1));
+  /* 在半透明的岛上（照片、主题渐变）格子和 --win 不一样：每套可以另给一组，宿主在岛里换上（画布今日 today.css、画布笔记 shell.css）；不给就和实底一样 */
+  --cal-task-isle: var(--cal-task);
+  --cal-ev-base-isle: var(--cal-ev-base);
+  --cal-ev-k-isle: var(--cal-ev-k);
   --blur: none;
   --paper: transparent;
   --paper-sh: none;
@@ -103,6 +107,9 @@
   --cal-task: #d7e9e3;
   /* 在半透明的岛上（格子比 --win 暗）待办块用浅一档的：强调色 10% 混进白 */
   --cal-task-isle: #e7f2ee;
+  /* 岛上格子比 --win 暗：日程块白底、日历色 14%（设计复审：实测课程表紫色块对格子只有 1.01） */
+  --cal-ev-base-isle: #ffffff;
+  --cal-ev-k-isle: 14%;
   --cal-ev-base: #eaebeb;
   --cal-ev-k: 18%;
   --title: #e4f1ea;
@@ -118,7 +125,7 @@
   --card: #ffffff;
   --clip: #f3f9f5;
   --clip-bar: #b8cbc2;
-  --pop: #ffffff;
+  --pop: #f2f7f4; /* 弹层带主题色：--card 里掺 6% 的强调色（OKLab） */
   --t1: #15231d;
   --t2: #4c6158;
   --t3: #70857b;
@@ -172,6 +179,9 @@
   --cal-task: #d5e9f0;
   /* 在半透明的岛上（格子比 --win 暗）待办块用浅一档的：强调色 10% 混进白 */
   --cal-task-isle: #e6f2f6;
+  /* 岛上格子比 --win 暗：日程块白底、日历色 14%（设计复审：实测课程表紫色块对格子只有 1.01） */
+  --cal-ev-base-isle: #ffffff;
+  --cal-ev-k-isle: 14%;
   --cal-ev-base: #e9ebec;
   --cal-ev-k: 18%;
   --title: #e2eff5;
@@ -187,7 +197,7 @@
   --card: #ffffff;
   --clip: #f2f8fb;
   --clip-bar: #b6c9d4;
-  --pop: #ffffff;
+  --pop: #f2f7fa; /* 弹层带主题色：--card 里掺 6% 的强调色（OKLab） */
   --t1: #0f2230;
   --t2: #4a6272;
   --t3: #658496;
@@ -209,7 +219,7 @@
   --green: #1c8a4e;
   --yellow: #a86b00;
   --red: #cf3440;
-  --red-t: #c7323d;
+  --red-t: #c3313c;
   /* A 的底栏是深蓝一条：「写不进去」那一项红底白字 */
   --status-err-bg: #cf3440;
   --status-err-t: #ffffff;
@@ -245,6 +255,9 @@
   --cal-task: #f8dee7;
   /* 在半透明的岛上（格子比 --win 暗）待办块用浅一档的：强调色 10% 混进白 */
   --cal-task-isle: #faebf0;
+  /* 岛上格子比 --win 暗：日程块白底、日历色 14%（设计复审：实测课程表紫色块对格子只有 1.01） */
+  --cal-ev-base-isle: #ffffff;
+  --cal-ev-k-isle: 14%;
   --cal-ev-base: #eceaeb;
   --cal-ev-k: 18%;
   --title: #fae6ea;
@@ -260,7 +273,7 @@
   --card: #ffffff;
   --clip: #fcf3f5;
   --clip-bar: #dcbec4;
-  --pop: #ffffff;
+  --pop: #fef4f5; /* 弹层带主题色：--card 里掺 6% 的强调色（OKLab） */
   --t1: #2b1a1f;
   --t2: #6c5058;
   --t3: #97777f;
@@ -314,6 +327,9 @@
   --cal-task: #eee0f1;
   /* 在半透明的岛上（格子比 --win 暗）待办块用浅一档的：强调色 10% 混进白 */
   --cal-task-isle: #f5edf7;
+  /* 岛上格子比 --win 暗：日程块白底、日历色 14%（设计复审：实测课程表紫色块对格子只有 1.01） */
+  --cal-ev-base-isle: #ffffff;
+  --cal-ev-k-isle: 14%;
   --cal-ev-base: #ebeaec;
   --cal-ev-k: 18%;
   --title: #ece5f4;
@@ -329,7 +345,7 @@
   --card: #ffffff;
   --clip: #f7f3fb;
   --clip-bar: #c8bed4;
-  --pop: #ffffff;
+  --pop: #f9f4fa; /* 弹层带主题色：--card 里掺 6% 的强调色（OKLab） */
   --t1: #221a2b;
   --t2: #5f5270;
   --t3: #867798;
@@ -383,6 +399,9 @@
   --cal-task: #e4e3e3;
   /* 在半透明的岛上（格子比 --win 暗）待办块用浅一档的：强调色 10% 混进白 */
   --cal-task-isle: #e8e8e8;
+  /* 岛上格子比 --win 暗：日程块白底、日历色 14%（设计复审：实测课程表紫色块对格子只有 1.01） */
+  --cal-ev-base-isle: #ffffff;
+  --cal-ev-k-isle: 14%;
   --cal-ev-base: #e9e9e9;
   --cal-ev-k: 18%;
   --title: #fafaf9;
@@ -398,7 +417,7 @@
   --card: #ffffff;
   --clip: #fafaf9;
   --clip-bar: #c2c2c0;
-  --pop: #ffffff;
+  --pop: #f6f8fa; /* 弹层带主题色：--card 里掺 6% 的主题渐变左下角的晨雾蓝 #6f8ba6（OKLab） */
   --t1: #0c0a09;
   --t2: #6f6863;
   --t3: #8b837d;
@@ -421,7 +440,7 @@
   --green: #008235;
   --yellow: #c05a00;
   --red: #e7000b;
-  --red-t: #d5000a;
+  --red-t: #d4000a;
   --wire: #b4b3b2;
   --w0: rgba(28, 25, 23, 0.05);
   --w1: rgba(28, 25, 23, 0.14);
@@ -457,6 +476,9 @@
   --cal-ev-k: 10%;
   /* 正文色不够亮（松林）、黄色日程上小字不到 4.5：块里小字再往正文色靠 */
   --cal-blk-t2: color-mix(in srgb, var(--t2) 15%, var(--t1));
+  /* 岛上的日程块按颜色差分开（2026-11-25 用户「可以」）：只靠变亮到不了 1.30、小字又不到 4.5，改成比格子暗一档、日历色 16%（和格子色差 ≥ 8） */
+  --cal-ev-base-isle: #1e2224;
+  --cal-ev-k-isle: 16%;
   --title: #232a2e;
   --bar: #232a2e;
   --side: #272e33;
@@ -470,10 +492,10 @@
   --card: #343f44;
   --clip: #30393e;
   --clip-bar: #525451;
-  --pop: #343f44;
+  --pop: #394547; /* 弹层带主题色：--card 里掺 5% 的强调色（OKLab） */
   --t1: #e2d9c2;
   --t2: #b0bab2;
-  --t3: #949d96;
+  --t3: #99a29b;
   --line: rgba(211, 198, 170, 0.09);
   --line2: rgba(211, 198, 170, 0.17);
   --fill: rgba(211, 198, 170, 0.06);
@@ -497,7 +519,7 @@
   --green: #a7c080;
   --yellow: #dbbc7f;
   --red: #e67e80;
-  --red-t: #ec9e9f;
+  --red-t: #eda5a6;
   --wire: #646560;
   --w0: rgba(211, 198, 170, 0.06);
   --w1: rgba(211, 198, 170, 0.16);
@@ -545,10 +567,10 @@
   --card: #073642;
   --clip: #04313c;
   --clip-bar: #25444c;
-  --pop: #073642;
+  --pop: #083b46; /* 弹层带主题色：--card 里掺 5% 的强调色（OKLab） */
   --t1: #d5dedb;
   --t2: #93a1a1;
-  --t3: #718f95;
+  --t3: #759298;
   --line: rgba(147, 161, 161, 0.11);
   --line2: rgba(147, 161, 161, 0.2);
   --fill: rgba(147, 161, 161, 0.07);
@@ -571,7 +593,7 @@
   --green: #859900;
   --yellow: #b58900;
   --red: #dc322f;
-  --red-t: #e97c7a;
+  --red-t: #ea7f7d;
   /* A 的底栏是深青一条：「写不进去」那一项红底白字 */
   --status-err-bg: #dc322f;
   --status-err-t: #ffffff;
@@ -621,10 +643,10 @@
   --card: #362e2e;
   --clip: #312929;
   --clip-bar: #5c5455;
-  --pop: #362e2e;
+  --pop: #3e3231; /* 弹层带主题色：--card 里掺 5% 的强调色（OKLab） */
   --t1: #fff1f3;
   --t2: #c3b7b8;
-  --t3: #9a9091;
+  --t3: #9e9495;
   --line: rgba(255, 241, 243, 0.09);
   --line2: rgba(255, 241, 243, 0.17);
   --fill: rgba(255, 241, 243, 0.06);
@@ -646,7 +668,7 @@
   --green: #adda78;
   --yellow: #f9cc6c;
   --red: #fd6883;
-  --red-t: #fd778f;
+  --red-t: #fd7e95;
   --wire: #726869;
   --w0: rgba(255, 241, 243, 0.06);
   --w1: rgba(255, 241, 243, 0.16);
@@ -692,10 +714,10 @@
   --card: #141821;
   --clip: #10141b;
   --clip-bar: #424343;
-  --pop: #141821;
+  --pop: #1e1e24; /* 弹层带主题色：--card 里掺 5% 的强调色（OKLab） */
   --t1: #e6e3da;
   --t2: #a8a69e;
-  --t3: #6e747f;
+  --t3: #737983;
   --line: rgba(230, 225, 207, 0.08);
   --line2: rgba(230, 225, 207, 0.15);
   --fill: rgba(230, 225, 207, 0.05);
@@ -762,10 +784,10 @@
   --card: #1c1917;
   --clip: #151311;
   --clip-bar: #555251;
-  --pop: #1c1917;
+  --pop: #221d19; /* 弹层带主题色：--card 里掺 5% 的主题渐变右上角的余烬琥珀 #b0703a（OKLab） */
   --t1: #fafaf9;
   --t2: #a6a09b;
-  --t3: #817972;
+  --t3: #847c75;
   --line: rgba(255, 255, 255, 0.08);
   --line2: rgba(255, 255, 255, 0.15);
   --fill: rgba(255, 255, 255, 0.06);

@@ -29,6 +29,9 @@
     "./use-dismiss": "./src/use-dismiss.ts",
     "./chat-jump": "./src/chat-jump.ts",
     "./follow": "./src/follow.tsx",
+    "./seen": "./src/seen.tsx",
+    "./greeting": "./src/greeting.tsx",
+    "./chat.css": "./src/chat.css",
     "./side/side-inline.css": "./src/side/side-inline.css",
     "./assets/*": "./src/assets/*"
   },

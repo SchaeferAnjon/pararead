@@ -25,6 +25,14 @@
     0 0 0 1px var(--acc-ring, var(--accent-ring)),
     0 0 0 3px var(--acc-soft, var(--accent-soft));
 }
+/* AI 现在用不了（扩展点 disabled，MeetCaption 场次用完）：底子退成 --fill、描边淡一档，字打不进去；为什么写在输入框下面那一行（below） */
+.aiin.off {
+  background: var(--fill, var(--fill-2));
+  box-shadow: 0 0 0 1px var(--line, var(--stroke));
+}
+.aiin.off textarea {
+  cursor: not-allowed;
+}
 /* 拖图经过时（访达里的图、右栏网页里的图）：--acc-ring 外圈 + --acc-soft 光晕（同文件树里拖笔记经过文件夹），框里只露「松手附上这张图」 */
 .aiin.hot {
   box-shadow:
@@ -663,18 +671,20 @@
   font-size: 12px;
   line-height: 18px;
 }
-.um.mq .fni {
+/* 材料一行一条（MatRows：气泡里的 .fnl、读 PDF 笔记里的 .qmats 同一套）：编号、小图不缩；原文和来源各自末尾省略号，
+   flex 从 0 起一样快地长、长到自己全文的宽就停（max-width: max-content），谁短谁先拿够、剩下的给另一个，一行再挤也不撑出外面那一层 */
+.mat-rows .fni {
   display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
 }
-.um.mq .fni .fn {
+.mat-rows .fni .fn {
   flex: none;
   margin: 0;
   vertical-align: 0;
 }
-.um.mq .fni img {
+.mat-rows .fni img {
   display: block;
   flex: none;
   height: 36px;
@@ -684,27 +694,41 @@
   background: #fff;
   box-shadow: 0 0 0 1px var(--line, var(--stroke-soft));
 }
-.um.mq .fni .fq {
-  flex: 1;
+.mat-rows .fni .fq,
+.mat-rows .fni .fs:not(.mid) {
+  flex: 1 1 0;
+  max-width: max-content;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.um.mq .fni .fs {
-  flex: none;
+.mat-rows .fni .fs {
   color: var(--t3, var(--text-3));
-  white-space: nowrap;
 }
-/* 网页上引的那块：来源点了回到那一段 */
-.um.mq .fni .fs.back {
+.mat-rows .fni .fs.mid {
+  flex: none;
+}
+/* 网页上引的那块：来源点了回到那一段；来源太长省略号在来源上，↩ 一直露着 */
+.mat-rows .fni .fs.back {
+  display: flex;
   padding: 0;
   border: 0;
   background: none;
+  color: var(--t3, var(--text-3));
   font: inherit;
   cursor: pointer;
 }
-.um.mq .fni .fs.back:hover {
+.mat-rows .fni .fs.back .bt {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mat-rows .fni .fs.back .ar {
+  flex: none;
+  white-space: pre;
+}
+.mat-rows .fni .fs.back:hover {
   color: var(--acc-t, var(--accent-text));
   text-decoration: underline;
   text-underline-offset: 2px;

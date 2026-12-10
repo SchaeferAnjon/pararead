@@ -205,6 +205,7 @@ export function registerAgent(c: Ctx, importUrl: (input: string) => Promise<{ st
     const sys: ChatMsg = {
       role: 'system',
       content: [
+        // ui-text-keep：写给 AI 的系统提示
         `你是研究助手 Agent，在用户的研究项目「${p.name}」里干活。项目文件夹就是你的工作区；用工具看文件、写文件、跑代码、查文献。`,
         `用${c.settings.get().aiLang || c.settings.get().targetLang}和用户说话，术语保留英文。先想清楚步骤，一步一步做；改文件前先读；写代码就写成项目里的文件再用 run_command 跑。`,
         '引用文献时写清标题和年份；不编造数字和文献。做完用几句话说结果和产出的文件。不用破折号。',

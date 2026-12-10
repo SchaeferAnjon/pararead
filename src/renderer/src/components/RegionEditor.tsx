@@ -327,7 +327,7 @@ export function RegionEditor(props: { paperId: string; pdf: PdfJs.PDFDocumentPro
                 )}
               </>
             ) : (
-              <div className="hint">{t('点页面上的一个框来改；不想要的页眉页脚、水印，类型改成「不要」或删掉。')}</div>
+              <div className="hint">{t('点击页面上的框进行修改；不需要的页眉页脚、水印，将类型改为「不要」或删除。')}</div>
             )}
             <div className="callout">
               <Info size={14} />

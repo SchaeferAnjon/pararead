@@ -79,7 +79,7 @@ export function Pricing(props: { onClose: () => void }) {
               <div className="pp">
                 {money(prices[plan][m.cur], m.cur)} <small>{plan === 'month' ? t('/ 月') : t('/ 年')}</small>
               </div>
-              <div className="pd">{t('不用申请任何 Key，装好就能用。自动续费，随时取消。')}</div>
+              <div className="pd">{t('无需申请任何 Key，安装后即可使用。自动续费，随时取消。')}</div>
               <button className="btn primary lg" disabled={!!m.busy} onClick={() => void m.buy(plan, 'sub')}>
                 {m.busy === plan + 'sub' && <span className="spin spin-12" />}
                 {t('开通会员')}
@@ -104,11 +104,11 @@ export function Pricing(props: { onClose: () => void }) {
             </>
           ) : (
             <>
-              <div className="pp">{m.err || !m.st ? '' : t('还没开放')}</div>
-              <div className="pd">{m.err ?? (m.st ? t('会员购买还没开放，现在先用自己的 Key。') : t('正在连接会员服务器…'))}</div>
+              <div className="pp">{m.err || !m.st ? '' : t('尚未开放')}</div>
+              <div className="pd">{m.err ?? (m.st ? t('会员购买尚未开放，请先使用自己的 Key。') : t('正在连接会员服务器…'))}</div>
             </>
           )}
-          {li([t('翻译、问答、速览、学术 AI、研究 Agent 都包含'), t('授权码激活，不用账号，最多 2 台电脑'), t('每月用量有上限，约 60 篇全文翻译或 400 次问答的量，下月恢复'), t('到期后照样能用自带 Key')])}
+          {li([t('翻译、问答、速览、学术 AI、研究 Agent 都包含'), t('授权码激活，无需账户，最多 2 台电脑'), t('每月用量有上限，约 60 篇全文翻译或 400 次问答的量，下月恢复'), t('到期后仍可使用自带 Key')])}
         </div>
         <div className="pc">
           <div className="pt">
@@ -127,7 +127,7 @@ export function Pricing(props: { onClose: () => void }) {
               props.onClose()
             }}
           >
-            {t('去填 Key')}
+            {t('填写 Key')}
             <ArrowRight size={16} />
           </button>
           {li([t('用多少不限'), t('DeepSeek、智谱、通义、Kimi、豆包等 10 家，也能填自定义接口'), t('本地 MinerU 精细重排，论文不出电脑')])}
@@ -151,8 +151,8 @@ export function Pricing(props: { onClose: () => void }) {
           <span>{t('会员不用申请 Key，AI 的费用包在会员里；别的功能一样。')}</span>
         </div>
         <div>
-          <b>{t('要注册账号吗？')}</b>
-          <span>{t('不用。会员靠授权码，在这台电脑上买的自动生效。')}</span>
+          <b>{t('需要注册账户吗？')}</b>
+          <span>{t('不需要。会员使用授权码，在本机购买的自动生效。')}</span>
         </div>
         <div>
           <b>{t('怎么取消？')}</b>

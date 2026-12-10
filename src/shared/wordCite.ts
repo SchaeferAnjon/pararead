@@ -110,7 +110,7 @@ export function bibEntries(cites: string[][], style: WordStyle, items: Items): B
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 /** 参考文献表写进 Word 用的 HTML：一条一段，期刊名斜体 */
 export function bibHtml(entries: BibEntry[]): string {
-  if (!entries.length) return `<p>${esc(t('（正文里还没有引用）'))}</p>`
+  if (!entries.length) return `<p>${esc(t('（正文中尚无引用）'))}</p>`
   return entries.map((e) => `<p>${e.label ? esc(e.label) + ' ' : ''}${esc(e.text).replace(/\*([^*]+)\*/g, '<i>$1</i>')}</p>`).join('')
 }
 
@@ -149,8 +149,8 @@ export function check(input: {
     if (journal && !it.pages) miss.push(t('页码'))
     if (miss.length) out.push({ level: 'warn', cite: cites.findIndex((c) => c.includes(id)), text: t('《{0}》缺 {1}，到 ParaRead 的文献信息里补上', it.title.length > 40 ? it.title.slice(0, 40) + '…' : it.title, miss.join('、')) })
   }
-  if (cites.length && !input.hasBib) out.push({ level: 'error', text: t('正文引了 {0} 篇，但文档里还没有参考文献表', num.size) })
-  else if (input.hasBib && input.bibIds.join(',') !== bibOrder(cites, style, items).join(',')) out.push({ level: 'error', text: t('参考文献表和正文对不上（引用增删过），点「更新全文」') })
+  if (cites.length && !input.hasBib) out.push({ level: 'error', text: t('正文引用了 {0} 篇，但文档中尚无参考文献表', num.size) })
+  else if (input.hasBib && input.bibIds.join(',') !== bibOrder(cites, style, items).join(',')) out.push({ level: 'error', text: t('参考文献表与正文不一致（引用有增减），点「更新全文」') })
   // 手打的 [12]：不会跟着重新编号。正文里所有方括号编号，减掉插件自己写的（引用和参考文献表的条目号）
   if (isNumeric(style)) {
     const ours = new Map<string, number>()

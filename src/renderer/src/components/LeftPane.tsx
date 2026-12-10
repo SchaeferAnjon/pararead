@@ -376,7 +376,7 @@ function Notes(props: Props) {
 function Figures(props: Props) {
   const figs = useMemo(() => (props.doc ? listFigures(props.doc.blocks) : []), [props.doc])
   if (!props.doc) return <div className="pane-empty">{t('重排好以后列出图和表')}</div>
-  if (!figs.length) return <div className="pane-empty">{t('这篇没找到图和表')}</div>
+  if (!figs.length) return <div className="pane-empty">{t('这篇未找到图和表')}</div>
   const imgOf = (blockId: string): string | null => {
     const b = props.doc!.blocks.find((x) => x.id === blockId)
     return b ? (/!\[[^\]]*\]\((data:image[^)]+)\)/.exec(b.md)?.[1] ?? null) : null

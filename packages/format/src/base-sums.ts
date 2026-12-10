@@ -107,7 +107,7 @@ export function summarizeVals(id: string, kind: SumKind, vals: Val[]): Summary {
       if (kind === 'date') {
         if (!days.length) return NONE
         const d = Math.round((Date.parse(days[days.length - 1]!) - Date.parse(days[0]!)) / 86400000)
-        return { text: `${d}天`, num: d, kind: 'days' }
+        return { text: `${d} 天`, num: d, kind: 'days' }
       }
       return nums.length ? n(Math.max(...nums) - Math.min(...nums)) : NONE
     }

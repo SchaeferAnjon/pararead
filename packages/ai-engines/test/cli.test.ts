@@ -26,10 +26,10 @@ function home(name: string, rel: string, extra?: (h: string) => void): string {
 const look = (h: string, more: NodeJS.ProcessEnv = {}, shell: string[] = []) => locateCli('codex', { env: { HOME: h, PATH: '/usr/bin:/bin', ...more }, shell, custom: {}, homeOnly: true })
 
 describe('找命令行（CN-87）', () => {
-  it('App 包、~/.npmrc 的 prefix、fnm、mise、asdf、n 各一个假家目录：都找得到，「在哪找到」家目录写成 ~，App 包里的写「在 Codex.app 里找到」', () => {
+  it('App 包、~/.npmrc 的 prefix、fnm、mise、asdf、n 各一个假家目录：都找得到，「在哪找到」家目录写成 ~，App 包里的写「在 Codex.app 中找到」', () => {
     const cases: [string, string, string, ((h: string) => void)?, NodeJS.ProcessEnv?][] = [
-      ['app', 'Applications/Codex.app/Contents/Resources/codex', '在 Codex.app 里找到'],
-      ['chatgpt', 'Applications/ChatGPT.app/Contents/Resources/codex', '在 ChatGPT.app 里找到'],
+      ['app', 'Applications/Codex.app/Contents/Resources/codex', '在 Codex.app 中找到'],
+      ['chatgpt', 'Applications/ChatGPT.app/Contents/Resources/codex', '在 ChatGPT.app 中找到'],
       ['npm', '.npm-packages/bin/codex', '~/.npm-packages/bin', (h) => writeFileSync(join(h, '.npmrc'), 'registry=https://registry.npmjs.org/\nprefix = ~/.npm-packages\n')],
       ['npm2', 'global-npm/bin/codex', '~/global-npm/bin', (h) => writeFileSync(join(h, '.npmrc'), 'prefix=${HOME}/global-npm\n')],
       ['fnm', 'Library/Application Support/fnm/node-versions/v22.11.0/installation/bin/codex', '~/Library/Application Support/fnm/node-versions/v22.11.0/installation/bin'],
@@ -81,7 +81,7 @@ describe('找命令行（CN-87）', () => {
     expect(whereOf('/Users/a/.local/bin/claude', '/Users/a')).toBe('~/.local/bin')
     expect(whereOf('/opt/homebrew/bin/codex', '/Users/a')).toBe('/opt/homebrew/bin')
     expect(whereOf('/Users/ab/bin/codex', '/Users/a')).toBe('/Users/ab/bin')
-    expect(whereOf('/Applications/ChatGPT.app/Contents/Resources/codex', '/Users/a')).toBe('在 ChatGPT.app 里找到')
+    expect(whereOf('/Applications/ChatGPT.app/Contents/Resources/codex', '/Users/a')).toBe('在 ChatGPT.app 中找到')
   })
 
   it('登录 shell 取 PATH：.zshrc 里打印的杂字不算，取标记中间那段；卡住了到时间就放弃，用原来的目录', async () => {
@@ -100,15 +100,20 @@ describe('找命令行（CN-87）', () => {
     expect(p).toContain('/usr/bin')
   })
 
-  it('找到了还要能跑：--version 跑得通算装好；退出码不是 0、3 秒没反应、跑不起来都算运行不了，说一句中文', async () => {
+  it('找到了还要能跑：--version 跑得通算装好；退出码不是 0、20 秒无响应、跑不起来都算运行不了，说一句中文', async () => {
     const good = script(join(base, 'check/good'), 'echo "codex-cli 0.163.0"')
     expect(await checkCli(good)).toEqual({ ok: true, version: 'codex-cli 0.163.0' })
     const bad = script(join(base, 'check/bad'), 'echo "dyld: Library not loaded: libssl.3.dylib" >&2\nexit 134')
     expect(await checkCli(bad)).toEqual({ ok: false, why: '运行 bad --version 出错（退出码 134）：dyld: Library not loaded: libssl.3.dylib' })
     const slow = script(join(base, 'check/slow'), 'sleep 30')
-    expect(await checkCli(slow, 300)).toEqual({ ok: false, why: '运行 slow --version 0.3 秒没反应' })
+    expect(await checkCli(slow, 300)).toEqual({ ok: false, why: '运行 slow --version 0.3 秒无响应' })
     writeFileSync(join(base, 'check/broken'), '#!/nonexistent/interpreter\n')
     chmodSync(join(base, 'check/broken'), 0o755)
     expect((await checkCli(join(base, 'check/broken'))).ok).toBe(false)
   })
+
+  it('r172 A6：起得慢的（node 起的 gemini、opencode 刚开机时 5 到 17 秒）不算运行不了：默认等 20 秒', async () => {
+    const lazy = script(join(base, 'check/lazy'), 'sleep 3.5\necho "0.64.0"')
+    expect(await checkCli(lazy)).toEqual({ ok: true, version: '0.64.0' })
+  }, 15_000)
 })

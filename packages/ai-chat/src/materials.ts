@@ -74,7 +74,7 @@ export function withMaterials(text: string, mats: Material[] | undefined, images
 export function countLine(mats: readonly Material[]): string {
   const q = mats.filter((m) => m.kind === 'quote').length
   const g = mats.length - q
-  return list([q ? t('{n}段引用', { n: q }) : '', g ? t('{n}张图', { n: g }) : ''].filter(Boolean))
+  return list([q ? t('{n} 段引用', { n: q }) : '', g ? t('{n} 张图', { n: g }) : ''].filter(Boolean))
 }
 
 /** 材料里的图（pasted/ 里的名字，按顺序） */

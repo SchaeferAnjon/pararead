@@ -282,19 +282,34 @@ describe('ParaRead 里划的写进配对笔记，画布笔记读得出来', () =
     expect(cn.kinds(vault).find((k) => k.key === 'def')!.name).toBe('概念')
   })
 
-  it('读到哪写进库里那份（ParaRead 记的），关论文时笔记属性跟上；读到哪.json 不进 Git', async () => {
+  it('读到哪写进库里那份（ParaRead 记的），关论文时笔记属性跟上；读到哪.json 跟着同步（以前写进 .git/info/exclude 的那一行去掉）', async () => {
     save(ann('a1'))
+    mkdirSync(join(vault, '.git/info'), { recursive: true })
+    writeFileSync(join(vault, '.git/info/exclude'), `*.tmp\n/${READ_AT_FILE}\n`)
     cn.readAtPut('p1', { page: 3, pct: 42, section: 'B. Architecture' })
     cn.readAtPut('p1', { addMs: 120_000 })
     await cn.settled()
     const r = parseReadAt(readFileSync(join(vault, READ_AT_FILE), 'utf8'))[PDF]!
     expect(r).toMatchObject({ page: 3, pct: 42, section: 'B. Architecture', by: 'pararead', ms: { pararead: 120_000 } })
-    expect(readFileSync(join(vault, '.git/info/exclude'), 'utf8')).toContain(`/${READ_AT_FILE}`)
+    expect(readFileSync(join(vault, '.git/info/exclude'), 'utf8')).toContain('*.tmp\n')
+    expect(readFileSync(join(vault, '.git/info/exclude'), 'utf8')).not.toContain(READ_AT_FILE)
     await cn.closed('p1')
     expect(prop(note(), '读到')).toBe('42% · B. Architecture')
     expect(prop(note(), '读了')).toBe('2 分钟')
     await cn.settled()
-    expect(git('status', '--porcelain')).toBe('')
+    expect(git('status', '--porcelain')).toBe('?? .canvas-notes/\n')
+  })
+
+  it('读到哪.json 里画布笔记网页「对着看」的那几条（书的网址）：ParaRead 写 PDF 那一半时原样留着（以前整份重写成只有 files）', async () => {
+    save(ann('a1'))
+    const web = { url: 'https://zh.d2l.ai/chapter_preliminaries/ndarray.html', text: '索引和切片', before: '', after: '', ratio: 0.3, at: '2026-12-10T01:00:00.000Z' }
+    mkdirSync(join(vault, '.canvas-notes'), { recursive: true })
+    writeFileSync(join(vault, READ_AT_FILE), JSON.stringify({ files: {}, 'https://zh.d2l.ai/': web }, null, 2) + '\n')
+    cn.readAtPut('p1', { page: 5 })
+    await cn.settled()
+    const all = JSON.parse(readFileSync(join(vault, READ_AT_FILE), 'utf8')) as Record<string, unknown>
+    expect(all['https://zh.d2l.ai/']).toEqual(web)
+    expect(parseReadAt(readFileSync(join(vault, READ_AT_FILE), 'utf8'))[PDF]).toMatchObject({ page: 5, by: 'pararead' })
   })
 })
 
@@ -310,7 +325,7 @@ describe('勾上的文件夹里的 PDF 列进文献库', () => {
   })
 })
 
-describe('放到画布笔记', () => {
+describe('添加到画布笔记', () => {
   it('PDF 拷进那个文件夹、笔记写上划线和读到哪，这一条指到库里那份；一次提交', async () => {
     addPaper('p2', 'HASH-TWO', null, { title: 'Two', fileName: 'Two.pdf' })
     writeFileSync(join(data, 'papers', 'p2.pdf'), '%PDF-1.4 two')
@@ -327,7 +342,7 @@ describe('放到画布笔记', () => {
     expect(settings.cnLastPlace).toEqual({ root: vault, folder: '课程/ecp' })
     await cn.settled()
     expect(git('log', '--format=%s', '-1').trim()).toBe('ParaRead：放进 课程/ecp · Two')
-    expect(git('status', '--porcelain')).toBe('')
+    expect(git('status', '--porcelain')).toBe('?? .canvas-notes/\n')
   })
 
   it('同名的一份内容不一样：换成「名字 (2)」', () => {

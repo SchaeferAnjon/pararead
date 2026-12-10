@@ -7,7 +7,9 @@
  * 列宽借 Pandoc 的写法：第二行每一列的「-」个数就是这一列占多宽的比例；每列一样多（|---|---|）就是平分。不另加记号，
  * 别的软件照样认成表格（Pandoc 也照这个比例排）。
  */
+import { sortCmp } from './base-expr'
 import { cellSpans, type MdBlock, tableCellText } from './blocks'
+import { mdPlain } from './doc-side'
 
 export type TableAlign = 'left' | 'center' | 'right' | null
 
@@ -97,6 +99,26 @@ export function moveTableRow(text: string, b: MdBlock, from: number, to: number)
   const [r] = body.splice(from, 1)
   body.splice(to, 0, r!)
   return put(text, b, [L[0]!, L[1]!, ...body])
+}
+
+/**
+ * 按第 col 列给表头下面的行排先后（asc 升序、desc 降序；表头、第二行不动）。比法和数据库表格排序同一套（base-expr 的 sortCmp）：
+ * 数字按数、日期按日子、字按拼音（带数字的按数字段比，「9 h」在「10 h」前面），空格子升序降序都排在最后；一样大的照原来的先后。
+ * 比的是格子画出来的字（加粗、链接、双链的别名，mdPlain）。每一行原样挪，行里的字和空格一字不动；已经是这个先后时返回原文
+ */
+export function sortTableRows(text: string, b: MdBlock, col: number, dir: 'asc' | 'desc'): string {
+  const L = lines(text, b).rows.map((r) => r.text)
+  const body = L.slice(2)
+  const key = (s: string) => {
+    const sp = cellSpans(s)[col]
+    return sp ? mdPlain(s.slice(sp.from, sp.to).replace(/\\\|/g, '|')).trim() : ''
+  }
+  const sorted = body
+    .map((s, i) => ({ s, i, k: key(s) }))
+    .sort((x, y) => sortCmp(x.k, y.k, dir === 'desc') || x.i - y.i)
+    .map((x) => x.s)
+  if (sorted.every((s, i) => s === body[i])) return text
+  return put(text, b, [L[0]!, L[1]!, ...sorted])
 }
 
 /** 每一行都补到至少 n 格（短的行后面补空格子） */

@@ -120,7 +120,7 @@ export function Pane() {
       {offline && (
         <div className="wp-note bad">
           <CircleAlert size={14} />
-          <span>{t('连不上 ParaRead。把它打开，再重新打开这个窗格')}</span>
+          <span>{t('无法连接 ParaRead。请打开 ParaRead，再重新打开此窗格')}</span>
         </div>
       )}
       {inbox.length > 0 && (
@@ -196,7 +196,7 @@ function CiteTab(props: { busy: boolean; onInsert: (picked: CiteItem[]) => Promi
         </label>
       </div>
       <div className="wp-list">
-        {hits && hits.items.length === 0 && <div className="wp-empty">{q ? t('文献库里没找到「{0}」', q) : t('文献库还是空的，先在 ParaRead 里导入论文')}</div>}
+        {hits && hits.items.length === 0 && <div className="wp-empty">{q ? t('文献库中未找到「{0}」', q) : t('文献库还是空的，先在 ParaRead 里导入论文')}</div>}
         {hits?.items.map((it) => {
           const on = picked.some((x) => x.id === it.id)
           return (
@@ -300,7 +300,7 @@ function IdeaTab(props: { busy: boolean; onInsert: (it: PaneIdea, how: IdeaHow, 
               t('没有符合的灵感')
             ) : (
               <>
-                <b>{t('还没有灵感')}</b>
+                <b>{t('尚无灵感')}</b>
                 {t('在 ParaRead 里读论文时选中一句，点「灵感」收进来')}
               </>
             )}
@@ -359,7 +359,7 @@ function BibTab(props: { doc: DocState | null; style: WordStyle; busy: boolean; 
         {entries.length === 0 && (
           <div className="wp-empty">
             <BookMarked size={28} strokeWidth={1.5} />
-            <b>{t('正文里还没有引用')}</b>
+            <b>{t('正文中尚无引用')}</b>
             <span>{t('先在「插入引用」里引几篇，参考文献表按引用自动生成')}</span>
           </div>
         )}
@@ -397,7 +397,7 @@ function CheckTab(props: { doc: DocState | null; style: WordStyle; busy: boolean
           <div className="wp-empty">
             <ListChecks size={28} strokeWidth={1.5} />
             <b>{t('没发现问题')}</b>
-            <span>{doc.cites.length ? t('引用的编号、参考文献表、文献信息都对得上') : t('这个文档还没有用 ParaRead 插入的引用')}</span>
+            <span>{doc.cites.length ? t('引用的编号、参考文献表、文献信息都对得上') : t('此文档中尚无用 ParaRead 插入的引用')}</span>
           </div>
         )}
         {issues.map((it, i) => (

@@ -249,7 +249,7 @@ try {
   await win.locator('.idea-drawer .seg-item', { hasText: 'IEEE' }).click()
   ok('换 IEEE：[1, p. 6]', (await win.locator('.idea-out .c').innerText()) === '[1, p. 6]')
   await ev(() => { const w = navigator.clipboard.writeText.bind(navigator.clipboard); navigator.clipboard.writeText = (x) => ((window.__copied = x), w(x).catch(() => {})) })
-  await win.locator('.idea-df .btn', { hasText: '复制 LaTeX' }).click()
+  await win.locator('.idea-df .btn', { hasText: '拷贝 LaTeX' }).click()
   await sleep(300)
   const tex = await ev(() => window.__copied)
   const key = /\\cite\[p\.~6\]\{([^}]+)\}/.exec(tex)?.[1]

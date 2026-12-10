@@ -292,6 +292,11 @@ function padded(piece: string): string {
   return s
 }
 
+/** 一段一段拼回去；文末的空白换成 end（解决冲突页勾完拼回去也用这个，sync-conflict.ts 的 applyPicks） */
+export function joinParagraphs(pieces: readonly string[], end: string): string {
+  return finish(pieces, end)
+}
+
 /** 一段一段拼回去；文末的空白换成 end */
 function finish(pieces: readonly string[], end: string): string {
   const xs = pieces.filter((p) => p !== '')

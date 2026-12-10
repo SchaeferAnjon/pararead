@@ -84,6 +84,17 @@ describe('noteAnchorOf / anchorLines：到哪几行', () => {
     expect(anchorLines(TEXT, { block: 'p2' })).toEqual({ from: 10, to: 10 })
     expect(anchorLines(TEXT, { heading: '没有' })).toBeNull()
   })
+  it('标题算整节（预览浮窗用）：到下一个同级或更高一级的标题前，小标题算在里面，代码块里的 # 不算，末尾空行不算', () => {
+    expect(anchorLines(TEXT, { heading: '第二篇' }, { section: true })).toEqual({ from: 6, to: 10 })
+    // 最后一节到文末
+    expect(anchorLines(TEXT, { heading: '第三篇' }, { section: true })).toEqual({ from: 12, to: 13 })
+    const t = ['# 总', '', '## 方法', '第一段。', '', '### 细节', '细节那段。', '', '```', '# 代码里的井号', '```', '', '## 结果', '结果那段。', ''].join('\n')
+    expect(anchorLines(t, { heading: '方法' }, { section: true })).toEqual({ from: 3, to: 11 })
+    expect(anchorLines(t, { heading: '细节' }, { section: true })).toEqual({ from: 6, to: 11 })
+    expect(anchorLines(t, { heading: '结果' }, { section: true })).toEqual({ from: 13, to: 14 })
+    // 行号、块照旧
+    expect(anchorLines(TEXT, { block: 'p2' }, { section: true })).toEqual({ from: 10, to: 10 })
+  })
 })
 
 describe('七种引用（task-3e53q 第 ① 条线）', () => {

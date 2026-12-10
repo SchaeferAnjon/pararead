@@ -77,7 +77,7 @@ try {
   await win.evaluate(() => window.api.openSettings('browser'))
   await sleep(1500)
   const sw2 = app.windows().find((w) => w !== win)
-  ok('设置里有「浏览器插件」这一页，写着接收开着', (await sw2.locator('.ok-t', { hasText: '开着' }).count()) === 1 && (await sw2.locator('button', { hasText: '在访达里显示插件文件夹' }).count()) === 1)
+  ok('设置里有「浏览器插件」这一页，写着接收开着', (await sw2.locator('.ok-t', { hasText: '已打开' }).count()) === 1 && (await sw2.locator('button', { hasText: '在访达中显示插件文件夹' }).count()) === 1)
   console.log(await shot(sw2, 'connector-settings'))
   await sw2.close()
 

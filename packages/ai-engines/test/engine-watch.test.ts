@@ -42,26 +42,26 @@ describe('版本和自查怎么说（shared/engine-health.ts）', () => {
   })
 
   it('问题说成一句：一个参数、几个参数、值、接口；只影响 AI 对话的说 AI 对话，都影响的说用到它的都可能出错；只是关不掉的不算不能用', () => {
-    expect(problemText([{ kind: 'flag', what: '--mcp-config', scope: 'chat' }])).toBe('有一个参数不认了：--mcp-config，AI 对话可能出错')
-    expect(problemText([{ kind: 'flag', what: '--a', scope: 'chat' }, { kind: 'flag', what: '--b', scope: 'quick' }])).toBe('有2个参数不认了：--a、--b，用到它的都可能出错')
-    expect(problemText([{ kind: 'value', what: '--permission-mode bypassPermissions', scope: 'chat' }])).toBe('参数的值不认了：--permission-mode bypassPermissions，AI 对话可能出错')
-    expect(problemText([{ kind: 'method', what: 'thread/start', scope: 'all' }])).toBe('接口变了：thread/start 没有了，用到它的都可能出错')
-    expect(problemText([{ kind: 'feature', what: 'features.apps', scope: 'chat' }])).toBe('全能模式关着时关不掉：features.apps')
+    expect(problemText([{ kind: 'flag', what: '--mcp-config', scope: 'chat' }])).toBe('有 1 个参数无法识别：--mcp-config，AI 对话可能出错')
+    expect(problemText([{ kind: 'flag', what: '--a', scope: 'chat' }, { kind: 'flag', what: '--b', scope: 'quick' }])).toBe('有 2 个参数无法识别：--a、--b，用到它的都可能出错')
+    expect(problemText([{ kind: 'value', what: '--permission-mode bypassPermissions', scope: 'chat' }])).toBe('参数值无法识别：--permission-mode bypassPermissions，AI 对话可能出错')
+    expect(problemText([{ kind: 'method', what: 'thread/start', scope: 'all' }])).toBe('接口已变更：thread/start 已移除，用到它的都可能出错')
+    expect(problemText([{ kind: 'feature', what: 'features.apps', scope: 'chat' }])).toBe('全能模式关闭时无法关闭：features.apps')
     expect(stateOf([{ kind: 'feature', what: 'x', scope: 'chat' }])).toBe('warn')
     expect(stateOf([])).toBe('ok')
-    expect(healthText({ version: '2.1.330', state: 'ok', problems: [], at: 0 })).toBe('2.1.330 · 能用')
-    expect(healthText({ version: '2.2.0', state: 'bad', problems: [{ kind: 'flag', what: '--xxx', scope: 'chat' }], at: 0 })).toBe('2.2.0 · 有一个参数不认了：--xxx，AI 对话可能出错')
-    expect(healthText({ version: '2.2.0', state: 'unknown', problems: [], note: '空着输入试参数，20 秒没反应', at: 0 })).toBe('2.2.0 · 没查成：空着输入试参数，20 秒没反应')
+    expect(healthText({ version: '2.1.330', state: 'ok', problems: [], at: 0 })).toBe('2.1.330 · 可用')
+    expect(healthText({ version: '2.2.0', state: 'bad', problems: [{ kind: 'flag', what: '--xxx', scope: 'chat' }], at: 0 })).toBe('2.2.0 · 有 1 个参数无法识别：--xxx，AI 对话可能出错')
+    expect(healthText({ version: '2.2.0', state: 'unknown', problems: [], note: '空输入测试参数，20 秒无响应', at: 0 })).toBe('2.2.0 · 检查失败：空输入测试参数，20 秒无响应')
   })
 
-  it('模型什么时候拉的：这次打开以后拉的是「刚拉的」；以前的写「上次拉的 日期 时间」，这次没拉到说为什么；一次没拉到是自带的', () => {
+  it('模型拉取时间的：这次打开以后拉的是「刚刚获取」；以前的写「上次获取于 日期 时间」，这次没拉到说为什么；一次没拉到是内置列表', () => {
     const now = new Date(2026, 10, 21, 16, 2).getTime()
     const since = now - 60_000
-    expect(pulledText({ at: now - 1000, since, now })).toBe('刚拉的')
-    expect(pulledText({ at: new Date(2026, 10, 20, 9, 14).getTime(), since, now })).toBe('上次拉的 11-20 09:14')
-    expect(pulledText({ at: new Date(2026, 10, 21, 9, 14).getTime(), err: '没网', since, now })).toBe('上次拉的 今天 09:14，这次没拉到（没网）')
-    expect(pulledText({ since, now })).toBe('自带的几个，还没拉')
-    expect(pulledText({ err: 'Gemini 没登录', since, now })).toBe('没拉到（Gemini 没登录），用的是自带的几个')
+    expect(pulledText({ at: now - 1000, since, now })).toBe('刚刚获取')
+    expect(pulledText({ at: new Date(2026, 10, 20, 9, 14).getTime(), since, now })).toBe('上次获取于 11-20 09:14')
+    expect(pulledText({ at: new Date(2026, 10, 21, 9, 14).getTime(), err: '没网', since, now })).toBe('上次获取于 今天 09:14，本次失败（没网）')
+    expect(pulledText({ since, now })).toBe('内置列表，尚未获取')
+    expect(pulledText({ err: 'Gemini 没登录', since, now })).toBe('获取失败（Gemini 没登录），使用内置列表')
     expect(whenText(new Date(2026, 0, 3, 7, 5).getTime(), now)).toBe('01-03 07:05')
   })
 })
@@ -90,7 +90,7 @@ describe('拉模型（engine-models.ts）', () => {
     const bad = join(base, 'bin/broken-claude')
     writeFileSync(bad, '#!/bin/sh\necho "boom" >&2\nexit 3\n')
     chmodSync(bad, 0o755)
-    await expect(claudeModels(bad)).rejects.toThrow('Claude Code 没报模型就退出了（3）：boom')
+    await expect(claudeModels(bad)).rejects.toThrow('Claude Code 未返回模型即退出（3）：boom')
   })
 
   it('OpenCode：models --verbose 一行「服务商/模型」跟一段 JSON；名字用 name，按服务商分组，那几档是 variants（default 不算）', async () => {
@@ -133,7 +133,7 @@ describe('ACP 引擎照选的换模型、effort（OpenCode 的 set_config_option
       expect(b.text).toContain('；模型 opencode/big-pickle；effort 没给')
       const c = await ask(e, { session: a.session! })
       expect(c.text).toContain('；模型 zai/glm-5；effort low')
-      await expect(ask(e, { model: 'nope/x' })).rejects.toThrow('OpenCode 换不成模型 nope/x：Invalid params: model not found: nope/x')
+      await expect(ask(e, { model: 'nope/x' })).rejects.toThrow('OpenCode 无法切换到模型 nope/x：Invalid params: model not found: nope/x')
     } finally {
       e.dispose?.()
       delete process.env.FAKE_ACP_MODELS
@@ -183,7 +183,7 @@ describe('自查（engine-check.ts）', () => {
       { kind: 'flag', what: '--strict-mcp-config', scope: 'all' },
       { kind: 'flag', what: '--mcp-config', scope: 'chat' },
     ])
-    expect(problemText(r.problems)).toBe('有2个参数不认了：--strict-mcp-config、--mcp-config，用到它的都可能出错')
+    expect(problemText(r.problems)).toBe('有 2 个参数无法识别：--strict-mcp-config、--mcp-config，用到它的都可能出错')
   })
 
   it('Claude Code 真问一个字时只给整段、不逐字：说输出格式变了；问不成（没登录）不算不兼容', async () => {
@@ -192,7 +192,7 @@ describe('自查（engine-check.ts）', () => {
     const silent = fakeCli('claude', { version: '9.9.3', silent: true })
     const r = await checkEngine('claude', silent, { probe: true })
     expect(r.problems).toEqual([])
-    expect(r.note).toMatch(/^真问一个字没问成/)
+    expect(r.note).toMatch(/^测试提问失败/)
   })
 
   it('Codex：接口定义里少了 thread/fork、thread/start 的 sandbox，全能模式关着时要关的 apps 没了：分开说', async () => {
@@ -234,7 +234,7 @@ describe('新版本和更新（engine-update.ts）', () => {
   it('怎么更新：claude update、codex update、opencode upgrade；App 包里带的跟着 App 更新；Gemini 照装法用 npm 或 brew', () => {
     expect(updatePlan('claude', '/u/.local/bin/claude')).toMatchObject({ args: ['update'], text: 'claude update' })
     expect(updatePlan('codex', '/opt/homebrew/bin/codex')).toMatchObject({ args: ['update'], text: 'codex update' })
-    expect(updatePlan('codex', '/Applications/ChatGPT.app/Contents/Resources/codex')).toEqual({ none: '跟着 ChatGPT.app 一起更新' })
+    expect(updatePlan('codex', '/Applications/ChatGPT.app/Contents/Resources/codex')).toEqual({ none: '随 ChatGPT.app 一起更新' })
     expect(updatePlan('opencode', '/x/opencode')).toMatchObject({ args: ['upgrade'], text: 'opencode upgrade' })
     const npmGemini = join(base, 'prefix/lib/node_modules/@google/gemini-cli/bundle/gemini.js')
     mkdirSync(dirname(npmGemini), { recursive: true })

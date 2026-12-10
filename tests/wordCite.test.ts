@@ -58,7 +58,7 @@ describe('Word 引用', () => {
     // 没有参考文献表
     expect(check({ ...base, hasBib: false, bodyText: '见 [1] 和 [2]。' }).map((i) => i.level)).toEqual(['error'])
     // 引用增删过，表没更新
-    expect(check({ ...base, bibIds: ['a'] })[0].text).toContain('对不上')
+    expect(check({ ...base, bibIds: ['a'] })[0].text).toContain('不一致')
     // 编号被手改
     const edited = check({ ...base, texts: ['[1]', '[5]'], bodyText: '见 [1] 和 [5]。\n[1] …\n[2] …' })
     expect(edited[0]).toMatchObject({ level: 'error', cite: 1 })

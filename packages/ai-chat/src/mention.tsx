@@ -136,7 +136,7 @@ export function AtMenu(p: { items: readonly AtItem[]; on: number; composing: boo
           </span>
         </button>
       ))}
-      <div className="keys">{p.composing ? t('先选好字，再按 Tab 或 ↵ 选中') : t('↑↓ 选择 · Tab / ↵ 选中 · esc 关闭')}</div>
+      <div className="keys">{p.composing ? t('Tab 或 ↵ 选中') : t('↑↓ 选择 · Tab / ↵ 选中 · esc 关闭')}</div>
     </div>
   )
 }

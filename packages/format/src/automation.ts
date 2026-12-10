@@ -94,26 +94,26 @@ export interface ButtonDef {
 
 /** 每种「当」「就」叫什么（界面、记录、AI 填规则共用；照设计页） */
 export const AUTO_WHENS: { on: AutoWhen['on'] | 'set'; label: string; icon: string; desc: string }[] = [
-  { on: 'added', label: '新加一条', icon: 'add', desc: '数据库里多了一篇' },
-  { on: 'changed', label: '某一列改了', icon: 'edit', desc: '任何人、在哪改的都算（手机上改的同步过来也算）' },
-  { on: 'set', label: '某一列改成某个值', icon: 'arrow-circle-down', desc: '比如「分类」改成「报销」' },
-  { on: 'date', label: '到了某一列的日子', icon: 'calendar', desc: '按日期列，能提前几天、定几点' },
-  { on: 'every', label: '定时', icon: 'clockface', desc: '每天、每周几、每月几号' },
+  { on: 'added', label: '新建', icon: 'add', desc: '新增记录' },
+  { on: 'changed', label: '某列更改', icon: 'edit', desc: '包括其他设备同步的改动' },
+  { on: 'set', label: '某一列改成某个值', icon: 'arrow-circle-down', desc: '例如「分类」改为「报销」' },
+  { on: 'date', label: '日期到达', icon: 'calendar', desc: '按日期属性，可提前几天、指定时间' },
+  { on: 'every', label: '定时', icon: 'clockface', desc: '每天、每周、每月' },
 ]
 
 export const AUTO_STEPS: { kind: AutoStepKind; ai?: AutoAiMode; label: string; icon: string; group: string; only?: 'button' | 'library' }[] = [
-  { kind: 'set', label: '改这一条的某一列', icon: 'edit', group: '改数据' },
-  { kind: 'newRow', label: '新建一条', icon: 'add', group: '改数据' },
-  { kind: 'ai', ai: 'cell', label: 'AI 写这一格', icon: 'sparkle', group: 'AI（和 AI 列一套）' },
+  { kind: 'set', label: '编辑此条的属性', icon: 'edit', group: '编辑属性' },
+  { kind: 'newRow', label: '新建记录', icon: 'add', group: '编辑属性' },
+  { kind: 'ai', ai: 'cell', label: 'AI 填写此格', icon: 'sparkle', group: 'AI（和 AI 列一套）' },
   { kind: 'ai', ai: 'note', label: 'AI 新建一篇笔记并关联', icon: 'sparkle', group: 'AI（和 AI 列一套）' },
-  { kind: 'ai', ai: 'summary', label: 'AI 写摘要', icon: 'sparkle', group: 'AI（和 AI 列一套）' },
-  { kind: 'todo', label: '加一条待办或提醒', icon: 'tasklist', group: '告诉我' },
-  { kind: 'notify', label: '发通知', icon: 'bell', group: '告诉我' },
-  { kind: 'command', label: '运行一条存过的命令', icon: 'terminal', group: '命令' },
-  { kind: 'newNote', label: '新建一篇', icon: 'new-file', group: '库里', only: 'library' },
-  { kind: 'tidyInbox', label: '整理收件箱', icon: 'inbox', group: '库里', only: 'library' },
-  { kind: 'ask', label: '先问一句', icon: 'comment', group: '只给按钮', only: 'button' },
-  { kind: 'open', label: '在右栏打开它', icon: 'layout-sidebar-right', group: '只给按钮', only: 'button' },
+  { kind: 'ai', ai: 'summary', label: 'AI 生成摘要', icon: 'sparkle', group: 'AI（和 AI 列一套）' },
+  { kind: 'todo', label: '添加待办或提醒', icon: 'tasklist', group: '应用内通知' },
+  { kind: 'notify', label: '发通知', icon: 'bell', group: '应用内通知' },
+  { kind: 'command', label: '运行已保存的命令', icon: 'terminal', group: '命令' },
+  { kind: 'newNote', label: '新建一篇', icon: 'new-file', group: '库内', only: 'library' },
+  { kind: 'tidyInbox', label: '整理收件箱', icon: 'inbox', group: '库内', only: 'library' },
+  { kind: 'ask', label: '先确认', icon: 'comment', group: '仅显示按钮', only: 'button' },
+  { kind: 'open', label: '在右栏打开', icon: 'layout-sidebar-right', group: '仅显示按钮', only: 'button' },
 ]
 
 /** 规则里的键的先后 */
@@ -780,8 +780,9 @@ export function defaultLibRules(): AutoRule[] {
       missed: 'once',
       do: [
         { do: 'newNote', folder: '周记', name: '{{年}}-W{{周}}', template: '周记/模板.md', ifExists: 'keep' },
+        // ui-text-keep：自动化读的材料名，写进自动化文件
         { do: 'command', command: '/写这周的周记', reads: ['写了剪了', '做完的待办', '梦游报告'] },
-        { do: 'notify', text: '这周的周记建好了' },
+        { do: 'notify', text: '已新建这周的周记' },
         { do: 'todo', text: '写周记 [[{{新建的那篇}}]]', file: '周记/待办.md', date: '今天 21:00' },
       ],
     },

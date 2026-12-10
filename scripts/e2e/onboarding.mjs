@@ -16,7 +16,7 @@ try {
   await shot(win, 'onb-2')
   await win.locator('.choice', { hasText: '会员' }).first().click()
   await sleep(300)
-  await win.locator('.choice .btn', { hasText: '看看会员' }).click()
+  await win.locator('.choice .btn', { hasText: '查看会员' }).click()
   await sleep(2500)
   await shot(win, 'pricing')
   await win.keyboard.press('Escape')

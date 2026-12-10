@@ -22,16 +22,16 @@ export const COMMAND: Record<EngineId, string> = { claude: 'claude', codex: 'cod
 /** 没装时怎么装（用到时才取，跟界面语言） */
 export const INSTALL_HINT: Record<EngineId, string> = {
   get claude() {
-    return t('没找到 claude 命令。装 Claude Code：curl -fsSL https://claude.ai/install.sh | bash，再在终端里运行一次 claude 登录。')
+    return t('未找到 claude 命令。安装 Claude Code：curl -fsSL https://claude.ai/install.sh | bash，然后在终端运行 claude 登录。')
   },
   get codex() {
-    return t('没找到 codex 命令。装 Codex：brew install codex 或 npm i -g @openai/codex，再运行一次 codex 登录。')
+    return t('未找到 codex 命令。安装 Codex：brew install codex 或 npm i -g @openai/codex，然后运行 codex 登录。')
   },
   get gemini() {
-    return t('没找到 gemini 命令。装 Gemini CLI：brew install gemini-cli 或 npm i -g @google/gemini-cli，再运行一次 gemini 登录。')
+    return t('未找到 gemini 命令。安装 Gemini CLI：brew install gemini-cli 或 npm i -g @google/gemini-cli，然后运行 gemini 登录。')
   },
   get opencode() {
-    return t('没找到 opencode 命令。装 OpenCode：brew install opencode 或 curl -fsSL https://opencode.ai/install | bash。')
+    return t('未找到 opencode 命令。安装 OpenCode：brew install opencode 或 curl -fsSL https://opencode.ai/install | bash。')
   },
 }
 
@@ -129,7 +129,7 @@ function isExecutable(p: string): boolean {
 /** 给界面看的「在哪找到」：家目录写成 ~（「~/.local/bin」），App 包里的写「在 Codex.app 里找到」 */
 export function whereOf(path: string, home: string): string {
   const app = /\/([^/]+\.app)\/Contents\//.exec(path)
-  if (app) return t('在 {app} 里找到', { app: app[1] })
+  if (app) return t('在 {app} 中找到', { app: app[1] })
   const dir = dirname(path)
   return dir === home || dir.startsWith(home + '/') ? '~' + dir.slice(home.length) : dir
 }
@@ -263,11 +263,15 @@ const line = (s: string, last: boolean) => {
   return (last ? ls[ls.length - 1] : ls[0]) ?? ''
 }
 
-/** 找到的命令行能不能跑：`<命令> --version`，timeoutMs 内跑完、退出码 0 才算装好。按路径和修改时间记着，换了版本再跑一次 */
-export function checkCli(path: string, timeoutMs = 3000): Promise<CliCheck> {
+/**
+ * 找到的命令行能不能跑：`<命令> --version`，timeoutMs 内跑完、退出码 0 才算装好。按路径和修改时间记着，换了版本再跑一次。
+ * 限时 20 秒（r172 A6：以前 3 秒，gemini、opencode 这类 node 起的命令行在刚开机、四家一起查时常要 5 到 17 秒，被当成「找到了，运行不了」；
+ * 没查完之前照旧先当能用）
+ */
+export function checkCli(path: string, timeoutMs = 20_000): Promise<CliCheck> {
   const name = basename(path)
   const key = fileKey(path)
-  if (!key) return Promise.resolve({ ok: false, why: t('{path} 不在了', { path }) })
+  if (!key) return Promise.resolve({ ok: false, why: t('{path} 不存在', { path }) })
   const hit = checked.get(path)
   if (hit?.key === key) return Promise.resolve(hit.result)
   return new Promise((resolve) => {
@@ -284,13 +288,13 @@ export function checkCli(path: string, timeoutMs = 3000): Promise<CliCheck> {
     const child = spawn(path, ['--version'], { env: cliEnv(), stdio: ['ignore', 'pipe', 'pipe'] })
     const timer = setTimeout(() => {
       child.kill('SIGKILL')
-      finish({ ok: false, why: t('运行 {name} --version {s} 秒没反应', { name, s: +(timeoutMs / 1000).toFixed(1) }) })
+      finish({ ok: false, why: t('运行 {name} --version {s} 秒无响应', { name, s: +(timeoutMs / 1000).toFixed(1) }) })
     }, timeoutMs)
     child.stdout!.setEncoding('utf8')
     child.stdout!.on('data', (d: string) => (out += d))
     child.stderr!.setEncoding('utf8')
     child.stderr!.on('data', (d: string) => (err = (err + d).slice(-4000)))
-    child.on('error', (e) => finish({ ok: false, why: t('{name} 运行不了：{error}', { name, error: e.message }) }))
+    child.on('error', (e) => finish({ ok: false, why: t('无法运行 {name}：{error}', { name, error: e.message }) }))
     child.on('close', (code, signal) => {
       if (code === 0) return finish({ ok: true, version: line(out, false) || line(err, false) })
       const why = line(err, true) || line(out, true)

@@ -293,9 +293,9 @@ function Ai({ s, set, setS }: P & { setS: (v: SettingsView) => void }) {
           })}
         </div>
       </FSec>
-      <FSec desc={prov.local ? t('用的是这台电脑上你自己装好、登录了的 Claude Code，走它的订阅用量。整篇翻译会一段一段调它，比按量付费的服务慢；问答、解释、速览正合适。') : undefined}>
+      <FSec desc={prov.local ? t('使用本机已安装并登录的 Claude Code，计入它的订阅用量。整篇翻译会逐段调用，比按量付费的服务慢；适合问答、解释和速览。') : undefined}>
         {borrowable && s.apiKeySource === 'none' && (
-          <Row label={t('画布笔记里有')} hint={t('同意后存一份到 ParaRead 的设置里，钥匙串会问一次')}>
+          <Row label={t('画布笔记里有')} hint={t('同意后保存一份到 ParaRead 的设置中，钥匙串会请求一次授权')}>
             <button
               className="btn"
               data-testid="borrow-notes-key"
@@ -326,19 +326,19 @@ function Ai({ s, set, setS }: P & { setS: (v: SettingsView) => void }) {
                 )
               ) : !cli ? undefined : !cli.found ? (
                 <span className="err-t">
-                  {t('这台电脑上没找到 claude 命令。')}{' '}
+                  {t('本机未找到 claude 命令。')}{' '}
                   <a href={CLAUDE_CODE_DOCS} target="_blank" rel="noreferrer" className="text-btn" style={{ padding: 0 }}>
                     {t('怎么安装')}
                   </a>
                 </span>
               ) : cli.loggedIn === false ? (
-                <span className="err-t">{t('还没登录：在终端里运行 claude auth login，再点「重新检测」')}</span>
+                <span className="err-t">{t('未登录：在终端中运行 claude auth login，再点「重新检测」')}</span>
               ) : (
                 cli.loggedIn ? t('版本 {0}，已登录', cli.version) : t('版本 {0}', cli.version)
               )
             }
           >
-            <input className="input mono" style={{ width: 300 }} readOnly value={cli?.path ?? ''} placeholder={cli ? t('没找到') : t('正在找…')} />
+            <input className="input mono" style={{ width: 300 }} readOnly value={cli?.path ?? ''} placeholder={cli ? t('未找到') : t('正在查找…')} />
             <button className="icon-btn" title={t('重新检测')} onClick={() => (setCheck(null), findCli(true))}>
               <RefreshCw size={16} />
             </button>
@@ -363,7 +363,7 @@ function Ai({ s, set, setS }: P & { setS: (v: SettingsView) => void }) {
                 t('用的是环境变量 {0}', s.apiKeyEnv)
               ) : prov.keyPage ? (
                 <a href={prov.keyPage} target="_blank" rel="noreferrer" className="text-btn" style={{ padding: 0 }}>
-                  {t('去 {0} 拿 Key', prov.name)}
+                  {t('在 {0} 获取 Key', prov.name)}
                 </a>
               ) : undefined
             }
@@ -390,7 +390,7 @@ function Ai({ s, set, setS }: P & { setS: (v: SettingsView) => void }) {
                 onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
               />
             ) : (
-              <input className="input mono" style={{ width: 300 }} readOnly value={reveal ?? s.apiKeyMasked} placeholder={t('还没填')} onFocus={() => setEditing(true)} />
+              <input className="input mono" style={{ width: 300 }} readOnly value={reveal ?? s.apiKeyMasked} placeholder={t('未填写')} onFocus={() => setEditing(true)} />
             )}
             <button
               className="icon-btn"
@@ -409,7 +409,7 @@ function Ai({ s, set, setS }: P & { setS: (v: SettingsView) => void }) {
         <Row label={t('文本模型')} hint={models.length || prov.models ? undefined : t('点「验证」后能从服务商的模型列表里选')}>
           <Pick value={s.textModel} options={[...new Set([s.textModel, ...textModels])].map((m) => ({ id: m, label: m }))} onChange={(v) => set({ textModel: v })} width={260} />
         </Row>
-        <Row label={t('看图模型')} hint={t('截图翻译、图的 AI 解释用它')}>
+        <Row label={t('视觉模型')} hint={t('截图翻译、图的 AI 解释用它')}>
           <Pick value={s.visionModel} options={[...new Set([s.visionModel, ...visionModels])].map((m) => ({ id: m, label: m }))} onChange={(v) => set({ visionModel: v })} width={260} />
         </Row>
       </FSec>
@@ -438,7 +438,7 @@ function ThinkRow({ s }: { s: SettingsView }) {
     [t('本机 Claude Code'), t('低 / 中 / 高 / 很高 / 最高')],
     [t('DeepSeek、豆包、通义、Kimi K2.5 / K2.6、智谱 GLM-4.5 起'), t('关 / 开')],
     [t('Kimi K3、Claude（API）'), t('总会先想，没有档位')],
-    [t('认不出的模型'), t('不加思考参数，这一项不出现')]
+    [t('无法识别的模型'), t('不加思考参数，这一项不出现')]
   ]
   return (
     <div className="frow">
@@ -464,7 +464,7 @@ function ThinkRow({ s }: { s: SettingsView }) {
             <div className="hint">
               {levelHint(level!)}
               <br />
-              {t('问答输入框里改了，这里跟着变。每个模型记住自己的档，第一次用的模型从最省的一档开始。')}
+              {t('在问答输入框中修改后，此处同步更新。每个模型记住各自的档位，首次使用的模型从最省的一档开始。')}
             </div>
           </>
         )}
@@ -499,7 +499,7 @@ function TrStyleRow({ s, set }: P) {
       <div className="fc">
         <TrStyleTiles settings={s} wide bare onPick={(v) => set({ trStyle: v })} onPreview={setPreview} />
         <div className="hint">
-          {yields ? t('意群下划线开着时，「{0}」先不画，免得字底下两条线；意群换成文字着色或关掉就回来。', trStyleName(s.trStyle)) : t('默认「浅色字」；「模糊」「透明」是学习用的，鼠标移到那一段上才看清。')}
+          {yields ? t('意群下划线打开时，「{0}」暂不显示，避免文字下方出现两条线；意群改为文字着色或关闭后恢复。', trStyleName(s.trStyle)) : t('默认「浅色字」；「模糊」「透明」是学习用的，鼠标移到那一段上才看清。')}
         </div>
         <TrPreview settings={s} preview={preview} />
       </div>
@@ -540,13 +540,13 @@ function Translate({ s, set }: P) {
             value={s.openView}
             onChange={(v) => set({ openView: v })}
             options={[
-              { id: 'dual', label: t('课件和论文都先看「对照」'), tag: t('推荐') },
+              { id: 'dual', label: t('课件和论文都先显示「对照」'), tag: t('推荐') },
               { id: 'paper-reflow', label: t('论文看「重排」，课件看「对照」') },
-              { id: 'pdf', label: t('先看「原文」') }
+              { id: 'pdf', label: t('先显示「原文」') }
             ]}
           />
         </Row>
-        <Row label={t('什么时候翻')} hint={t('关掉后要点「翻成对照」才翻。只翻还没翻过的页，翻过的存在本机，不再花钱。')}>
+        <Row label={t('什么时候翻')} hint={t('关闭后点「翻成对照」才翻译。只翻译尚未翻译的页，已翻译的保存在本机，不再计费。')}>
           <Switch on={s.trOnOpen} onChange={(v) => set({ trOnOpen: v })} label={t('打开就翻你在看的这几页，后面边看边翻')} />
           <span className="sw-label">{t('打开就翻你在看的这几页，后面边看边翻')}</span>
         </Row>
@@ -603,7 +603,7 @@ function Translate({ s, set }: P) {
           label={t('保版面组件')}
           hint={
             <>
-              {t('开源组件 BabelDOC（AGPL-3.0），单独的程序，在这台电脑上排版；放在缓存文件夹里，不进安装包。')}{' '}
+              {t('开源组件 BabelDOC（AGPL-3.0），独立程序，在本机排版；放在缓存文件夹中，不含在安装包内。')}{' '}
               <a className="text-btn" style={{ padding: 0, height: "auto" }} href={BABEL_SRC} target="_blank" rel="noreferrer">
                 {t('源码和许可证')}
               </a>
@@ -630,7 +630,7 @@ function Translate({ s, set }: P) {
             </>
           ) : (
             <>
-              <span className="num">{inst?.phase === 'failed' ? t('没装成：{0}', inst.error ?? '') : t('还没装（约 {0} MB，第一次点「对照」时装）', BABELDOC_MB)}</span>
+              <span className="num">{inst?.phase === 'failed' ? t('安装失败：{0}', inst.error ?? '') : t('未安装（约 {0} MB，首次点「对照」时安装）', BABELDOC_MB)}</span>
               <button className="btn sm" onClick={() => void api.layoutTrInstall()}>
                 {inst?.percent ? t('接着装') : t('现在装')}
               </button>
@@ -737,7 +737,7 @@ function Reflow({ s, setS, set }: P & { setS: (v: SettingsView) => void }) {
               {s.defaultEngine !== 'flash' && <span className="tag">{t('默认')}</span>}
             </div>
             {s.defaultEngine !== 'flash' && <div className="cd2">{t('导入后先出快速的，几秒就能读；精细好了自动换上。')}</div>}
-            <div className="cd2">{t('公式转 LaTeX、表格能复制；一篇 1 到 3 分钟，占本机算力')}</div>
+            <div className="cd2">{t('公式转 LaTeX、表格可拷贝；一篇 1 到 3 分钟，占用本机算力')}</div>
             {!s.mineruInstalled && (
               <div style={{ marginTop: 8 }}>
                 {working ? (
@@ -757,7 +757,7 @@ function Reflow({ s, setS, set }: P & { setS: (v: SettingsView) => void }) {
                 ) : (
                   <div className="line">
                     <span className={inst?.phase === 'failed' ? 'err-t' : 'hint'} style={{ flex: 1 }}>
-                      {inst?.phase === 'failed' ? t('没装成：{0}', inst.error ?? '') : t('这台电脑还没有 MinerU，现在只能用简单重排（只有文字）')}
+                      {inst?.phase === 'failed' ? t('安装失败：{0}', inst.error ?? '') : t('本机尚未安装 MinerU，目前只能使用简单重排（仅文字）')}
                     </span>
                     <button className="btn sm" onClick={() => void api.mineruInstall()}>
                       <Download size={14} />
@@ -787,7 +787,7 @@ function Reflow({ s, setS, set }: P & { setS: (v: SettingsView) => void }) {
                 {t('检测')}
               </button>
             </div>
-            {check && <div className={check.ok ? 'ok-t' : 'err-t'}>{check.ok ? t('能用') : t('不能用：{0}', check.error)}</div>}
+            {check && <div className={check.ok ? 'ok-t' : 'err-t'}>{check.ok ? t('可用') : t('不可用：{0}', check.error)}</div>}
           </div>
         </div>
         <div className="choice off">
@@ -799,7 +799,7 @@ function Reflow({ s, setS, set }: P & { setS: (v: SettingsView) => void }) {
         </div>
       </FSec>
       <FSec title={t('后台解析')} desc={t('解析时降低优先级、一次一篇；你在滚动、打字时先停下，停手 10 秒再继续。主窗口左下角和阅读页标题栏能暂停。')}>
-        <Row label={t('画布笔记库里的论文')} hint={s.bgParse === 'vault' ? t('连着的库里勾上的文件夹，没解析过的都排上') : t('打开哪篇解析哪篇，没打开的不占电脑')}>
+        <Row label={t('画布笔记库里的论文')} hint={s.bgParse === 'vault' ? t('连着的库里勾上的文件夹，没解析过的都排上') : t('只解析打开的论文，未打开的不占用资源')}>
           <Segmented
             className="sm"
             value={s.bgParse}
@@ -855,7 +855,7 @@ function Storage({ s, set }: P) {
         </Row>
         <Row label={t('Zotero 数据目录')} hint={t('从 Zotero 导入时读它，只读不改')}>
           <span className="mono hint ellipsis" style={{ maxWidth: 360 }}>
-            {s.zoteroDir ? home(s.zoteroDir) : t('自动找 ~/Zotero')}
+            {s.zoteroDir ? home(s.zoteroDir) : t('自动查找 ~/Zotero')}
           </span>
           <button className="btn sm" onClick={() => void api.zoteroChooseDir()}>
             {t('更改…')}
@@ -878,7 +878,7 @@ function BibRow(props: { home: (p: string) => string }) {
         hint={
           st?.error
             ? t('.bib 没写上：{0}', st.error)
-            : t('文献库整个导出成 ParaRead.bib，以后加论文、改文献信息都自动重写；撞车的 key 加 a、b。Overleaf：把它拖进项目一次，或者放进和 Overleaf 用 Git 同步的文件夹。')
+            : t('整个文献库导出为 ParaRead.bib，之后添加论文、修改文献信息都自动重写；重复的 key 加 a、b。Overleaf：将它拖入项目一次，或添加到与 Overleaf 通过 Git 同步的文件夹。')
         }
       >
         {st?.dir ? (
@@ -900,7 +900,7 @@ function BibRow(props: { home: (p: string) => string }) {
           </>
         ) : (
           <>
-            <span className="hint">{t('没开')}</span>
+            <span className="hint">{t('未打开')}</span>
             <button className="btn sm" onClick={() => void api.bibChoose().then(setSt)}>
               {t('选文件夹…')}
             </button>
@@ -919,7 +919,7 @@ function Sync({ s, set }: P) {
     void api.syncStatus().then(setSt)
     return api.onSyncStatus(setSt)
   }, [])
-  const when = (ms: number | null): string => (ms ? new Date(ms).toLocaleString(uiLocale(), { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : t('还没同步过'))
+  const when = (ms: number | null): string => (ms ? new Date(ms).toLocaleString(uiLocale(), { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : t('尚未同步'))
   return (
     <>
       <FSec title={t('多台电脑同步')} desc={t('同步文献和 PDF、文件夹、高亮和笔记、速览、阅读进度。不用登录，走 iCloud 云盘。')}>
@@ -927,7 +927,7 @@ function Sync({ s, set }: P) {
           <span className={'radio' + (!s.syncEnabled ? ' on' : '')} />
           <div>
             <div className="ct2">{t('不同步')}</div>
-            <div className="cd2">{t('只在这台电脑上')}</div>
+            <div className="cd2">{t('仅限本机')}</div>
           </div>
         </button>
         <button className={'choice' + (s.syncEnabled ? ' on' : '')} onClick={() => set({ syncEnabled: true })}>
@@ -957,7 +957,7 @@ function Sync({ s, set }: P) {
               }}
             >
               {busy ? <span className="spin spin-12" /> : <RefreshCw size={14} />}
-              {t('现在同步')}
+              {t('立即同步')}
             </button>
           </Row>
           {!!st?.devices.length && (
@@ -981,7 +981,7 @@ function AboutUs() {
   return (
     <>
       <FSec title={t('官网')}>
-        <Row label={t('软件官网')} hint={t('这个网站列着我们做的所有软件。')}>
+        <Row label={t('官网')} hint={t('此网站列出了我们开发的所有应用。')}>
           <span className="mono">{APPS_URL}</span>
           <a className="btn sm" href={APPS_URL} target="_blank" rel="noreferrer">
             <ExternalLink size={14} />
@@ -1015,11 +1015,11 @@ function AboutUs() {
             className="btn sm ghost"
             onClick={() => {
               void navigator.clipboard.writeText(CONTACT_EMAIL)
-              toast(t('邮箱已复制'))
+              toast(t('邮箱已拷贝'))
             }}
           >
             <Copy size={14} />
-            {t('复制')}
+            {t('拷贝')}
           </button>
         </Row>
       </FSec>
@@ -1038,46 +1038,46 @@ function BrowserPlugin() {
   }, [])
   return (
     <>
-      <FSec title={t('浏览器插件')} desc={t('在 arXiv、各家出版社网站的论文页上点一下插件，PDF 和题名、作者、期刊、DOI 一起存进文献库。PDF 是浏览器带着你的登录下载的，学校订阅的也能下。')}>
-        <Row label={t('接收')} hint={st && !st.running ? t('没开起来：{0}', st.error || t('原因未知')) : t('插件把论文发到这台电脑上的 ParaRead，用的时候要开着本应用。')}>
+      <FSec title={t('浏览器插件')} desc={t('在 arXiv、各出版社网站的论文页上点击插件，PDF 和题名、作者、期刊、DOI 一起保存到文献库。PDF 由浏览器以你的登录状态下载，学校订阅的也能下载。')}>
+        <Row label={t('接收')} hint={st && !st.running ? t('无法打开：{0}', st.error || t('原因未知')) : t('插件将论文发送到本机的 ParaRead，使用时需打开本应用。')}>
           {!st ? (
             <span className="spin spin-12" />
           ) : st.running ? (
             <span className="ok-t">
-              <Check size={12} /> {t('开着')}
+              <Check size={12} /> {t('已打开')}
             </span>
           ) : (
-            <span className="err-t">{t('没开')}</span>
+            <span className="err-t">{t('未打开')}</span>
           )}
         </Row>
       </FSec>
-      <FSec title={t('安装到 Chrome 或 Edge')} desc={t('插件还没上架商店，先从文件夹安装，三步：')}>
-        <Row label={t('第 1 步')} hint={t('打开浏览器的扩展页，把右上角的「开发者模式」打开。')}>
+      <FSec title={t('安装到 Chrome 或 Edge')} desc={t('插件尚未上架商店，请从文件夹安装，共三步：')}>
+        <Row label={t('第 1 步')} hint={t('打开浏览器的扩展程序页面，打开右上角的「开发者模式」。')}>
           <button className="btn" onClick={() => void api.connectorOpenBrowser('Google Chrome')}>
-            {t('打开 Chrome 的扩展页')}
+            {t('打开 Chrome 扩展程序页面')}
           </button>
           <button className="btn" onClick={() => void api.connectorOpenBrowser('Microsoft Edge')}>
-            {t('打开 Edge 的扩展页')}
+            {t('打开 Edge「扩展」页面')}
           </button>
         </Row>
-        <Row label={t('第 2 步')} hint={t('把访达里选中的 browser-extension 文件夹拖到扩展页上。')}>
+        <Row label={t('第 2 步')} hint={t('将访达中选中的 browser-extension 文件夹拖到扩展程序页面上。')}>
           <button className="btn" onClick={() => void api.connectorReveal()}>
             <FolderOpen size={14} />
-            {t('在访达里显示插件文件夹')}
+            {t('在访达中显示插件文件夹')}
           </button>
           <button
             className="btn"
             disabled={!st}
             onClick={() => {
               void navigator.clipboard.writeText(st!.dir)
-              toast(t('路径已复制'))
+              toast(t('路径已拷贝'))
             }}
           >
             <Copy size={14} />
-            {t('复制路径')}
+            {t('拷贝路径')}
           </button>
         </Row>
-        <Row label={t('第 3 步')} hint={t('装一次就行，ParaRead 更新时插件跟着更新。')}>
+        <Row label={t('第 3 步')} hint={t('只需安装一次，ParaRead 更新时插件随之更新。')}>
           <span>{t('点浏览器工具栏的拼图图标，把 ParaRead Connector 固定出来。之后在论文页上点它就行。')}</span>
         </Row>
       </FSec>
@@ -1128,17 +1128,17 @@ function WordPlugin({ s, set }: P) {
                 ? st.error
                 : good
                   ? t('重开 Word，在「开始 › 加载项」里点 ParaRead。用的时候要开着本应用。')
-                  : t('安装时系统会问一次这台 Mac 的密码：Word 的加载项只认 HTTPS，要让系统信任一张只给本机用的证书。')
+                  : t('安装时系统会请求一次本机密码：Word 加载项只支持 HTTPS，需要让系统信任一张仅供本机使用的证书。')
           }
         >
           {!st ? (
             <span className="spin spin-12" />
           ) : !st.word ? (
-            <span className="hint">{t('没找到 Word')}</span>
+            <span className="hint">{t('未找到 Word')}</span>
           ) : (
             <>
               <span className={'dot ' + (good ? 'ok' : st.installed ? 'warn' : '')} />
-              <span>{good ? t('已装好') : st.installed ? t('装了但没在工作') : t('没装')}{st.wordVersion ? ` · ${st.wordVersion}` : ''}</span>
+              <span>{good ? t('已安装') : st.installed ? t('已安装，未运行') : t('未安装')}{st.wordVersion ? ` · ${st.wordVersion}` : ''}</span>
               <span className="spacer" />
               {st.installed && (
                 <button className="btn" disabled={busy} onClick={() => void act(api.wordRemove)}>
@@ -1161,7 +1161,7 @@ function WordPlugin({ s, set }: P) {
           </a>
         </Row>
         <Row label={t('WPS 文字')}>
-          <span className="hint">{st?.wps ? t('还不支持 WPS') : t('没找到 WPS')}</span>
+          <span className="hint">{st?.wps ? t('还不支持 WPS') : t('未找到 WPS')}</span>
         </Row>
       </FSec>
       <FSec title={t('引用')}>
@@ -1197,7 +1197,7 @@ function About({ s, set }: P) {
             : up.phase === 'latest'
               ? t('已是最新')
               : up.phase === 'error'
-                ? t('没查成：{0}', up.error)
+                ? t('检查失败：{0}', up.error)
                 : ''
   return (
     <>
@@ -1350,12 +1350,12 @@ function Member({ s, set }: P) {
               )}
             </div>
           ) : (
-            <div className="callout" style={{ marginTop: 12 }}>{t('购买还没开放，现在先在「AI 服务」里填自己的 Key。')}</div>
+            <div className="callout" style={{ marginTop: 12 }}>{t('购买尚未开放，请先在「AI 服务」中填写自己的 Key。')}</div>
           )
         )}
         {!st && !err && <span className="spin spin-12" style={{ marginTop: 12 }} />}
       </FSec>
-      <FSec title={t('授权码')} desc={t('买会员后邮件里会收到，在这台电脑上买的会自动填好。一个码最多用在 2 台电脑上。')}>
+      <FSec title={t('授权码')} desc={t('购买会员后通过邮件发送，在本机购买的会自动填写。一个授权码最多用于 2 台电脑。')}>
         <Row label={t('授权码')}>
           {st?.code ? (
             <>
@@ -1364,7 +1364,7 @@ function Member({ s, set }: P) {
                 {t('已用在 {0} / {1} 台', st.devices, st.maxDevices)}
               </span>
               <button className="btn sm" disabled={!!busy} onClick={() => void act('unbind', api.memberUnbind)}>
-                {t('从这台电脑移除')}
+                {t('从本机移除')}
               </button>
             </>
           ) : (

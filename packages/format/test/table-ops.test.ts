@@ -12,6 +12,7 @@ import {
   pasteTableCells,
   setTableAlign,
   setTableWidths,
+  sortTableRows,
   tableWidths,
 } from '../src'
 
@@ -129,5 +130,38 @@ describe('粘贴成表', () => {
   })
   it('几行几格写成一张表', () => {
     expect(gridToTable([['城市', '人口'], ['雷克雅未克', '14 万'], ['a|b']])).toBe('| 城市 | 人口 |\n|---|---|\n| 雷克雅未克 | 14 万 |\n| a\\|b |  |')
+  })
+})
+
+describe('按一列排序', () => {
+  const S = `| 城市 | 人口 | 备注 |
+|:-----|-----:|------|
+| **北京** | 2189 万 | [[首都]] |
+| 阿克雷里   | 2 万 |  |
+| 成都 | 1042 万 | 锦江 |
+| 雷克雅未克 | 14 万 | [冰岛](https://example.com) |
+|  | 3 万 | 没写城市 |`
+  const col = (s: string, k: number) => parseTable(s, tb(s)).rows.map((r) => r[k]?.text ?? '')
+  it('字按拼音：只换行的先后，表头、第二行和每一行的字、空格一字不动；空格子排最后', () => {
+    const out = sortTableRows(S, tb(S), 0, 'asc')
+    expect(col(out, 0)).toEqual(['阿克雷里', '**北京**', '成都', '雷克雅未克', ''])
+    expect(lines(out).slice(0, 2)).toEqual(lines(S).slice(0, 2))
+    expect([...lines(out)].sort()).toEqual([...lines(S)].sort())
+    // 降序：空格子还是在最后
+    expect(col(sortTableRows(S, tb(S), 0, 'desc'), 0)).toEqual(['雷克雅未克', '成都', '**北京**', '阿克雷里', ''])
+  })
+  it('数字按数比（带单位的按数字段比），一样大的照原来先后', () => {
+    expect(col(sortTableRows(S, tb(S), 1, 'asc'), 1)).toEqual(['2 万', '3 万', '14 万', '1042 万', '2189 万'])
+    const n = '| n |\n|---|\n| 10 |\n| 9 |\n| -1.5 |\n| 9 |'
+    expect(col(sortTableRows(n, tb(n), 0, 'asc'), 0)).toEqual(['-1.5', '9', '9', '10'])
+  })
+  it('比画出来的字：双链、链接比显示的字', () => {
+    expect(col(sortTableRows(S, tb(S), 2, 'asc'), 2)).toEqual(['[冰岛](https://example.com)', '锦江', '没写城市', '[[首都]]', ''])
+  })
+  it('已经排好的返回原文；前后的正文不动', () => {
+    const once = sortTableRows(T, tb(T), 2, 'asc')
+    expect(once).toBe(T)
+    expect(sortTableRows(T, tb(T), 2, 'desc').startsWith('前面一段。\n\n| 日期')).toBe(true)
+    expect(sortTableRows(T, tb(T), 2, 'desc').endsWith('\n\n后面一段。\n')).toBe(true)
   })
 })

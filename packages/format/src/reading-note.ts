@@ -276,6 +276,7 @@ const WHOLE_PAGE = '整页'
 
 /** 附的截图叫什么：「问这一页」没有框，是「整页」；框的、网页上框的是「我框的」（笔记文件、右栏笔记面板、Anki 弹窗同一个说法）；框的是译文页的「我框的 · 译文」 */
 export function cropCaption(s: { rect?: unknown; web?: unknown; cropSide?: 'tr' }): string {
+  // ui-text-keep：写进笔记的「我框的」标记，界面上显示「框选截图」
   return !s.rect && !s.web ? WHOLE_PAGE : s.cropSide === 'tr' ? CROP_TR : '我框的'
 }
 /** ParaRead 对照看法里框的译文页那张 */
@@ -369,6 +370,7 @@ export function parseSection(chunk: string, note: string): AskSection | null {
     const path = linkTo(note, m[2]!)
     // 嵌进来的可视化不是配图（下面单认）
     if (VIZ_EMBED.test(m[0])) continue
+    // ui-text-keep：写进笔记的「我框的」标记，界面上显示「框选截图」
     if ((m[1] === '我框的' || m[1] === WHOLE_PAGE) && !s.crop) s.crop = path
     else s.figures.push({ path, caption: m[1]! })
   }
@@ -618,6 +620,7 @@ function parseDoc(lines: string[], head: RegExpExecArray, note: string): AskSect
         if (im) {
           const [, cap = '', w] = /^(.*?)(?:\|(\d+))?$/.exec(im[1]!)!
           const path = linkTo(note, im[2]!)
+          // ui-text-keep：写进笔记的「我框的」标记，界面上显示「框选截图」
           if ((cap === '我框的' || cap === WHOLE_PAGE) && !s.crop) {
             s.crop = path
             if (w) s.cropW = Number(w)
@@ -869,6 +872,7 @@ export function conversationMd(convo: string, pdf: string, page: number, rect: R
   const out = [`# ${stem(pdf)} · 第 ${page} 页 · 完整对话`, '', `[回到第 ${page} 页](${anchorFrom(convo, pdf, page, rect)})`]
   for (const t of turns) {
     out.push('', `### ${t.role === 'user' ? '我' : 'AI'}${t.time ? ` · ${t.time}` : ''}`, '')
+    // ui-text-keep：写进笔记的「我框的」标记，界面上显示「框选截图」
     if (t.image) out.push(`![${rect ? '我框的' : WHOLE_PAGE}](${linkFrom(convo, t.image)})`, '')
     out.push(t.text.trim())
   }

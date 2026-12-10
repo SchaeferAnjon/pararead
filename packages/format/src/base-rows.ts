@@ -370,7 +370,7 @@ export function isoWeek(day: string): { year: number; week: number; start: strin
 /** 日期列按月 / 按周分组：组的键 2026-11、2026-W47；名字今年的写「11月」「第47周」，别的年份带上年 */
 function periodGroups(ctx: BaseCtx, rows: BaseRec[], prop: string, by: GroupPeriod, desc: boolean): RowGroup[] {
   const byKey = new Map<string, RowGroup>()
-  const empty: RowGroup = { key: '', label: '没填', tone: -1, rows: [] }
+  const empty: RowGroup = { key: '', label: '未填写', tone: -1, rows: [] }
   const thisYear = Number(ctx.today.slice(0, 4))
   for (const r of rows) {
     const v = cellOf(ctx, r, prop).value
@@ -394,7 +394,7 @@ function periodGroups(ctx: BaseCtx, rows: BaseRec[], prop: string, by: GroupPeri
     let g = byKey.get(key)
     if (!g) {
       const yearText = period.thisYear ? '' : `${period.year}年`
-      byKey.set(key, (g = { key, label: yearText + (by === 'month' ? `${period.num}月` : `第${period.num}周`), tone: -1, rows: [], period }))
+      byKey.set(key, (g = { key, label: yearText + (by === 'month' ? `${period.num}月` : `第 ${period.num} 周`), tone: -1, rows: [], period }))
     }
     g.rows.push(r)
   }
@@ -432,7 +432,7 @@ export function groupRows(ctx: BaseCtx, rows: BaseRec[], prop: string, desc = fa
   const t = colTypeOf(ctx, prop)
   if (t === 'status') {
     const groups: RowGroup[] = statusGroups(ctx, prop).flatMap((g, tone) => g.options.map((o) => ({ key: o, label: o, tone, rows: [] as BaseRec[] })))
-    const empty: RowGroup = { key: '', label: '没填', tone: -1, rows: [] }
+    const empty: RowGroup = { key: '', label: '未填写', tone: -1, rows: [] }
     for (const r of rows) {
       const v = (r.props[prop] ?? '').trim()
       ;(groups.find((g) => g.key === v) ?? empty).rows.push(r)
@@ -447,7 +447,7 @@ export function groupRows(ctx: BaseCtx, rows: BaseRec[], prop: string, desc = fa
   }
   const many = t === 'multi' || t === 'relation'
   const byKey = new Map<string, { group: RowGroup; value: Val }>()
-  const empty: RowGroup = { key: '', label: '没填', tone: -1, rows: [] }
+  const empty: RowGroup = { key: '', label: '未填写', tone: -1, rows: [] }
   for (const r of rows) {
     const c = cellOf(ctx, r, prop)
     const vals: { key: string; label: string; value: Val }[] = many

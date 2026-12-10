@@ -109,14 +109,16 @@ const colName = (c: string) => c.replace(/^note\./, '')
 const becomes = (v: string, to: string) => v.trim() === to.trim() || v.split('、').map((x) => x.trim()).includes(to.trim())
 
 /** 这件事合不合这个「当」：合就给一句为什么（记录里「因为什么」），不合是 null */
+// ui-text-keep-start：写进库里自动化记录的「因为什么」，旧记录照这个写法
 export function whenFits(w: AutoWhen, ev: RowEvent, name: string): string | null {
-  if (w.on === 'added') return ev.kind === 'added' ? `新加了「${name}」` : null
+  if (w.on === 'added') return ev.kind === 'added' ? `新增「${name}」` : null
   if (w.on !== 'changed' || ev.kind !== 'changed') return null
   const c = ev.changes[colName(w.prop)]
   if (!c) return null
   if (w.to === undefined) return `「${name}」的「${colName(w.prop)}」改成了「${c.to}」`
   return becomes(c.to, w.to) && !becomes(c.from, w.to) ? `「${name}」的「${colName(w.prop)}」改成了「${w.to}」` : null
 }
+// ui-text-keep-end
 
 // ---------------------------------------------------------------- 模板里的 {{…}}
 
@@ -155,11 +157,11 @@ export function fillTemplate(text: string, vars: Record<string, string>): string
 const quoteV = (s: string) => s.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, '$1')
 const EVERY_DAY: Record<string, string> = { last: '最后一天', 最后一天: '最后一天', 月底: '最后一天' }
 
-/** 「当」的一样：新加一条、「金额」改了、「分类」改成「报销」、到了「日期」那天 9:00、每周日 21:00 */
+/** 「当」的一样：新建、「金额」被修改、「分类」改成「报销」、「日期」那天 9:00、每周日 21:00 */
 export function whenLabel(w: AutoWhen): string {
-  if (w.on === 'added') return '新加一条'
-  if (w.on === 'changed') return w.to === undefined ? `「${colName(w.prop)}」改了` : `「${colName(w.prop)}」改成「${w.to}」`
-  if (w.on === 'date') return `到了「${colName(w.prop)}」那天${w.before ? `前 ${w.before} 天` : ''} ${w.at ?? '9:00'}`
+  if (w.on === 'added') return '新建'
+  if (w.on === 'changed') return w.to === undefined ? `「${colName(w.prop)}」被修改` : `「${colName(w.prop)}」改成「${w.to}」`
+  if (w.on === 'date') return `「${colName(w.prop)}」那天${w.before ? `前 ${w.before} 天` : ''} ${w.at ?? '9:00'}`
   if (w.every === 'day') return `每天 ${w.at}`
   if (w.every === 'week') {
     const d = weekdayOf(w.day ?? '一')
@@ -177,11 +179,11 @@ export function stepLabel(st: AutoStep): string {
         .map(([k, v]) => `把「${k}」改成「${v}」`)
         .join('，')
     case 'newRow':
-      return '新建一条'
+      return '新建记录'
     case 'ai':
       return st.ai === 'cell' ? `AI 写「${st.prop ?? ''}」这一格` : st.ai === 'note' ? 'AI 新建一篇笔记并关联' : `AI 写摘要（读${st.rows ? '合条件的几条' : '这一条'}）`
     case 'todo':
-      return `加一条待办「${quoteV(st.text)}」`
+      return `新建待办「${quoteV(st.text)}」`
     case 'notify':
       return `发通知「${quoteV(st.text)}」`
     case 'command':
@@ -191,9 +193,9 @@ export function stepLabel(st: AutoStep): string {
     case 'tidyInbox':
       return '整理收件箱'
     case 'ask':
-      return '先问一句'
+      return '先确认'
     case 'open':
-      return '在右栏打开它'
+      return '在右栏打开'
     case 'unknown':
       return `认不出的一步「${st.key}」`
   }
@@ -201,9 +203,9 @@ export function stepLabel(st: AutoStep): string {
 
 /** 一条规则写成一句：当 新加一条 · 如果 分类 为空 · 就 AI 写「分类」这一格 */
 export function ruleSentence(r: AutoRule, typeOf: (col: string) => FieldType = () => 'text'): string {
-  const when = r.when.length ? r.when.map(whenLabel).join('，或 ') : '还没选'
+  const when = r.when.length ? r.when.map(whenLabel).join('，或 ') : '未选择'
   const cond = r.if && r.if.items.length ? ` · 如果 ${filterText(r.if, typeOf)}` : ''
-  return `当 ${when}${cond} · 就 ${r.do.length ? r.do.map(stepLabel).join('，再 ') : '还没加'}`
+  return `当 ${when}${cond} · 就 ${r.do.length ? r.do.map(stepLabel).join('，再 ') : '未添加'}`
 }
 
 // ---------------------------------------------------------------- 检查
@@ -231,9 +233,9 @@ export function checkRule(r: AutoRule, scope: AutoScope): string[] {
   if (scope.kind !== 'button' && !r.when.length) out.push('「当」还没选')
   for (const w of r.when) {
     if (scope.kind === 'library' && w.on !== 'every') out.push(`库里的规则只能定时（「${whenLabel(w)}」要写在数据库里）`)
-    if (w.on === 'changed') col(w.prop, '「某一列改了」')
+    if (w.on === 'changed') col(w.prop, '「某列更改」')
     if (w.on === 'date') {
-      col(w.prop, '「到了某一列的日子」')
+      col(w.prop, '「日期到达」')
       const t = scope.columns.find((x) => x.name === colName(w.prop))?.type
       if (t && t !== 'date') out.push(`「${colName(w.prop)}」不是日期列`)
     }
@@ -247,7 +249,7 @@ export function checkRule(r: AutoRule, scope: AutoScope): string[] {
     else if (info?.only === 'button' && scope.kind !== 'button') out.push(`「${info.label}」只给按钮用`)
     else if (info?.only === 'library' && scope.kind !== 'library') out.push(`「${info.label}」只在库里的规则里用`)
     if (scope.kind === 'library' && (st.do === 'set' || st.do === 'newRow' || (st.do === 'ai' && st.ai !== 'summary'))) out.push(`「${stepLabel(st)}」要写在数据库里`)
-    if (st.do === 'set') for (const k of Object.keys(st.values)) col(k, '「改这一条的某一列」')
+    if (st.do === 'set') for (const k of Object.keys(st.values)) col(k, '「编辑此条的属性」')
     if (st.do === 'ai' && (st.ai === 'cell' || st.ai === 'note')) col(st.prop, `「${stepLabel(st)}」`)
     if (st.do === 'ai' && !st.prompt.trim() && st.ai !== 'summary') out.push(`「${stepLabel(st)}」要写要求`)
     if ((st.do === 'todo' || st.do === 'notify') && !st.text.trim()) out.push(`「${stepLabel(st)}」没写字`)
@@ -267,7 +269,7 @@ export function autoAsk(sentence: string, scope: AutoScope, today: string): { sy
       ? '这条规则是库里的（不属于哪个数据库）：「当」只能定时，「就」能用 newNote、command、notify、todo、tidyInbox、ai: summary。'
       : `这条规则属于一个数据库，每一条记录是一篇笔记，列有：\n${cols || '（还没有列）'}\n名字列写「名字」。`
   return {
-    system: '你把用户说的一句「当……就……」填成画布笔记的一条自动化规则。只用下面给的写法，只回一个 ```yaml 代码块，不解释。',
+    system: '你把用户说的一句「当……就……」填成画布笔记的一条自动化规则。只用下面给的写法，只回一个 ```yaml 代码块，不解释。', // ui-text-keep：下面是给 AI 的话
     prompt: `命令：自动化规则
 今天：${today}
 ${where}

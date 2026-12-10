@@ -26,6 +26,8 @@ export function AiError(props: {
   cut?: { at: { label: string; code?: string } | null; onContinue?(): void }
   /** 我们自己说的「这次没做」（/ 命令跑不了的原因）：照原话写，不认原因、不给下一步、没有原话可看 */
   own?: boolean
+  /** 扩展点：宿主没有「谁来答」可换（MeetCaption 的 AI 在设置里定）：不给「换一家」 */
+  noSwitch?: boolean
 }) {
   const { t } = useUi()
   const chat = useChat()
@@ -34,18 +36,19 @@ export function AiError(props: {
   const cut = props.cut
   const acts = v.acts.filter((a) => (a === 'retry' ? props.onRetry && !cut : a === 'rephrase' ? props.onRephrase && !cut : true))
   // 能再问一次的，换一家也给上（同一句换一家问）
-  if (acts.includes('retry') && !acts.includes('switch')) acts.push('switch')
+  if (acts.includes('retry') && !acts.includes('switch') && !props.noSwitch) acts.push('switch')
+  if (props.noSwitch && acts.includes('switch')) acts.splice(acts.indexOf('switch'), 1)
   const id = props.engine?.id
   const logo = id && LOGOS.includes(id) ? <EngineLogo id={id} size={12} /> : <Icon name="refresh" size={12} />
   return (
     <div className="aierr" data-testid="ai-error" data-code={v.code}>
       <div className="t">
         <Icon name="error" size={12} className="ic" />
-        <span>{cut ? t('没做完：{title}', { title: v.title }) : v.title}</span>
+        <span>{cut ? t('未完成：{title}', { title: v.title }) : v.title}</span>
       </div>
       {cut?.at && (
         <div className="at">
-          {t('做到：{step}', { step: cut.at.label })}
+          {t('中断于：{step}', { step: cut.at.label })}
           {cut.at.code && <code className="sc">{cut.at.code}</code>}
         </div>
       )}
@@ -54,19 +57,19 @@ export function AiError(props: {
           {cut?.onContinue && (
             <button className="btn btn-xs" onClick={cut.onContinue}>
               <Icon name="play" size={12} />
-              {t('接着做')}
+              {t('继续')}
             </button>
           )}
           {acts.includes('retry') && (
             <button className="btn btn-xs" data-act="retry" onClick={props.onRetry}>
               {logo}
-              {t('再问一次')}
+              {t('重试')}
             </button>
           )}
           {acts.includes('rephrase') && (
             <button className="btn btn-xs" data-act="rephrase" onClick={props.onRephrase}>
               <Icon name="edit" size={12} />
-              {t('换个问法')}
+              {t('编辑问题')}
             </button>
           )}
           {acts.includes('switch') && (
@@ -78,7 +81,7 @@ export function AiError(props: {
           {acts.includes('settings') && (
             <button className="btn btn-xs" onClick={chat.openAiSettings}>
               <Icon name="settings-gear" size={12} />
-              {t('去设置 › AI')}
+              {t('打开设置 › AI')}
             </button>
           )}
         </div>
@@ -86,7 +89,7 @@ export function AiError(props: {
       {v.raw && (
         <>
           <button className="raw-tg" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-            {open ? t('收起原话') : t('看原话')}
+            {open ? t('收起原话') : t('查看原始输出')}
             <Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} />
           </button>
           {open && <pre className="raw">{v.raw}</pre>}

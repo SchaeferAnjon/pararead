@@ -149,7 +149,7 @@ export class BabelInstaller {
     if (IS_WIN) await this.run('tar', ['-xf', tgz, '-C', this.dir, 'uv.exe'], process.env, 'uv')
     else await this.run('/usr/bin/tar', ['-xzf', tgz, '-C', this.dir, '--strip-components', '1', `${name}/uv`], process.env, 'uv')
     rmSync(tgz, { force: true })
-    if (!existsSync(bin)) throw new Error(t('uv 解压后没找到可执行文件'))
+    if (!existsSync(bin)) throw new Error(t('uv 解压后未找到可执行文件'))
     return bin
   }
 

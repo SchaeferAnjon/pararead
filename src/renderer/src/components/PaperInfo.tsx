@@ -214,11 +214,11 @@ export function PaperInfo(props: { id: string; onClose: () => void }) {
             <button
               key={st}
               className={'cite-card' + (picked === st ? ' on' : '')}
-              title={t('点一下复制')}
+              title={t('点击拷贝')}
               onClick={() => {
                 setPicked(st)
                 void navigator.clipboard.writeText(citationText(p, st))
-                toast(t('已复制 {0} 引用', CITE_STYLES.find((c) => c.id === st)?.name))
+                toast(t('已拷贝 {0} 引用', CITE_STYLES.find((c) => c.id === st)?.name))
               }}
             >
               <span className="cite-h">
@@ -234,7 +234,7 @@ export function PaperInfo(props: { id: string; onClose: () => void }) {
         </div>
       </div>
       <div className="m-ft">
-        <span className="hint">{t('MLA、IEEE、RIS 在列表右键「复制引用」里')}</span>
+        <span className="hint">{t('MLA、IEEE、RIS 在列表右键「拷贝引用」中')}</span>
         <span className="spacer" />
         <button className="btn" onClick={props.onClose}>
           {t('完成')}

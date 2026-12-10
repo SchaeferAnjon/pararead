@@ -293,7 +293,7 @@ export function SelectionLayer(props: {
         <div className="card-head">
           <span className="card-kind">{sel.image ? t('截图') : ''}{card.kind === 'translate' ? t('翻译') : t('解释')}</span>
           <div className="spacer" />
-          <button className="icon-btn" title={t('复制')} onClick={() => void navigator.clipboard.writeText(card.text)} disabled={!card.text}>
+          <button className="icon-btn" title={t('拷贝')} onClick={() => void navigator.clipboard.writeText(card.text)} disabled={!card.text}>
             <Copy size={16} />
           </button>
           <button className="icon-btn" title={t('存为笔记')} disabled={!card.done || !!card.error} onClick={() => void note(card.text)}>
@@ -397,7 +397,7 @@ export function SelectionLayer(props: {
           }}
         />
       ) : (
-        (!sel.image || sel.text) && <TBtn icon={<Copy size={16} />} label={copied ? t('已复制') : sel.image ? t('复制文字') : t('复制')} onClick={copy} />
+        (!sel.image || sel.text) && <TBtn icon={<Copy size={16} />} label={copied ? t('已拷贝') : sel.image ? t('拷贝文字') : t('拷贝')} onClick={copy} />
       )}
     </div>
   )

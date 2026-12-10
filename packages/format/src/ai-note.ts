@@ -32,6 +32,7 @@
  */
 import { chatLink, parseChatLink } from './ai-block'
 import { aiCallout, calloutWords, EN_CALLOUT_WORDS, parseAiCalloutHead, ZH_CALLOUT_WORDS } from './ai-callout'
+import { type DocAiBlock, docAiBlocks, foldQuote, mdPlain, rawQuoteOf, sideInsert } from './doc-side'
 import { encodePath, formatPdfAnchor, parsePdfAnchor, type Rect } from './pdf-link'
 import { type AskMat, type AskQa, type AskSection, cleanQuestion, linkFrom, linkTo, parseSection, threadId, withDerived } from './reading-note'
 
@@ -50,7 +51,11 @@ export interface NoteAsk {
   /** 「Claude Code · Opus 5.5」 */
   by?: string
   /** 旁支：在回答里选中的那一句、那一问的原话（来源行写「在「…」的回答里」）、那一问的回答编号（插在它后面） */
-  side?: { quote: string; parent?: string; of?: number }
+  /**
+   * 旁支：在回答里选中的那一句、那一问的原话（来源行写「在「…」的回答里」）、那一问的回答编号（插在它后面）；
+   * 右栏 AI 对话的旁支挂在 AI 回答块下面（sideUnderAsk）时，prev 是这条旁支前几轮回答的编号、first 是它的第一问（认出文件里是哪一条）
+   */
+  side?: { quote: string; parent?: string; of?: number; prev?: number[]; first?: string }
   /** 框的图（库里的路径）；w 是框在 PDF 上 100% 时的宽；caption 默认「我框的」 */
   crop?: { path: string; w?: number; caption?: string }
   /** 选中问的那一句（PDF 上选字、网页上选的那段） */
@@ -111,6 +116,7 @@ const quoteLines = (s: string) =>
     .join('\n')
 
 /** 我框的图的说法（读的时候中文、英文都认） */
+// ui-text-keep：写进笔记的「我框的」标记，界面上显示「框选截图」
 const CROP_CAPS = ['我框的', '整页', '我框的 · 译文']
 const SIDE_HEADS = [ZH_CALLOUT_WORDS.sideHead, EN_CALLOUT_WORDS.sideHead]
 const DASH = '—— '
@@ -405,6 +411,52 @@ export function insertSide(md: string, note: string, a: NoteAsk): string | null 
 }
 
 /**
+ * 右栏 AI 对话里的旁支记进笔记（task-63npl，存法 1「原文加链接」）：挂在被问那一问的 AI 回答块下面，写成 `> [!side]` 块
+ * （和文档里讲解块的旁支同一种写法，doc-side.ts），回答最后一行链回对话里这条回答，笔记里就地展开。
+ * 接着问的接在同一条旁支最后一块后面：先按链接认（prev 里的回答编号），没有链接的按那一句和第一问认；认不出就新开一条。
+ * 这一轮已经记过（链接对得上）原样返回；这篇里找不到被问那条回答（没记进来、没插进来）是 null，调用的照旧写成「#### 旁支」一节
+ */
+export function sideUnderAsk(md: string, note: string, a: NoteAsk): string | null {
+  const s = a.side
+  if (!s || s.of === undefined) return null
+  const block = aiBlockOf(md, a.key, s.of)
+  if (!block) return null
+  const mine = (r: { key: string; msg: number } | null | undefined, msg: number) => !!r && r.key === a.key && r.msg === msg
+  if (block.sides.some((x) => x.turns.some((t) => mine(t.ref, a.msg)))) return md
+  const quote = rawQuoteOf(md, block, s.quote) ?? foldQuote(s.quote)
+  const at = sideOf(block, a.key, s.prev ?? [], quote, s.first)
+  const ins = sideInsert(md, block, at, { q: a.q, a: a.a.trim() || '…', ref: { key: a.key, msg: a.msg, ...(a.th ? { th: a.th } : {}) } }, quote)
+  return md.slice(0, ins.at) + ins.insert + md.slice(ins.at)
+}
+
+/**
+ * 链回对话里 key 那段第 msg 条回答的那块 AI 回答（头一行带「回到 AI 对话」链接）：AI 记的一问（### 小标题下面），
+ * 也可以是「插进文档」插进来、没有小标题的那块
+ */
+export function aiBlockOf(md: string, key: string, msg: number): DocAiBlock | null {
+  const lines = md.split('\n')
+  return docAiBlocks(md).find((b) => {
+    const c = chatOf(lines[b.head] ?? '')
+    return !!c && c.key === key && c.msg === msg
+  }) ?? null
+}
+
+/** 文件里是第几条旁支：链接对得上前几轮的那条；都没链接时那一句、第一问对得上的那条；都不是是新开（等于条数） */
+function sideOf(block: DocAiBlock, key: string, prev: number[], quote: string, first?: string): number {
+  const byRef = block.sides.findIndex((x) => x.turns.some((t) => t.ref && t.ref.key === key && prev.includes(t.ref.msg)))
+  if (byRef >= 0) return byRef
+  if (!prev.length || first === undefined) return block.sides.length
+  const plain = mdPlain(quote)
+  const byText = block.sides.findIndex((x) => mdPlain(x.quote) === plain && x.turns[0]?.q.trim() === first.trim() && x.turns.every((t) => !t.ref))
+  return byText >= 0 ? byText : block.sides.length
+}
+
+/** 一篇里记着的旁支那几轮（AI 回答块下面 `> [!side]` 带链接的）：哪段对话的哪条回答 */
+export function sideRefs(md: string): { key: string; msg: number }[] {
+  return docAiBlocks(md).flatMap((b) => b.sides.flatMap((s) => s.turns.flatMap((t) => (t.ref ? [{ key: t.ref.key, msg: t.ref.msg }] : []))))
+}
+
+/**
  * 光标落在一问里面或刚好在它末尾（刚记进去一问，光标停在 AI 块末尾）时，往下插的东西挪到这一问和挂在它下面的旁支后面：
  * 不插进 AI 块中间，也不把旁支（`#### 旁支` 那种、问框文档里的 `> [!side]` 块）和它那一问隔开。返回那一行的行尾；不在一问里原样返回
  */
@@ -441,8 +493,16 @@ export function removeAsk(md: string, key: string, msg: number): string {
   if (!units[k]!.ask.side) for (let j = k + 1; j < units.length && units[j]!.ask.side && units[j]!.chunk === units[k]!.chunk; j++) gone.push(units[j]!)
   let out = md
   for (const u of [...gone].reverse()) {
-    // 拿掉后面跟着的空行，前后各剩一个空行
+    // 拿掉后面跟着的空行，前后各剩一个空行；挂在这块 AI 回答下面的旁支（`> [!side]`）一起拿掉
     let end = u.end
+    const line = out.slice(0, u.ai).split('\n').length - 1
+    const tail = docAiBlocks(out).find((b) => b.head === line)?.tail
+    if (tail) {
+      const lines = out.split('\n')
+      let p = 0
+      for (let i = 0; i <= tail.to; i++) p += lines[i]!.length + 1
+      end = Math.max(end, Math.min(p, out.length))
+    }
     while (out[end] === '\n') end++
     out = out.slice(0, u.from) + out.slice(end)
   }

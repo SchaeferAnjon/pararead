@@ -336,7 +336,7 @@ export class Sync {
   private async once(): Promise<SyncStatus> {
     try {
       const dir = this.dir()
-      if (dir.startsWith(ICLOUD) && !existsSync(ICLOUD)) throw new Error(t('这台 Mac 没有开 iCloud 云盘'))
+      if (dir.startsWith(ICLOUD) && !existsSync(ICLOUD)) throw new Error(t('本机未打开 iCloud 云盘'))
       mkdirSync(join(dir, 'devices'), { recursive: true })
       mkdirSync(join(dir, 'papers'), { recursive: true })
       const { db, library } = this.c

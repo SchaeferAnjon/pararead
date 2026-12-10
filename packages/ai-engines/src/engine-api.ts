@@ -61,26 +61,26 @@ function errorBody(body: string): string {
 export function httpProblem(name: string, status: number, raw: string): ApiError {
   const said =
     status === 401 || status === 403
-      ? t('这把Key {name}不认（{status}）：再拷一遍，注意前后的空格。', { name, status })
+      ? t('{name} 不接受这个 Key（{status}）：请重新拷贝，注意前后空格。', { name, status })
       : status === 402 || /credit|balance|余额|insufficient|billing/i.test(raw)
-        ? t('{name}说这把Key的余额不够了（{status}）：去{name}充值后再试。', { name, status })
+        ? t('{name} 账户余额不足（{status}）：在 {name} 充值后重试。', { name, status })
         : status === 429
-          ? t('{name}说太快了或额度用完了（429）：等一会儿再试。', { name })
+          ? t('{name} 请求过于频繁或额度已用完（429）：稍后重试。', { name })
           : status === 404
-            ? t('{name}没有这个模型（404）：在 设置 › AI换一个。', { name })
+            ? t('{name} 没有此模型（404）：在设置 › AI 中更换。', { name })
             : status >= 500
-              ? t('{name}那边出错了（{status}）：等一会儿再试。', { name, status })
-              : t('{name}回了{status}：{said}', { name, status, said: raw.slice(0, 200) })
+              ? t('{name} 服务出错（{status}）：稍后重试。', { name, status })
+              : t('{name} 返回 {status}：{said}', { name, status, said: raw.slice(0, 200) })
   return new ApiError(said, status, raw)
 }
 
 function netProblem(name: string, e: unknown): ApiError {
   const err = e as Error & { cause?: { code?: string } }
   const code = err.cause?.code ?? ''
-  return new ApiError(t('连不上{name}：看看网络（{code}）。', { name, code: code || err.message }), undefined, err.message)
+  return new ApiError(t('无法连接 {name}：检查网络（{code}）。', { name, code: code || err.message }), undefined, err.message)
 }
 
-const aborted = () => Object.assign(new Error(t('停下了')), { name: 'AbortError' })
+const aborted = () => Object.assign(new Error(t('已停止')), { name: 'AbortError' })
 
 /** 多久一个字都没来算没回应 */
 const IDLE_MS = 120_000
@@ -103,11 +103,11 @@ async function stream(url: string, init: RequestInit, name: string, signal: Abor
       res = await fetch(url, { ...init, signal: ac.signal })
     } catch (e) {
       if (signal.aborted) throw aborted()
-      if (timedOut) throw new ApiError(t('{name} 等了 {s} 秒没回应', { name, s: IDLE_MS / 1000 }))
+      if (timedOut) throw new ApiError(t('{name} {s} 秒无响应', { name, s: IDLE_MS / 1000 }))
       throw netProblem(name, e)
     }
     if (!res.ok) throw httpProblem(name, res.status, errorBody(await res.text().catch(() => '')))
-    if (!res.body) throw new ApiError(t('{name}没有回答', { name }))
+    if (!res.body) throw new ApiError(t('{name} 没有返回回答', { name }))
     const reader = res.body.getReader()
     const dec = new TextDecoder()
     let buf = ''
@@ -128,8 +128,8 @@ async function stream(url: string, init: RequestInit, name: string, signal: Abor
     } catch (e) {
       if (e instanceof ApiError) throw e
       if (signal.aborted) throw aborted()
-      if (timedOut) throw new ApiError(t('{name} 等了 {s} 秒没回应', { name, s: IDLE_MS / 1000 }))
-      throw new ApiError(t('{name}中途断了：{error}', { name, error: (e as Error).message }))
+      if (timedOut) throw new ApiError(t('{name} {s} 秒无响应', { name, s: IDLE_MS / 1000 }))
+      throw new ApiError(t('{name} 连接中断：{error}', { name, error: (e as Error).message }))
     }
   } finally {
     clearTimeout(idle)
@@ -150,7 +150,7 @@ async function getJson<T>(url: string, headers: Record<string, string>, name: st
   try {
     return JSON.parse(body) as T
   } catch {
-    throw new ApiError(t('{name}回的不是能读的内容', { name }), res.status, body.slice(0, 200))
+    throw new ApiError(t('{name} 返回的内容无法读取', { name }), res.status, body.slice(0, 200))
   }
 }
 
@@ -369,7 +369,7 @@ export function apiEngine(id: ApiId, deps: ApiDeps): Engine {
 
   function agent(key: string): Engine {
     const oc = deps.opencode?.()
-    if (!oc) throw new ApiError(t('软件自带的OpenCode不在，{name}只能聊天、不能动手：重新装一遍画布笔记。', { name }))
+    if (!oc) throw new ApiError(t('找不到内置的 OpenCode，{name} 只能对话、不能执行操作：请重新安装画布笔记。', { name }))
     if (acp && acp.key === key && acp.path === oc.path) return acp.engine
     acp?.engine.dispose?.()
     const home = bundledHome(oc.dataDir)
@@ -379,7 +379,7 @@ export function apiEngine(id: ApiId, deps: ApiDeps): Engine {
       command: oc.path,
       args: (cwd) => ['acp', '--cwd', cwd],
       env: (mode) => ({ ...home, [KEY_ENV[id]]: key, OPENCODE_CONFIG_CONTENT: bundledConfig(id, mode) }),
-      loginHint: t('{name}的Key用不了：在 设置 › AI换一把', { name }),
+      loginHint: t('{name} 的 Key 无效：在设置 › AI 中更换', { name }),
     })
     acp = { engine, key, path: oc.path }
     return engine
@@ -394,7 +394,7 @@ export function apiEngine(id: ApiId, deps: ApiDeps): Engine {
     },
     async run(r) {
       const key = deps.key(id)
-      if (!key) throw new ApiError(t('还没填{name}的Key：在AI栏或 设置 › AI填一把', { name: PROVIDER_NAME[id] }))
+      if (!key) throw new ApiError(t('未设置 {name} 的 Key：在 AI 栏或设置 › AI 中添加', { name: PROVIDER_NAME[id] }))
       // 全能模式不给 mcp（ParaRead）：有自带 OpenCode 就交给它动手，没有照旧直接问接口
       if (r.mcp || (r.omni && deps.opencode?.())) {
         // 动手：OpenCode 认「服务商/模型」
@@ -419,7 +419,7 @@ export function localEngine(id: LocalId, env?: NodeJS.ProcessEnv): Engine {
     id,
     label: name,
     async run(r) {
-      if (!r.model) throw new ApiError(t('{name}里还没有模型：先下载一个，再在 设置 › AI选它', { name }))
+      if (!r.model) throw new ApiError(t('{name} 中没有模型：先下载模型，再在设置 › AI 中选择', { name }))
       const system = r.mcp ? `${r.system}\n\n${LOCAL_NO_TOOLS}` : r.system
       const text = await askOpenAiLike(`${localBase(id, env)}/v1`, null, name, { system, prompt: withHistory(r), model: r.model, ...(r.images?.length ? { images: r.images } : {}), signal: r.signal, onText: r.onText })
       if (r.signal.aborted) throw aborted()

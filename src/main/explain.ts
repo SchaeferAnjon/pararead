@@ -158,7 +158,7 @@ export function registerExplain(c: Ctx, syncTouch: () => void): { saved: (a: Ann
     const a = getAnnotation(db, annId)
     if (!a?.label) throw new Error(t('这条标注没有标签'))
     // 没设好 AI 就别先去学术检索
-    if (!ai.ready()) throw new Error(t('AI 服务还没设好：在设置里选一家、填上 Key'))
+    if (!ai.ready()) throw new Error(t('尚未设置 AI 服务：在设置中选择服务并填写 Key'))
     if (running.has(annId) && !o.focus && !o.again) throw new Error(t('这条正在讲，稍等几秒'))
     mark(annId, true)
     try {
@@ -180,9 +180,9 @@ export function registerExplain(c: Ctx, syncTouch: () => void): { saved: (a: Ann
 
   // 几处一起讲：讲完把这一段挂在每一处上（再打开不再花 AI）
   ipcMain.handle('explain:group', (e, reqId: string, ids: string[]) => {
-    if (!ai.ready()) throw new Error(t('AI 服务还没设好：在设置里选一家、填上 Key'))
+    if (!ai.ready()) throw new Error(t('尚未设置 AI 服务：在设置中选择服务并填写 Key'))
     const anns = ids.map((id) => getAnnotation(db, id)).filter((x): x is Annotation => !!x?.label)
-    if (anns.length < 2) throw new Error(t('勾上两条以上还没懂的'))
+    if (anns.length < 2) throw new Error(t('勾选两条以上未懂的'))
     const items = anns.map((a) => {
       const place = placeOf(a)
       return { text: a.text, paragraph: plain(place ? place.blocks[place.i].md : '').slice(0, 2000), paperTitle: getPaper(db, a.paperId)?.title ?? '' }
@@ -209,7 +209,7 @@ export function registerExplain(c: Ctx, syncTouch: () => void): { saved: (a: Ann
     if (!a?.label) throw new Error(t('这条标注没有标签'))
     const q = question.trim()
     if (!q) throw new Error(t('先写下想问什么'))
-    if (!ai.ready()) throw new Error(t('AI 服务还没设好：在设置里选一家、填上 Key'))
+    if (!ai.ready()) throw new Error(t('尚未设置 AI 服务：在设置中选择服务并填写 Key'))
     const { inp } = input(a, '', [])
     const turns = a.explain?.chat ?? []
     const s = settings.get()

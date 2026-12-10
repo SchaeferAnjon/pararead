@@ -130,7 +130,7 @@ export function QuestionsPane(props: {
     return (
       <div className="q-pane">
         <div className="q-done">
-          <h4>{t('这一轮过完了')}</h4>
+          <h4>{t('本轮已完成')}</h4>
           <div className="hint">{t('讲解和你的判断都存在各条标注上，笔记里能看到')}</div>
           {rows
             .filter((r) => r[1] > 0)
@@ -153,13 +153,13 @@ export function QuestionsPane(props: {
                 className="btn"
                 onClick={() => {
                   void navigator.clipboard.writeText(md).then(
-                    () => toast(t('复制好了，可以贴进邮件或笔记')),
-                    (e) => toast(t('没复制上：{0}', errText(e)))
+                    () => toast(t('已拷贝，可粘贴到邮件或笔记')),
+                    (e) => toast(t('拷贝失败：{0}', errText(e)))
                   )
                 }}
               >
                 <Copy size={14} />
-                {t('复制')}
+                {t('拷贝')}
               </button>
             </div>
           )}
@@ -186,7 +186,7 @@ export function QuestionsPane(props: {
         onContextMenu={async (e) => {
           const id = await showMenu(
             [
-              { id: 'walk', label: isOpen(a) ? t('从这一条过') : t('看讲解') },
+              { id: 'walk', label: isOpen(a) ? t('从这一条过') : t('查看讲解') },
               { id: 'goto', label: t('跳到正文') },
               { type: 'separator' },
               { id: 'remove', label: t('去掉「{0}」', LABEL_NAME[a.label!]), danger: true }
@@ -209,7 +209,7 @@ export function QuestionsPane(props: {
           {isOpen(a) && ready && (
             <span className="q-prep">
               <span className="dot ok sm" />
-              {t('讲解备好了')}
+              {t('讲解已就绪')}
             </span>
           )}
         </span>
@@ -224,7 +224,7 @@ export function QuestionsPane(props: {
     <div className="q-pane">
       {labeled.length === 0 ? (
         <div className="q-empty">
-          <Empty icon={<Waves size={32} strokeWidth={1.5} />} title={t('还没有疑问')} text={t('选中一段字，在工具条里点「看不懂」或「有质疑」；这里攒着，读完一节再一条条讲。')} />
+          <Empty icon={<Waves size={32} strokeWidth={1.5} />} title={t('尚无疑问')} text={t('选中一段文字，在工具栏中点「看不懂」或「有质疑」；这里汇总，读完一节再逐条讲解。')} />
         </div>
       ) : (
         <>
@@ -243,11 +243,11 @@ export function QuestionsPane(props: {
           <div className="q-list">
             {[...bySec.entries()].map(([sec, list]) => (
               <section key={sec}>
-                <div className="q-grp">{t('{0} · 还没处理', sec)}</div>
+                <div className="q-grp">{t('{0} · 未处理', sec)}</div>
                 {list.map((a) => row(a, openIds))}
               </section>
             ))}
-            {!open.length && <div className="q-none hint">{t('都处理完了')}</div>}
+            {!open.length && <div className="q-none hint">{t('已全部处理')}</div>}
             {settled.length > 0 && (
               <section>
                 <div className="q-grp">{t('处理过的')}</div>
@@ -330,7 +330,7 @@ function WalkItem(props: { a: Annotation; auto: boolean; pending: boolean; onQuo
         <div className="q-chips">
           <LabelChips a={a} />
         </div>
-        {misses > 0 && isOpen(a) && <div className="q-again">{t('上次讲过 {0} 次你还没懂', misses)}</div>}
+        {misses > 0 && isOpen(a) && <div className="q-again">{t('已讲过 {0} 次，仍未懂', misses)}</div>}
         {raw || streaming ? (
           <ExplainBody a={a} raw={raw} streaming={streaming} version={showLive ? { focus: sel, raw, at: 0, ...live!.extra } : version} focus={sel} focusList={focusList} onFocus={streaming ? undefined : onFocus} onQuote={props.onQuote} />
         ) : props.pending ? (
@@ -359,7 +359,7 @@ function WalkItem(props: { a: Annotation; auto: boolean; pending: boolean; onQuo
             </button>
             {/Key|服务/.test(err) && (
               <button className="text-btn" onClick={() => void api.openSettings('ai')}>
-                {t('去设置')}
+                {t('打开设置')}
               </button>
             )}
           </div>
@@ -376,7 +376,7 @@ function WalkItem(props: { a: Annotation; auto: boolean; pending: boolean; onQuo
             <span className="spacer" />
             <button className="btn" disabled={busy} onClick={() => void status('open')}>
               <RotateCcw size={14} />
-              {t('其实还没懂，放回疑问')}
+              {t('仍未懂，移回疑问')}
             </button>
           </>
         ) : a.label === 'confused' ? (

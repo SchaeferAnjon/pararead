@@ -15,13 +15,28 @@
  *   > 回答
  *
  * 带「> > 那一句」的一块开一条新旁支，不带的是上一条接着问的；接着问的写在那条旁支最后一块后面，所以一条旁支的几块总是挨着。
+ * 笔记里记下的 AI 回答（task-63npl，存法 1「原文加链接」）：右栏 AI 对话的旁支记进来时，回答最后多一段
+ * 「> —— [回到 AI 对话](canvas-notes://chat?key=…&msg=…)」，链到对话里旁支那条回答；读的时候不算回答，记成这一轮的 ref
+ * （右栏和笔记靠它认出是同一条、哪几轮已经记过）。没有这一行的照旧（文档讲解块的旁支、以前写的）。
  * 那一句照原文存（去掉行首的「> 」、空白并成一个），找的时候也照原文比，记号（加粗、链接）不影响找得到。
  * 文档里这几行藏起来，只在那一句后面露一个小标（编辑器那一半在 apps/notes/src/renderer/side/doc-side.ts）。不依赖 Electron。
  */
 
+import { chatLink, parseChatLink } from './ai-block'
+import { calloutWords } from './ai-callout'
+
 export interface DocSideTurn {
   q: string
   a: string
+  /** 链回 AI 对话里这一轮回答（回答最后那一行链接；没有是 null 或不给） */
+  ref?: ChatRef | null
+}
+
+/** AI 对话里的一条回答：哪段对话（地方的 key）、回答的编号、读 PDF 等那一处的名字 */
+export interface ChatRef {
+  key: string
+  msg: number
+  th?: string
 }
 
 export interface DocSide {
@@ -51,6 +66,20 @@ const SIDE_HEAD = /^\s*>\s*\[!side\][ \t]?(.*)$/i
 const QUOTED = /^\s*>/
 const EMPTY_QUOTE = /^\s*>\s*$/
 const FENCE = /^\s*(```|~~~)/
+/** 回答最后那一段：只有一行链回 AI 对话的链接（字照库语言，只认链接） */
+const REF_LINE = /^——\s*\[[^\]]*\]\((canvas-notes:\/\/chat\?[^)\s]+)\)\s*$/
+
+/** 回答原文最后那一段是链回对话的那一行：拿下来（连同前面的空行），给回 ref */
+function splitRef(a: string[]): { a: string[]; ref: ChatRef | null } {
+  let end = a.length
+  while (end > 0 && !a[end - 1]!.trim()) end--
+  const m = end > 0 ? REF_LINE.exec(a[end - 1]!.trim()) : null
+  const ref = m ? parseChatLink(m[1]!) : null
+  if (!ref) return { a, ref: null }
+  let k = end - 1
+  while (k > 0 && !a[k - 1]!.trim()) k--
+  return { a: a.slice(0, k), ref }
+}
 
 /** 空白并成一个、去掉头尾（存那一句、找那一句都这样比） */
 export const foldQuote = (s: string) => s.replace(/\s+/g, ' ').trim()
@@ -102,7 +131,8 @@ export function docAiBlocks(text: string): DocAiBlock[] {
           else q.push(unquote(t).trim())
         }
       }
-      const turn: DocSideTurn = { q: q.filter(Boolean).join('\n'), a: a.join('\n').trim() }
+      const r = splitRef(a)
+      const turn: DocSideTurn = { q: q.filter(Boolean).join('\n'), a: r.a.join('\n').trim(), ...(r.ref ? { ref: r.ref } : {}) }
       const prev = sides[sides.length - 1]
       if (quote.length || !prev) sides.push({ quote: foldQuote(quote.join(' ')), turns: [turn], first: k + 1, last: z })
       else {
@@ -125,6 +155,7 @@ export function sideBlockMd(turn: DocSideTurn, quote?: string): string {
   if (quote !== undefined) lines.push(`> > ${foldQuote(quote)}`)
   const a = turn.a.trim()
   if (a) lines.push('>', ...a.split('\n').map((l) => (l.trim() ? `> ${l}` : '>')))
+  if (turn.ref) lines.push('>', `> —— [${calloutWords().backToChat}](${chatLink(turn.ref.key, turn.ref.msg, turn.ref.th)})`)
   return lines.join('\n')
 }
 

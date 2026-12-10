@@ -865,7 +865,7 @@ export const unitId = (u: DocUnit): string | null => u.place?.id || u.tag?.id ||
  * 拖出来的卡（有位置行）放回列里时位置行一起拿掉；它是连线的一头（或 AI 总结的卡）就换成只记编号的一行。
  */
 export function moveUnit(text: string, unit: DocUnit, column: DocColumn, before: DocUnit | null): string {
-  if (column.ask) throw new Error('「问过 AI」这一列是软件记的，不能往里放')
+  if (column.ask) throw new Error('「问过 AI」这一列由应用记录，不能放入卡片')
   const s = span(unit)
   const target = before ? span(before).from : column.end
   if (target >= s.from && target <= s.to) return text
@@ -899,7 +899,7 @@ export function freshId(text: string, prefix = 'd'): string {
  */
 export function placeUnit(text: string, unit: DocUnit, x: number, y: number, id?: string): string {
   // 问过 AI 那一列里的一张（问、回答、旁支、补的字）：位置行插进去会落在那一问中间、当正文画出来（AI「挪到空白处」就这样多插过两行）
-  if (unit.ask && unit.ask.part !== 'group' && unit.ask.part !== 'marks' && !unit.place && !unit.tag) throw new Error('「问过 AI」那一列里的卡跟着它那一问，不能单独挪到空白处；能挪的是空白处的卡和普通列里的卡')
+  if (unit.ask && unit.ask.part !== 'group' && unit.ask.part !== 'marks' && !unit.place && !unit.tag) throw new Error('「问过 AI」列中的卡片跟随所属的提问，不能单独移到空白处；可移动的是空白处和普通列中的卡片')
   if (unit.place) return text.slice(0, unit.place.from) + placeLine(unit.place.id, x, y, unit.attrs) + text.slice(unit.place.to)
   if (unit.tag) return text.slice(0, unit.tag.from) + placeLine(unit.tag.id, x, y, unit.attrs) + text.slice(unit.tag.to)
   const fresh = id && !usedIds(text).has(id) ? id : freshId(text)
@@ -1021,7 +1021,7 @@ export function removeColumn(text: string, column: DocColumn): string {
 
 /** 新的一张卡放进一列：插进那一节的落点（before 这张前面，null 是这一节末尾），前后各空一行 */
 export function insertInColumn(text: string, column: DocColumn, before: DocUnit | null, body: string): string {
-  if (column.ask) throw new Error('「问过 AI」这一列是软件记的，不能往里放')
+  if (column.ask) throw new Error('「问过 AI」这一列由应用记录，不能放入卡片')
   const piece = body.trim()
   if (!piece) return text
   return insertBlock(text, before ? span(before).from : column.end, piece)
@@ -1089,7 +1089,7 @@ function dropLinks(text: string, ids: ReadonlySet<string>): string {
  * 拖出来的卡位置行拿掉（连线的一头、带别的属性的换成只记编号的一行），和 moveUnit 一个规矩
  */
 export function moveUnits(text: string, units: readonly DocUnit[], column: DocColumn, before: DocUnit | null): string {
-  if (column.ask) throw new Error('「问过 AI」这一列是软件记的，不能往里放')
+  if (column.ask) throw new Error('「问过 AI」这一列由应用记录，不能放入卡片')
   const list = inOrder(units)
   if (!list.length) return text
   const moving = new Set(list.map((u) => span(u).from))
@@ -1232,6 +1232,7 @@ export function unitKeys(board: DocBoard): Map<DocUnit, string> {
 }
 
 /** AI 整理白板（梦游、/整理当前白板）照的同一套摆法，写进给 AI 的话里 */
+// ui-text-keep：写给 AI 的提示词，不在界面上
 export const DOC_BOARD_RULES = `摆白板的规矩（和「文档切到白板」同一套）：
 1. 一列是一个主题（文档里就是一节「##」），列名短，说这一组讲什么；开头没归类的几张放最左一组。
 2. 一块内容一张卡：一段字、一整个列表、一个引用、一张表格、一张图；冒号结尾的那句和后面那一块算一张。

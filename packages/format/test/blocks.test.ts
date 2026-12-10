@@ -227,7 +227,7 @@ describe('删块、复制、加一块', () => {
     expect(removeMdBlock('只有一段\n', 0)!.text).toBe('\n')
   })
 
-  it('复制一份放在后面；列表项复制后还在同一个列表里', () => {
+  it('复制放在后面；列表项复制后还在同一个列表里', () => {
     expect(duplicateMdBlock('一\n\n二\n', 0)!.text).toBe('一\n\n一\n\n二\n')
     expect(duplicateMdBlock('- a\n- b\n', 0)!.text).toBe('- a\n- a\n- b\n')
     expect(duplicateMdBlock('- a\n- b\n', 1)!.text).toBe('- a\n- b\n- b\n')

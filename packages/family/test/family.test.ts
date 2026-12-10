@@ -39,7 +39,7 @@ describe('名单', () => {
     const remote: FamilyList = {
       version: 1,
       updated: '2027-01-01',
-      apps: [{ id: 'newapp', name: { zh: '新软件' }, one: { zh: '新的' }, icon: 'newapp.png', download: 'https://new.example' }, { ...BUILTIN.apps[2]!, one: { zh: '改过的一句' } }],
+      apps: [{ id: 'newapp', name: { zh: '新软件' }, one: { zh: '新的' }, icon: 'newapp.png', download: 'https://new.example' }, { ...BUILTIN.apps.find((a) => a.id === 'pararead')!, one: { zh: '改过的一句' } }],
       links: [],
     }
     const m = mergeFamily(BUILTIN, remote)
@@ -115,17 +115,38 @@ describe('装没装', () => {
 })
 
 describe('家族页上画什么', () => {
-  it('画布笔记：能联动的五个在前（名单的先后），其余四个收在下面；自己不列', () => {
+  it('画布笔记：能联动的六个在前（名单的先后），其余四个收在下面；自己不列', () => {
     const v = familyView(base())
-    expect(v.linked.map((a) => a.id)).toEqual(['canvas-today', 'pararead', 'meetcaption', 'bookmarkkeeper', 'chatcards'])
+    expect(v.linked.map((a) => a.id)).toEqual(['canvas-today', 'canvas-feeds', 'pararead', 'meetcaption', 'bookmarkkeeper', 'chatcards'])
     expect(v.more.map((a) => a.id)).toEqual(['askfree', 'getnewword', 'typeright', 'dispatch'])
     expect(v.linked[0]!.rows.map((r) => r.id)).toEqual(['ct-open', 'same-vault'])
+    // 画布订阅那张：两行都只是说明（没有开关），库名换进去
+    const cf = v.linked[1]!
+    expect(cf.rows.map((r) => r.id)).toEqual(['cf-save', 'cf-widget'])
+    expect(cf.rows.every((r) => r.right === null && !r.dot)).toBe(true)
+    expect(cf.rows[0]!.desc).toContain('「我的库」')
   })
 
-  it('画布今日：画布笔记一张表三行，MeetCaption 一张；ParaRead 这些收在下面', () => {
+  it('画布订阅：画布笔记一张表三行（存进哪个库、外观能链过去），画布今日一张；别的收在下面', () => {
+    const v = familyView(base({ host: 'canvas-feeds', hostVersion: '0.1.0', knows: [] }))
+    expect(v.linked.map((a) => a.id)).toEqual(['canvas-notes', 'canvas-today'])
+    expect(v.linked[0]!.rows.map((r) => r.id)).toEqual(['cf-save', 'cf-look'])
+    expect(v.linked[1]!.rows.map((r) => r.id)).toEqual(['cf-later'])
+    expect(v.more.map((a) => a.id)).toEqual(['pararead', 'meetcaption', 'bookmarkkeeper', 'chatcards', 'askfree', 'getnewword', 'typeright', 'dispatch'])
+    // 没装画布笔记：库那一行说装了以后怎样、不能点；外观照样能链到外观页
+    expect(v.linked[0]!.rows[0]).toMatchObject({ dot: false, right: null, desc: '安装后自动使用画布笔记上次打开的库，无需另选' })
+    expect(v.linked[0]!.rows[1]!.right).toEqual({ type: 'go', go: 'followNotes', text: '去外观' })
+    // 装了：库那一行亮点、能去库
+    const on = familyView(base({ host: 'canvas-feeds', hostVersion: '0.1.0', knows: [], installed: { 'canvas-notes': { path: '/Applications/Canvas Notes.app', version: '0.5.14' } } }))
+    expect(on.linked[0]!.rows[0]).toMatchObject({ dot: true, right: { type: 'go', go: 'vault', text: '去库' } })
+    expect(on.linked[0]!.rows[0]!.desc).toContain('「我的库」')
+  })
+
+  it('画布今日：画布笔记一张表三行，画布订阅、MeetCaption 各一张；ParaRead 这些收在下面', () => {
     const v = familyView(base({ host: 'canvas-today', hostVersion: '0.3.1', knows: ['cn-open', 'mc-todo'] }))
-    expect(v.linked.map((a) => a.id)).toEqual(['canvas-notes', 'meetcaption'])
+    expect(v.linked.map((a) => a.id)).toEqual(['canvas-notes', 'canvas-feeds', 'meetcaption'])
     expect(v.linked[0]!.rows.map((r) => r.id)).toEqual(['same-vault', 'cn-open', 'cn-look'])
+    expect(v.linked[1]!.rows.map((r) => r.id)).toEqual(['cf-later'])
     expect(v.more.map((a) => a.id)).toEqual(['pararead', 'bookmarkkeeper', 'chatcards', 'askfree', 'getnewword', 'typeright', 'dispatch'])
   })
 
@@ -133,10 +154,10 @@ describe('家族页上画什么', () => {
     const v = familyView(base())
     const ct = v.linked[0]!
     expect(ct.installed).toBeNull()
-    expect(ct.rows[0]).toMatchObject({ right: { type: 'after' }, desc: '装了以后：待办点开能直接跳过去' })
-    expect(ct.rows[1]).toMatchObject({ dot: false, right: null, desc: '装了以后：打开就认这个库，不用另外选' })
+    expect(ct.rows[0]).toMatchObject({ right: { type: 'after' }, desc: '安装后可从待办直接跳转' })
+    expect(ct.rows[1]).toMatchObject({ dot: false, right: null, desc: '安装后自动使用此库，无需另选' })
     const bk = v.linked.find((a) => a.id === 'bookmarkkeeper')!
-    expect(bk.rows[0]!.right).toEqual({ type: 'go', go: 'plBook', text: '在插件里设' })
+    expect(bk.rows[0]!.right).toEqual({ type: 'go', go: 'plBook', text: '插件设置' })
   })
 
   it('装了：开关照库里的（没拨过照默认），状态那行前面一颗点、库名换进去', () => {
@@ -144,7 +165,7 @@ describe('家族页上画什么', () => {
     const ct = v.linked[0]!
     expect(ct.installed?.version).toBe('0.3.0')
     expect(ct.rows[0]!.right).toEqual({ type: 'toggle', on: false })
-    expect(ct.rows[1]).toMatchObject({ dot: true, desc: '画布今日也在用「我的库」：清单里每一条就是这边笔记里的一行' })
+    expect(ct.rows[1]).toMatchObject({ dot: true, desc: '画布今日也在使用「我的库」：每条任务对应笔记中的一行' })
   })
 
   it('版本不够写「先更新…」：那边的软件还不会、本软件的代码还不会（总站新加的联动）', () => {

@@ -27,7 +27,7 @@ export const DECOR_MERGE_CASES: { name: string; base: string; local: string; rem
     { name: '同一张贴纸两边都挪了：取后挪的', base, local: base.replace(coffee, moved(700, 1764070000900)), remote: base.replace(coffee, moved(500, 1764070000100)) },
     { name: '同一张贴纸两边都挪了、时间一样：取 keep 那边', base, local: base.replace(coffee, moved(700, 1764070000000)), remote: base.replace(coffee, moved(500, 1764070000000)) },
     { name: '一边删了贴纸、另一边挪了它：留挪过的', base, local: base.replace(coffee + '\n', ''), remote: base.replace(coffee, moved(520, 1764080000000)) },
-    { name: '一边放到最上面、另一边写了一笔', base, local: base.replace(coffee + '\n', '') + coffee + '\n', remote: base + '{"g":"ipdg0003","x":5,"y":5}\n{"id":"ipds0005","g":"ipdg0003","pen":"pen","c":"#1d2421","p":"0,0,300,500,0"}\n' },
+    { name: '一边移到最上层、另一边写了一笔', base, local: base.replace(coffee + '\n', '') + coffee + '\n', remote: base + '{"g":"ipdg0003","x":5,"y":5}\n{"id":"ipds0005","g":"ipdg0003","pen":"pen","c":"#1d2421","p":"0,0,300,500,0"}\n' },
     { name: '两边都删了同一样', base, local: base.replace(tape2 + '\n', ''), remote: base.replace(tape2 + '\n', '') },
     { name: '一边橡皮擦断一笔、另一边挪了贴纸', base, local: base.replace(coffee, moved(610, 1764090000000)), remote: eraseCase(base, 'r8f2k1zq', [[0, 8], [14, 24]], ['ipdc0101', 'ipdc0102'], 1764090000500) },
   ]

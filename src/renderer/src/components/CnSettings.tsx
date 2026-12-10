@@ -24,7 +24,7 @@ export function CnSettings() {
       <section className="fsec">
         <h3>{t('连上的库')}</h3>
         <div className="fd">{t('画布笔记库里的 PDF 不拷贝，直接读库里那份；划线、问答、读到哪写进 PDF 旁边那篇笔记，两边看到的一样。勾上的文件夹里的 PDF 出现在文献库左栏「画布笔记库」下面。')}</div>
-        {st.vaults.length === 0 && <div className="cn-empty hint">{t('还没连画布笔记的库')}</div>}
+        {st.vaults.length === 0 && <div className="cn-empty hint">{t('未连接画布笔记的库')}</div>}
         {st.vaults.map((v) => (
           <div key={v.root} className="frow cn-vault-set" data-vault={v.root}>
             <div className="fl ellipsis" title={v.root}>
@@ -33,7 +33,7 @@ export function CnSettings() {
             <div className="fc">
             <div className="cn-vault-hd">
               <span className="hint" title={v.root}>
-                {v.missing ? t('没连上：找不到这个文件夹') : t('勾了 {0} 个文件夹', v.folders.length)}
+                {v.missing ? t('未连接：找不到此文件夹') : t('勾了 {0} 个文件夹', v.folders.length)}
               </span>
               <span className="hint cn-path" title={v.root}>{midCut(v.root, 44)}</span>
               <span className="spacer" />
@@ -49,7 +49,7 @@ export function CnSettings() {
                   <div key={h} className="cn-hidden-row">
                     <span className="ellipsis">{h}</span>
                     <button className="btn ghost sm" onClick={() => run(api.cnHide(v.root, h, false))}>
-                      {t('放回来')}
+                      {t('恢复')}
                     </button>
                   </div>
                 ))}
@@ -70,7 +70,7 @@ export function CnSettings() {
             {t('选文件夹…')}
           </button>
         </div>
-        {st.suggestions.length > 0 && <div className="hint">{t('上面是画布笔记在这台 Mac 上开过的库')}</div>}
+        {st.suggestions.length > 0 && <div className="hint">{t('以上是画布笔记在本机打开过的库')}</div>}
       </section>
       {st.vaults.length > 0 && <Kinds root={st.vaults.find((v) => !v.missing)?.root ?? null} kinds={st.kinds} onSaved={load} />}
       <Migration st={st} onDone={load} />
@@ -134,7 +134,7 @@ function Kinds(props: { root: string | null; kinds: HlKind[]; onSaved: () => voi
   const save = async (key: string, name: string, all: boolean): Promise<void> => {
     try {
       const n = await api.cnRenameKind(props.root!, key, name, all)
-      toast(all && n ? t('改好了，库里 {0} 处一起改了', n) : t('改好了'))
+      toast(all && n ? t('已修改，库中 {0} 处同时修改', n) : t('已修改'))
       setAsk(null)
       props.onSaved()
     } catch (e) {
@@ -151,7 +151,7 @@ function Kinds(props: { root: string | null; kinds: HlKind[]; onSaved: () => voi
   return (
     <section className="fsec">
       <h3>{t('划线颜色')}</h3>
-      <div className="fd">{t('每种颜色有个含义，选中文字时小条上照这个顺序排，键 1 到 {0}。和画布笔记设置 › 读PDF › 划线颜色是同一份（存在库里）。', props.kinds.length)}</div>
+      <div className="fd">{t('每种颜色代表一个含义，选中文字时在选中工具栏上按此顺序排列，按键 1 到 {0}。与画布笔记设置 › 读 PDF › 划线颜色共用（存储在库中）。', props.kinds.length)}</div>
       {props.kinds.map((k, i) => (
         <div key={k.key} className="cn-kind" data-kind={k.key}>
           {k.key === CONFUSED ? (
@@ -193,10 +193,10 @@ function Migration(props: { st: CnState; onDone: () => void }) {
     <section className="fsec" data-migration={m.undone ? 'undone' : 'done'}>
       <h3>{t('从旧版迁过来')}</h3>
       {m.undone ? (
-        <div className="fd">{t('撤回了。老的高亮还是原来的颜色，库里的笔记换回了迁之前的样子。')}</div>
+        <div className="fd">{t('已撤销。旧高亮恢复原来的颜色，库中的笔记已恢复为迁移前的样子。')}</div>
       ) : (
         <div className="fd">
-          {t('{0}：{1} 处老高亮按颜色换成了含义（红色没标签的算重点），{2} 篇库里也有的论文指到了库里那份，{3} 篇笔记写进了 ParaRead 里的划线、问答。原来的颜色、ParaRead 自己存的 PDF 都留着。', new Date(m.at).toLocaleString(uiLocale(), { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }), m.kinds, m.papers, m.notes)}
+          {t('{0}：{1} 处旧高亮已按颜色换成含义（无标签的红色算重点），{2} 篇库中已有的论文已指向库中那份，{3} 篇笔记已写入 ParaRead 中的划线和问答。原来的颜色和 ParaRead 自己保存的 PDF 都保留。', new Date(m.at).toLocaleString(uiLocale(), { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }), m.kinds, m.papers, m.notes)}
         </div>
       )}
       <div className="cn-add">
@@ -210,7 +210,7 @@ function Migration(props: { st: CnState; onDone: () => void }) {
             onClick={() =>
               void api.cnUndoMigration().then(
                 (r) => {
-                  toast(r.kept ? t('撤回了；{0} 篇笔记之后又改过，没动', r.kept) : t('撤回了'))
+                  toast(r.kept ? t('已撤销；{0} 篇笔记之后又被修改，未改动', r.kept) : t('已撤销'))
                   props.onDone()
                 },
                 (e) => toast(errText(e))
@@ -218,7 +218,7 @@ function Migration(props: { st: CnState; onDone: () => void }) {
             }
           >
             <Undo2 size={14} />
-            {t('撤回')}
+            {t('撤销')}
           </button>
         )}
       </div>

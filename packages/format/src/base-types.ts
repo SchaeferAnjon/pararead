@@ -13,7 +13,7 @@ export const COL_TYPES: { type: ColType; label: string }[] = [
   { type: 'select', label: '选项' },
   { type: 'multi', label: '多选' },
   { type: 'date', label: '日期' },
-  { type: 'check', label: '勾选' },
+  { type: 'check', label: '复选框' },
   { type: 'url', label: '链接' },
 ]
 
@@ -43,7 +43,7 @@ export function viewKind(type: string): ViewType {
 /** 「加一列」的菜单分三组（照原型）：基本、连起来（关联、汇总）、算出来（公式） */
 export const ADD_COLUMN: { group: string; items: { type: FieldType; label: string; icon: string }[] }[] = [
   {
-    group: '基本',
+    group: '基础',
     items: [
       { type: 'text', label: '文字', icon: 'symbol-string' },
       { type: 'number', label: '数字', icon: 'symbol-numeric' },
@@ -51,18 +51,18 @@ export const ADD_COLUMN: { group: string; items: { type: FieldType; label: strin
       { type: 'multi', label: '多选', icon: 'list-unordered' },
       { type: 'status', label: '状态', icon: 'issues' },
       { type: 'date', label: '日期', icon: 'calendar' },
-      { type: 'check', label: '勾选', icon: 'check' },
+      { type: 'check', label: '复选框', icon: 'check' },
       { type: 'url', label: '链接', icon: 'link' },
     ],
   },
   {
-    group: '连起来',
+    group: '关系',
     items: [
       { type: 'relation', label: '关联', icon: 'references' },
       { type: 'rollup', label: '汇总', icon: 'symbol-operator' },
     ],
   },
-  { group: '算出来', items: [{ type: 'formula', label: '公式', icon: 'symbol-method' }] },
+  { group: '计算', items: [{ type: 'formula', label: '公式', icon: 'symbol-method' }] },
 ]
 
 /** 状态的三组（照 Notion：待开始、进行中、完成）。groups 没写时用这一份 */
@@ -79,13 +79,13 @@ export const DEFAULT_STATUS_GROUPS: StatusGroup[] = [
 /** 汇总算什么（照原型的菜单）：几个、勾了几个、勾了几个 / 共几个、求和、平均、最早、最晚 */
 export type RollupCalc = 'count' | 'checked' | 'checked/all' | 'sum' | 'average' | 'earliest' | 'latest'
 export const ROLLUP_CALCS: { calc: RollupCalc; label: string }[] = [
-  { calc: 'count', label: '几个' },
-  { calc: 'checked', label: '勾了几个' },
-  { calc: 'checked/all', label: '勾了几个 / 共几个' },
+  { calc: 'count', label: '计数' },
+  { calc: 'checked', label: '已勾选数' },
+  { calc: 'checked/all', label: '已勾选 / 总数' },
   { calc: 'sum', label: '求和' },
   { calc: 'average', label: '平均' },
-  { calc: 'earliest', label: '最早' },
-  { calc: 'latest', label: '最晚' },
+  { calc: 'earliest', label: '最早日期' },
+  { calc: 'latest', label: '最晚日期' },
 ]
 
 /** 一行 [a, "b, c", 'd'] 里的每一项（带逗号、方括号的用引号包着）；不是方括号的也认「a, b」 */

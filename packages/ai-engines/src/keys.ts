@@ -113,7 +113,7 @@ export function decryptSafeStorage(data: Buffer, password: string): string {
 /** 钥匙串里一项的密码（系统会弹一次「允许访问」，等用户点，最多一分钟） */
 export function keychainPassword(service: string): Promise<string> {
   return new Promise((resolve, reject) =>
-    execFile('/usr/bin/security', ['find-generic-password', '-w', '-s', service], { timeout: 60_000 }, (err, stdout) => (err ? reject(new Error('没读到画布笔记在钥匙串里的那一项（没允许，或者画布笔记还没存过 Key）')) : resolve(stdout.trim()))),
+    execFile('/usr/bin/security', ['find-generic-password', '-w', '-s', service], { timeout: 60_000 }, (err, stdout) => (err ? reject(new Error('未能读取画布笔记在钥匙串中的条目（未允许访问，或画布笔记尚未保存过 Key）')) : resolve(stdout.trim()))),
   )
 }
 

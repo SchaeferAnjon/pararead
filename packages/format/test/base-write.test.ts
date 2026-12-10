@@ -64,7 +64,7 @@ describe('关联两边都写：勾一下改两篇各一行，一次撤回', () =
     expect(v.disk[P('第4讲 市场结构')]).toBe(LECTURES[P('第4讲 市场结构')])
     expect(v.disk[X('练习 3.2')]).toBe(EXERCISES[X('练习 3.2')])
   })
-  it('撤回：两篇一起换回去', () => {
+  it('撤销：两篇一起换回去', () => {
     const v = vault()
     const ws = toggleRelation(v.ctx(), P('第6讲 信息不对称'), '练习', '练习 5.1')
     expect(lineDiff(ws[0]!.before, ws[0]!.after)).toEqual({ removed: [], added: ['练习: ["[[练习 5.1]]"]'] })

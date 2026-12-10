@@ -38,7 +38,7 @@ export function registerIdeas(c: Ctx, o: { touch: () => void; word: () => WordAd
   // 转述：只在点了的时候问 AI，一条一种语言问一次，存在这条灵感上（跟着同步）
   const paraphrase = async (id: string, lang: 'en' | 'zh', again = false): Promise<string> => {
     const i = getIdea(db, id)
-    if (!i) throw new Error(t('这条灵感已经删了'))
+    if (!i) throw new Error(t('这条灵感已删除'))
     if (i.paraphrase?.[lang] && !again) return i.paraphrase[lang]!
     const p = getPaper(db, i.paperId)
     const out = await ai.once(
@@ -46,6 +46,7 @@ export function registerIdeas(c: Ctx, o: { touch: () => void; word: () => WordAd
         {
           role: 'system',
           content: [
+            // ui-text-keep：写给 AI 的系统提示
             `把论文里的一句话用${lang === 'en' ? '学术英语' : '学术中文'}转述，给用户写论文时引用（引用号由软件加，不要写 [1]、作者、年份）。`,
             '要求：意思不变、不加原句没有的信息；换掉原句的句式和大部分措辞，不能只换几个词；一句话，带句末标点；术语照原文的写法。',
             i.use ? `用户想这样用它：${i.use}` : '',
@@ -77,7 +78,7 @@ export function registerIdeas(c: Ctx, o: { touch: () => void; word: () => WordAd
     if (!word.serving()) throw new Error('word-off')
     const i = getIdea(db, id)
     const p = i && getPaper(db, i.paperId)
-    if (!i || !p) throw new Error(t('这条灵感已经删了'))
+    if (!i || !p) throw new Error(t('这条灵感已删除'))
     const para = how === 'paraphrase' ? i.paraphrase?.[lang] : ''
     if (how === 'paraphrase' && !para) throw new Error(t('先转述这一句'))
     word.push({ id: crypto.randomUUID(), createdAt: Date.now(), title: t('灵感'), inline: true, segments: ideaSegments(i, how, para), items: [word.brief(p)] })

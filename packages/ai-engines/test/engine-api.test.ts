@@ -71,7 +71,7 @@ describe('直接问接口', () => {
       res.writeHead(401, { 'content-type': 'application/json' })
       res.end('{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}')
     }
-    await expect(verifyKey('anthropic', 'sk-ant-bad', env())).rejects.toMatchObject({ status: 401, message: expect.stringContaining('这把Key Anthropic不认（401）') })
+    await expect(verifyKey('anthropic', 'sk-ant-bad', env())).rejects.toMatchObject({ status: 401, message: expect.stringContaining('Anthropic 不接受这个 Key（401）') })
   })
 
   it('验 Key：拉到模型，推荐的排第一，名字去掉 Claude', async () => {
@@ -113,12 +113,12 @@ describe('直接问接口', () => {
 
   it('没填 Key：说清楚去哪填', async () => {
     const e = apiEngine('anthropic', { key: () => undefined })
-    await expect(e.run({ prompt: '问', system: '', cwd: tmpdir(), signal: new AbortController().signal, onText: () => {} })).rejects.toThrow('还没填Anthropic的Key')
+    await expect(e.run({ prompt: '问', system: '', cwd: tmpdir(), signal: new AbortController().signal, onText: () => {} })).rejects.toThrow('未设置 Anthropic 的 Key：在 AI 栏或设置 › AI 中添加')
   })
 
   it('要动手却没有自带的 OpenCode：说清楚，不悄悄改成只聊天', async () => {
     const e = apiEngine('anthropic', { key: () => 'sk-ant-1234567', opencode: () => null })
-    await expect(e.run({ prompt: '问', system: '', cwd: tmpdir(), signal: new AbortController().signal, onText: () => {}, mcp: { url: 'http://x', token: 't', tools: [] } })).rejects.toThrow('软件自带的OpenCode不在')
+    await expect(e.run({ prompt: '问', system: '', cwd: tmpdir(), signal: new AbortController().signal, onText: () => {}, mcp: { url: 'http://x', token: 't', tools: [] } })).rejects.toThrow('找不到内置的 OpenCode')
   })
 
   it('全能模式不给 mcp、没有自带 OpenCode（ParaRead 没打包它）：照旧直接问接口，不报错', async () => {
@@ -154,10 +154,10 @@ describe('直接问接口', () => {
     }
   })
 
-  it('出错说成人话：余额、太快、模型没有', () => {
-    expect(httpProblem('DeepSeek', 402, 'Insufficient Balance').message).toContain('余额不够')
-    expect(httpProblem('Anthropic', 429, 'rate').message).toContain('太快了')
-    expect(httpProblem('Anthropic', 404, 'model: x').message).toContain('没有这个模型')
+  it('出错说成人话：余额不足、请求过于频繁、没有此模型', () => {
+    expect(httpProblem('DeepSeek', 402, 'Insufficient Balance').message).toContain('余额不足')
+    expect(httpProblem('Anthropic', 429, 'rate').message).toContain('请求过于频繁')
+    expect(httpProblem('Anthropic', 404, 'model: x').message).toContain('没有此模型')
   })
 })
 

@@ -219,28 +219,28 @@ export function dropBaseProp(src: string, prop: string): string {
 
 /** 表底计算能选的几种（照 Notion「计算」，名字写成 Obsidian Bases 的 summaries）：每种列按 SUMMARY_MENU 的先后，名字照原型 */
 export const CALC_LABEL: Record<SummaryId, string> = {
-  Count: '全部条数',
-  Filled: '有值的',
-  Empty: '空着的',
-  Unique: '不同的值',
-  PercentFilled: '有值的占几成',
-  PercentEmpty: '空着的占几成',
+  Count: '计数（全部）',
+  Filled: '已填写',
+  Empty: '未填写',
+  Unique: '唯一值',
+  PercentFilled: '已填写百分比',
+  PercentEmpty: '未填写百分比',
   Sum: '求和',
-  SumShare: '求和，组里画占比',
+  SumShare: '求和（组内显示占比）',
   Average: '平均',
   Median: '中位数',
   Min: '最小',
   Max: '最大',
-  Range: '最大减最小',
-  Earliest: '最早',
-  Latest: '最晚',
-  Checked: '勾了几条',
-  Unchecked: '没勾几条',
-  PercentChecked: '勾了的占几成',
+  Range: '范围',
+  Earliest: '最早日期',
+  Latest: '最晚日期',
+  Checked: '已勾选',
+  Unchecked: '未勾选',
+  PercentChecked: '已勾选百分比',
 }
 
 /** 日期列上换个叫法的（最大减最小 → 跨了几天） */
-export const DATE_CALC_LABEL: Partial<Record<SummaryId, string>> = { Range: '跨了几天' }
+export const DATE_CALC_LABEL: Partial<Record<SummaryId, string>> = { Range: '日期范围' }
 
 /** 一种算法在这种列上叫什么（中文原句；界面上 t(名字, { ctx: '数据库' })）；认不出的照写 */
 export const calcName = (id: string, kind: SumKind): string => (kind === 'date' ? DATE_CALC_LABEL[id as SummaryId] : undefined) ?? CALC_LABEL[id as SummaryId] ?? id

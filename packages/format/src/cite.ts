@@ -180,8 +180,12 @@ export function citeOfWiki(inner: string, ctx: CiteCtx): Cite | CiteMiss {
   return fileCite(hit, hash)
 }
 
-/** 引用到的那几行（1 起，含首尾）；标题：标题那一行到它下面第一段末尾；块：^id 所在的那一段 */
-export function anchorLines(text: string, anchor: CiteAnchor): { from: number; to: number } | null {
+/**
+ * 引用到的那几行（1 起，含首尾）；标题：标题那一行到它下面第一段末尾；块：^id 所在的那一段。
+ * section：标题算整节，到下一个同级或更高一级的标题前（中间的小标题算在里面，代码块里的 # 不算，末尾的空行不算）。
+ * ⌘ 悬停、左键点弹的预览浮窗框整节（2026-11-27 用户看对比图选的）；⌘点打开后闪的那一下照旧是标题加第一段
+ */
+export function anchorLines(text: string, anchor: CiteAnchor, opts: { section?: boolean } = {}): { from: number; to: number } | null {
   const lines = text.replace(/\r\n/g, '\n').split('\n')
   const n = lines.length
   const blank = (i: number) => !lines[i] || !lines[i]!.trim()
@@ -217,6 +221,21 @@ export function anchorLines(text: string, anchor: CiteAnchor): { from: number; t
   let i = headAt((h) => h.replace(/\s+/g, ' ').trim().toLowerCase() === want)
   if (i === -1 && headingKey(want)) i = headAt((h) => headingKey(h) === headingKey(want))
   if (i === -1) return null
+  if (opts.section) {
+    const level = /^(#{1,6})\s/.exec(lines[i]!)![1]!.length
+    let end = n - 1
+    let fence = false
+    for (let k = i + 1; k < n; k++) {
+      if (/^\s*(```|~~~)/.test(lines[k]!)) fence = !fence
+      const m = fence ? null : /^(#{1,6})\s/.exec(lines[k]!)
+      if (m && m[1]!.length <= level) {
+        end = k - 1
+        break
+      }
+    }
+    while (end > i && blank(end)) end--
+    return { from: i + 1, to: end + 1 }
+  }
   let j = i + 1
   while (j < n && blank(j)) j++
   if (j >= n || /^#{1,6}\s/.test(lines[j]!)) return { from: i + 1, to: i + 1 }

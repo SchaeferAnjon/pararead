@@ -59,7 +59,7 @@ export function citationMeta(html: string, base: string): { pdfUrl: string | nul
 
 export async function resolve(input: string): Promise<Resolved> {
   const p = parseInput(input)
-  if (!p) throw new Error(t('认不出这个地址：支持 arXiv 号或链接、DOI、PDF 链接和论文网页'))
+  if (!p) throw new Error(t('无法识别此地址：支持 arXiv 编号或链接、DOI、PDF 链接和论文网页'))
   if (p.kind === 'arxiv') {
     const m = await arxivMeta(p.value).catch(() => null)
     return { pdfUrl: `https://arxiv.org/pdf/${p.value}`, meta: m ?? { arxiv: p.value }, landing: `https://arxiv.org/abs/${p.value}` }

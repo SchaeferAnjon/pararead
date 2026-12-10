@@ -53,22 +53,22 @@ describe('筛选的一句 ↔ 条件（新加的几种）', () => {
 })
 
 describe('筛选面板的条件、小标签（照原型的字）', () => {
-  it('日期：早于 / 晚于 / 是 / 为空 / 不为空；值是今天、7天后、30天后', () => {
+  it('日期：早于 / 晚于 / 是 / 为空 / 不为空；值是今天、7 天后、30 天后', () => {
     expect(FILTER_OPS.date.map((o) => o.label)).toEqual(['早于', '晚于', '是', '为空', '不为空'])
     expect(FILTER_OPS.status.map((o) => o.label)).toEqual(['是', '不是', '为空'])
     expect(FILTER_OPS.relation.map((o) => o.label)).toEqual(['不为空', '为空', '包含'])
-    expect([relDay(0), relDay(7), relDay(30), relDay(-7)].map(dayLabel)).toEqual(['今天', '7天后', '30天后', '7天前'])
-    expect(dayLabel('today() + "2w"')).toBe('2周后')
+    expect([relDay(0), relDay(7), relDay(30), relDay(-7)].map(dayLabel)).toEqual(['今天', '7 天后', '30 天后', '7 天前'])
+    expect(dayLabel('today() + "2w"')).toBe('2 周后')
     expect(dayLabel('2026-12-01')).toBe('2026-12-01')
   })
   it('一条的小标签、整个筛选的小标签、数几条', () => {
     expect(condText({ prop: '状态', op: '!=', value: '学完' }, 'status')).toBe('状态 不是 学完')
-    expect(condText({ prop: '日期', op: '<=', value: relDay(7) }, 'date')).toBe('日期 早于 7天后')
+    expect(condText({ prop: '日期', op: '<=', value: relDay(7) }, 'date')).toBe('日期 早于 7 天后')
     expect(condText({ prop: '日期', op: 'empty', value: '' }, 'date')).toBe('日期 为空')
     expect(condText({ prop: '读完', op: 'days', value: '7' }, 'date')).toBe('读完 最近 7 天')
     expect(condText({ prop: 'file.name', op: 'contains', value: '讲' }, 'title')).toBe('名字 包含 讲')
     expect(condText({ prop: '在读', op: '==', value: 'false' }, 'check')).toBe('在读 否')
-    expect(opLabel('<', 'date')).toBe('早于（不含那天）')
+    expect(opLabel('<', 'date')).toBe('早于（不含当天）')
     const f: BaseFilter = {
       conj: 'and',
       items: [
@@ -82,7 +82,7 @@ describe('筛选面板的条件、小标签（照原型的字）', () => {
         },
       ],
     }
-    expect(filterText(f, (c) => (c === '状态' ? 'status' : 'date'))).toBe('状态 不是 学完 且 （日期 早于 7天后 或 日期 为空）')
+    expect(filterText(f, (c) => (c === '状态' ? 'status' : 'date'))).toBe('状态 不是 学完 且 （日期 早于 7 天后 或 日期 为空）')
     expect(filterCount(f)).toBe(3)
     expect(filterEditable(f)).toBe(true)
   })

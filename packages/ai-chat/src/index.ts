@@ -28,3 +28,7 @@ export * from './use-dismiss'
 export * from './chat-jump'
 // 跟着最新的往下滚、人往上翻就停、「↓ 新回答」
 export * from './follow'
+// 空对话：问候、输入框上面一排快捷命令
+export * from './greeting'
+// AI 对话顶上「看得到」那一行（画布笔记、ParaRead、画布今日）
+export * from './seen'

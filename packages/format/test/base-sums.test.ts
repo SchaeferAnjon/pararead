@@ -39,7 +39,7 @@ describe('每种算法（summarizeVals）', () => {
     const days = [{ date: '2026-11-20' }, null, { date: '2026-09-05', time: '09:00' }, '2026-11-22']
     expect(summarizeVals('Earliest', 'date', days)).toEqual({ text: '2026-09-05', num: null, kind: 'date' })
     expect(summarizeVals('Latest', 'date', days).text).toBe('2026-11-22')
-    expect(summarizeVals('Range', 'date', days)).toEqual({ text: '78天', num: 78, kind: 'days' })
+    expect(summarizeVals('Range', 'date', days)).toEqual({ text: '78 天', num: 78, kind: 'days' })
   })
   it('勾选：勾了几条、没勾几条、勾了的占几成', () => {
     const c = [true, false, false, true, false]
@@ -69,9 +69,9 @@ describe('每种算法（summarizeVals）', () => {
     expect(summarize('PercentFilled', 'text', ['a', '', 'b', ''])).toBe('50%')
     expect(summarize('PercentChecked', 'check', ['true', 'false', '', 'TRUE'])).toBe('50%')
     expect(summarize('SumShare', 'number', ['1', '2'])).toBe('3')
-    expect(SUMMARIES.number.map((s) => s.label)).toEqual(['求和', '求和，组里画占比', '平均', '中位数', '最小', '最大', '最大减最小', '全部条数', '有值的', '空着的', '不同的值', '有值的占几成', '空着的占几成'])
-    expect(SUMMARIES.date.map((s) => s.label).slice(0, 3)).toEqual(['最早', '最晚', '跨了几天'])
-    expect(SUMMARIES.check.map((s) => s.label)).toEqual(['勾了几条', '没勾几条', '勾了的占几成', '全部条数'])
+    expect(SUMMARIES.number.map((s) => s.label)).toEqual(['求和', '求和（组内显示占比）', '平均', '中位数', '最小', '最大', '范围', '计数（全部）', '已填写', '未填写', '唯一值', '已填写百分比', '未填写百分比'])
+    expect(SUMMARIES.date.map((s) => s.label).slice(0, 3)).toEqual(['最早日期', '最晚日期', '日期范围'])
+    expect(SUMMARIES.check.map((s) => s.label)).toEqual(['已勾选', '未勾选', '已勾选百分比', '计数（全部）'])
   })
 })
 
@@ -96,7 +96,7 @@ describe('表里算：公式列、日期列、勾选列', () => {
   })
   it('「全部」：日期跨了 327 天、金额中位 1450、勾了的占一成；分类有值的九成、五种', () => {
     const rows = queryView(ctx, 2).rows
-    expect(summaryOf(ctx, rows, '日期', 'Range').text).toBe('327天')
+    expect(summaryOf(ctx, rows, '日期', 'Range').text).toBe('327 天')
     expect(summaryOf(ctx, rows, '日期', 'Earliest').text).toBe('2025-12-30')
     expect(summaryOf(ctx, rows, '金额', 'Median').text).toBe('1450')
     expect(summaryOf(ctx, rows, '报销了', 'PercentChecked').text).toBe('10%')
@@ -121,7 +121,7 @@ describe('按月、按周分组；组头小计和占比', () => {
       ['2026-10', '10月', 3],
       ['2026-09', '9月', 1],
       ['2025-12', '2025年12月', 1],
-      ['', '没填', 1],
+      ['', '未填写', 1],
     ])
     expect(g[0]!.period).toEqual({ by: 'month', year: 2026, num: 11, start: '2026-11-01', thisYear: true })
   })
@@ -139,15 +139,15 @@ describe('按月、按周分组；组头小计和占比', () => {
     expect(isoWeek('2021-01-03')).toEqual({ year: 2020, week: 53, start: '2020-12-28' })
     const g = queryView(ctx, 2).groups!
     expect(g.map((x) => [x.key, x.label, x.rows.length])).toEqual([
-      ['2026-W01', '第1周', 1],
-      ['2026-W36', '第36周', 1],
-      ['2026-W40', '第40周', 1],
-      ['2026-W41', '第41周', 1],
-      ['2026-W42', '第42周', 1],
-      ['2026-W44', '第44周', 1],
-      ['2026-W45', '第45周', 1],
-      ['2026-W47', '第47周', 2],
-      ['', '没填', 1],
+      ['2026-W01', '第 1 周', 1],
+      ['2026-W36', '第 36 周', 1],
+      ['2026-W40', '第 40 周', 1],
+      ['2026-W41', '第 41 周', 1],
+      ['2026-W42', '第 42 周', 1],
+      ['2026-W44', '第 44 周', 1],
+      ['2026-W45', '第 45 周', 1],
+      ['2026-W47', '第 47 周', 2],
+      ['', '未填写', 1],
     ])
   })
   it('不是日期的值进「没填」；看板不按月分（拖卡会把「2026-11」写进格子）', () => {
@@ -162,7 +162,7 @@ describe('按月、按周分组；组头小计和占比', () => {
     expect(r.rows.length).toBe(7)
     const by = Object.fromEntries(r.groups!.map((g) => [g.label, g.rows]))
     expect(Math.round(shareOf(ctx, by['住房']!, r.rows, 'formula.支出')! * 100)).toBe(92)
-    expect(Math.round(shareOf(ctx, by['没填']!, r.rows, 'formula.支出')! * 100)).toBe(2)
+    expect(Math.round(shareOf(ctx, by['未填写']!, r.rows, 'formula.支出')! * 100)).toBe(2)
     expect(shareOf(ctx, by['住房']!, r.rows, 'formula.收入')).toBeNull()
   })
 })

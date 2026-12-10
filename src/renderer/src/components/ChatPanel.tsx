@@ -1,10 +1,13 @@
-import { ArrowRight, ChevronDown, ChevronRight, FileText, MessageCircleQuestion, Plus, X } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { FileText, Plus } from 'lucide-react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AiInput, type Lead, sendText, useComposer, useConvPick } from '@cn/ai-chat/composer'
 import { AnswerTurn, UserTurn } from '@cn/ai-chat/turns'
 import { AnswerBar, type AbAct, type AbMenuItem, type AbReply } from '@cn/ai-chat/answer-bar'
 import { ChatToc } from '@cn/ai-chat/chat-toc'
 import { NewBelow, useFollow } from '@cn/ai-chat/follow'
+import { SeenStrip } from '@cn/ai-chat/seen'
+import { Greeting, type Quick, QuickRow } from '@cn/ai-chat/greeting'
+import { Icon } from '@cn/ai-chat/context'
 import { AiError } from '@cn/ai-chat/ai-error'
 import { AskBox } from '@cn/ai-chat/side/AskBox'
 import { EngineLogo } from '@cn/ai-chat/engine-logo'
@@ -58,6 +61,14 @@ interface Ask {
   pick: ChatPick
 }
 
+/** 一串对话头上那一行的时间：10 分钟以内写「现在」，今天写钟点，更早的写几月几日 + 钟点 */
+function sepLabel(at: number): string {
+  if (Date.now() - at < 10 * 60_000) return t('现在')
+  const d = new Date(at)
+  const hm = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return d.toDateString() === new Date().toDateString() ? hm : `${d.toLocaleDateString([], { month: 'numeric', day: 'numeric' })} ${hm}`
+}
+
 const short = (t_: string): string => (t_.length > 28 ? t_.slice(0, 28) + '…' : t_)
 
 /** 命令行自己的一步（全能模式下跑命令、读写文件、上网）写成一行人话 */
@@ -71,7 +82,7 @@ function stepView(s: NonNullable<ChatMeta['steps']>[number]): StepView {
   const view = ((): { label: string; code?: string } => {
     switch (s.tool) {
       case 'Bash':
-        return { label: t('跑命令'), code: cut(str('command')) }
+        return { label: t('运行命令'), code: cut(str('command')) }
       case 'Read':
         return { label: t('读'), code: tail(str('file_path')) }
       case 'Write':
@@ -80,11 +91,11 @@ function stepView(s: NonNullable<ChatMeta['steps']>[number]): StepView {
       case 'MultiEdit':
         return { label: t('改'), code: tail(str('file_path')) }
       case 'Glob':
-        return { label: t('找文件'), code: cut(str('pattern')) }
+        return { label: t('查找文件'), code: cut(str('pattern')) }
       case 'Grep':
         return { label: t('搜「{0}」', cut(str('pattern'), 24)) }
       case 'WebSearch':
-        return { label: t('上网搜「{0}」', cut(str('query'), 24)) }
+        return { label: t('联网搜索「{0}」', cut(str('query'), 24)) }
       case 'WebFetch':
         return { label: t('读网页'), code: cut(str('url')) }
       case 'Task':
@@ -267,13 +278,25 @@ export function ChatPanel(props: {
       ? { label: t('论文原文'), quote: a.quote, alt: '', removeLabel: t('移除'), onRemove: () => props.setAttach(null) }
       : null
 
+  const empty = msgs.length === 0 && !live
+  // 输入框上面那一排（画布笔记空对话那一排快捷命令）：总结全文、核心概念（列出来以后是那几个词，点了问它在这篇里指什么）、
+  // 别的快速开始、AI 顺带给的几个问题；放不下的收进「⋯」
+  const quick: Quick[] = [
+    { text: PRESETS[0].label, icon: 'comment-discussion', go: () => send(PRESETS[0].q) },
+    ...(concepts
+      ? concepts.concepts.map((x) => ({ text: x.term, icon: 'question', tip: x.explain, go: () => send(t('「{0}」在这篇论文里指什么？', x.term)) }))
+      : [{ text: conceptsBusy ? t('在读全文…') : t('列出核心概念'), icon: conceptsBusy ? 'loading' : 'question', tip: t('核心概念速查'), disabled: conceptsBusy, go: () => void loadConcepts() }]),
+    ...PRESETS.slice(1).map((p) => ({ text: p.label, icon: 'comment-discussion', go: () => send(p.q) })),
+    ...(concepts?.questions ?? []).map((q) => ({ text: q, icon: 'comment-discussion', go: () => send(q) }))
+  ]
+
   /** 一条回答：回答头（谁答的）、命令行的几步、想了什么、正文、下面那排 */
   const answer = (m: ChatMessage, i: number) => {
     const body = splitFollowups(m.content)
     const ask = [...msgs.slice(0, i)].reverse().find((x) => x.role === 'user')
     const last = i === lastAns && !live
     const acts: AbAct[] = [
-      { id: 'copy', icon: 'copy', label: t('拷贝'), flash: { icon: 'check', label: t('已拷贝') }, onClick: () => void navigator.clipboard.writeText(body.body) },
+      { id: 'copy', icon: 'copy', label: t('拷贝'), tip: t('拷贝这条回答'), flash: { icon: 'check', label: t('已拷贝') }, onClick: () => void navigator.clipboard.writeText(body.body) },
       {
         id: 'note',
         icon: 'bookmark',
@@ -303,15 +326,18 @@ export function ChatPanel(props: {
         }
       }
     ]
-    // 右边快捷回复（最新那条）：和画布笔记读 PDF 那两颗一样短；AI 给的「接着问」几句长，照旧在下面一行一句
+    // 右边快捷回复（最新那条，照画布笔记那一排）：AI 给的「接着问」几句在前，后面是画布笔记那两颗「还是不懂」「换个方式讲」；排不下的进 ⋯
     const replies: AbReply[] = last
       ? [
-          { id: 'confused', label: t('还是不懂'), onClick: () => send(t('还是不懂')) },
-          { id: 'again2', label: t('换个讲法'), onClick: () => send(t('换个方式讲')) }
+          ...body.follow.map((q) => ({ id: `follow-${q}`, label: q, icon: 'reply', onClick: () => send(q) })),
+          { id: 'confused', label: t('还是不懂'), icon: 'logo', onClick: () => send(t('还是不懂')) },
+          { id: 'again2', label: t('换个方式讲'), icon: 'lightbulb', onClick: () => send(t('换个方式讲')) }
         ]
       : []
     const pick = m.meta?.pick
     const by = m.meta?.label ?? (pick ? undefined : t('设置里那家'))
+    const logo = <EngineLogo id={pick?.engine ?? 'pararead'} size={12} className="by-logo" />
+    const thinkOpen = openThink.has(m.id)
     return (
       <AnswerTurn
         key={m.id}
@@ -319,122 +345,105 @@ export function ChatPanel(props: {
         src={t('AI 的回答')}
         testId="pr-answer"
         head={by ? { by } : null}
-        logo={<EngineLogo id={pick?.engine ?? 'pararead'} size={12} className="by-logo" />}
+        logo={logo}
         {...(m.meta?.steps?.length ? { steps: m.meta.steps.map(stepView) } : {})}
         {...(body.body ? { text: m.content } : {})}
         conv={`pararead:${paperId}`}
+        // 想了什么（ParaRead 自己的）：照画布笔记动手的一步那一行（12 号 --t3），点开在下面一段竖线里
+        before={
+          m.reasoning ? (
+            <>
+              <button
+                type="button"
+                className="read tstep ok pr-think"
+                aria-expanded={thinkOpen}
+                onClick={() =>
+                  setOpenThink((s) => {
+                    const n = new Set(s)
+                    if (n.has(m.id)) n.delete(m.id)
+                    else n.add(m.id)
+                    return n
+                  })
+                }
+              >
+                <Icon name={thinkOpen ? 'chevron-down' : 'chevron-right'} size={12} />
+                <span className="st">{m.thinkMs ? t('已思考（用时 {0} 秒）', Math.max(1, Math.round(m.thinkMs / 1000))) : t('已思考')}</span>
+              </button>
+              {thinkOpen && <div className="pr-thinkbody">{m.reasoning}</div>}
+            </>
+          ) : undefined
+        }
       >
-        {m.reasoning && (
-          <div className="think-row">
-            <button
-              className="think lnk"
-              onClick={() =>
-                setOpenThink((s) => {
-                  const n = new Set(s)
-                  if (n.has(m.id)) n.delete(m.id)
-                  else n.add(m.id)
-                  return n
-                })
-              }
-            >
-              {openThink.has(m.id) ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-              {m.thinkMs ? t('已思考（用时 {0} 秒）', Math.max(1, Math.round(m.thinkMs / 1000))) : t('已思考')}
-            </button>
-            {openThink.has(m.id) && <div className="thinkbody">{m.reasoning}</div>}
-          </div>
-        )}
         {m.meta?.error && <AiError raw={m.meta.error} engine={{ id: pick?.engine ?? 'pararead', ...(by ? { label: by } : {}) }} {...(ask && !running ? { onRetry: () => regenerate(i), onRephrase: () => c.setText(ask.content) } : {})} />}
-        {!m.meta?.error && body.body && <AnswerBar acts={acts} menu={menu} replies={replies} on={last} text={{ more: t('更多'), moreReplies: t('快捷回复') }} testId="pr-answer-bar" />}
-        {last && body.follow.length > 0 && (
-          <div className="follow">
-            <div className="sec-t">{t('接着问')}</div>
-            <div className="sugg">
-              {body.follow.map((q) => (
-                <button key={q} className="s" onClick={() => send(q)}>
-                  <ArrowRight size={14} />
-                  {q}
-                </button>
-              ))}
-            </div>
-          </div>
+        {!m.meta?.error && body.body && (
+          <AnswerBar
+            acts={acts}
+            menu={menu}
+            replies={replies}
+            logo={logo}
+            on={last}
+            text={{ more: t('这条回答还能做什么'), moreTip: t('更多'), moreReplies: t('快捷回复（这一排放不下的）') }}
+            className="ans-acts"
+            testId="pr-answer-bar"
+          />
         )}
       </AnswerTurn>
     )
   }
 
   return (
-    <div className="chat reading-ai ai">
-      <div className="ctxrow">
-        <span className="chip on" title={props.paper.title}>
-          <FileText size={14} />
-          <span className="l">{t('本篇 ')}{short(props.paper.title)}</span>
-        </span>
-        {others.map((p) => (
-          <span className="chip" key={p.id} title={p.title}>
-            <FileText size={14} />
-            <span className="l">{short(p.title)}</span>
-            <button className="chip-x" title={t('不一起问了')} onClick={() => setOthers((o) => o.filter((x) => x.id !== p.id))}>
-              <X size={12} />
+    <div
+      className="chat reading-ai ai"
+      // 共用组件的悬停提示写在 data-tip 上（画布笔记有提示层认它）；ParaRead 没有那一层，指上去时抄进 title，系统的提示照样出
+      onMouseOver={(e) => {
+        const el = (e.target as Element).closest<HTMLElement>('[data-tip]')
+        if (el && !el.title) el.title = el.dataset.tip ?? ''
+      }}
+    >
+      {/* 「看得到」那一行（@cn/ai-chat SeenStrip，和画布笔记、画布今日同一个）：本篇 | 一起问的几篇 | 记入哪篇配对笔记（连着画布笔记库的论文才有）；+ 加文献 */}
+      <SeenStrip
+        testid="chat-sees"
+        main={{ key: 'page', icon: 'file-pdf', label: short(props.paper.title), full: t('本篇 · {0}', props.paper.title) }}
+        items={[
+          ...(props.paper.cn
+            ? [
+                props.settings.chatToNote
+                  ? { key: 'rec', tone: 'rec' as const, full: t('记入 {0}', noteStem(props.paper.cn.path)), testid: 'chat-note-rec', act: { label: t('停止记录'), run: () => void api.setSettings({ chatToNote: false }), testid: 'chat-note-toggle' } }
+                  : { key: 'rec', tone: 'off' as const, full: t('不记入笔记'), testid: 'chat-note-rec', act: { label: t('继续记录'), run: () => void api.setSettings({ chatToNote: true }), testid: 'chat-note-toggle' } },
+              ]
+            : []),
+          ...others.map((p) => ({ key: `paper:${p.id}`, icon: 'file-text', full: p.title, act: { label: t('移除'), run: () => setOthers((o) => o.filter((x) => x.id !== p.id)) } })),
+        ]}
+        extra={
+          others.length < 19 ? (
+            <button className="seen-st" data-tip={t('加文献')} aria-label={t('加文献')} onClick={(e) => void addPaperMenu(e.currentTarget)}>
+              <Plus size={13} />
             </button>
-          </span>
-        ))}
-        {others.length < 19 && (
-          <button className="chip dash" onClick={(e) => void addPaperMenu(e.currentTarget)}>
-            <Plus size={14} />
-            {t('加文献')}
-          </button>
-        )}
-      </div>
-      {props.paper.cn && (
-        // 连着画布笔记库的论文：问答答完记进这篇的配对笔记（照画布笔记的「记笔记」开关），头上露出记进哪篇，点一下停 / 接着记
-        <div className={'note-rec' + (props.settings.chatToNote ? ' on' : '')} data-testid="chat-note-rec">
-          <span className="dot" />
-          <span className="l">{props.settings.chatToNote ? t('正在记进《{0}》', noteStem(props.paper.cn.path)) : t('不记进笔记')}</span>
-          <button className="text-btn" onClick={() => void api.setSettings({ chatToNote: !props.settings.chatToNote })}>
-            {props.settings.chatToNote ? t('不记了') : t('接着记')}
-          </button>
-        </div>
-      )}
+          ) : undefined
+        }
+      />
       <div className={'msgs-box' + (msgs.some((m) => m.role === 'user') ? ' toc' : '')}>
-      <div className="msgs" ref={listRef}>
-        {ctx?.truncated && <div className="hint">{t('论文较长，只读了前 {0}%', Math.round(ctx.ratio * 100))}</div>}
-        {msgs.length === 0 && !live ? (
-          <>
-            <div className="greet">
-              <div className="gt">{t('读《{0}》时想问什么？', short(props.paper.title))}</div>
-              <div className="gs">{t('在正文里选一段按 ⌘L 带进来，或者框一块图、贴一张图问')}</div>
-            </div>
-            <div>
-              <div className="sec-t">{t('核心概念速查')}</div>
-              {concepts ? (
-                <div className="concepts">
-                  {concepts.concepts.map((x) => (
-                    <button key={x.term} className="c" title={x.explain} onClick={() => send(t('「{0}」在这篇论文里指什么？', x.term))}>
-                      {x.term}
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <button className="btn sm" disabled={conceptsBusy} onClick={() => void loadConcepts()}>
-                  {conceptsBusy ? <span className="spin spin-12" /> : <MessageCircleQuestion size={14} />}
-                  {conceptsBusy ? t('在读全文…') : t('列出核心概念')}
-                </button>
-              )}
-            </div>
-          </>
+      <div className={'msgs' + (empty ? ' greeting' : '')} ref={listRef}>
+        {ctx?.truncated && <div className="pr-trunc">{t('论文较长，只读了前 {0}%', Math.round(ctx.ratio * 100))}</div>}
+        {empty ? (
+          // 空对话和画布笔记同一个样子：谁来答的标志 + 钟点问候，下面一句怎么问；快速开始、核心概念在输入框上面那一排
+          <Greeting engine={cp.pick.engine || 'pararead'} ask={t('要问《{0}》哪里？选一段按 ⌘L 带进来，或者框一块图问。', short(props.paper.title))} />
         ) : (
           <>
             {msgs.map((m, i) =>
               m.role === 'user' ? (
+                <Fragment key={m.id}>
+                {/* 一串对话头上一行小字（照画布笔记读 PDF「现在 · 第2页」）：头一问、隔了 10 分钟以上的那一问 */}
+                {(i === 0 || m.createdAt - msgs[i - 1]!.createdAt > 10 * 60_000) && <div className="daysep">{sepLabel(m.createdAt)}</div>}
                 <UserTurn
-                  key={m.id}
                   text={m.content}
                   {...(m.meta?.mats?.length ? { mats: m.meta.mats } : {})}
                   image={m.image ? { src: m.image, alt: t('框选的截图') } : null}
                   {...(m.quote ? { quote: m.quote.length > 120 ? m.quote.slice(0, 120) + '…' : m.quote } : {})}
                   tocLabel={m.content}
-                  acts={m.paperIds?.length ? <div className="hint">{t('和另外 {0} 篇一起问', m.paperIds.length)}</div> : undefined}
+                  acts={m.paperIds?.length ? <div className="pr-with">{t('和另外 {0} 篇一起问', m.paperIds.length)}</div> : undefined}
                 />
+                </Fragment>
               ) : (
                 answer(m, i)
               )
@@ -471,8 +480,8 @@ export function ChatPanel(props: {
       />
       {borrow && (
         <div className="borrow" data-testid="borrow">
-          <b>{t('用画布笔记里存的 {0} Key？', cp.engines.find((e) => e.id === borrow.id)?.label ?? borrow.id)}</b>
-          <div className="sub">{t('同意后存一份到 ParaRead 的设置里，钥匙串会问一次')}</div>
+          <b>{t('使用画布笔记中保存的 {0} Key？', cp.engines.find((e) => e.id === borrow.id)?.label ?? borrow.id)}</b>
+          <div className="sub">{t('同意后保存一份到 ParaRead 的设置中，钥匙串会请求一次授权')}</div>
           <div className="row2">
             <button
               className="btn primary btn-sm"
@@ -503,15 +512,7 @@ export function ChatPanel(props: {
           </div>
         </div>
       )}
-      {msgs.length === 0 && !live && (
-        <div className="quick" data-testid="pr-quick">
-          {[...PRESETS.map((p) => p.q), ...(concepts?.questions ?? [])].map((q, i) => (
-            <button key={q} className="qb" onClick={() => send(q)}>
-              {i < PRESETS.length ? PRESETS[i].label : q}
-            </button>
-          ))}
-        </div>
-      )}
+      {empty && !c.text.trim() && !a && <QuickRow items={quick} testId="pr-quick" />}
       <div className="ai-input-wrap">
         <AiInput
           c={c}
@@ -527,10 +528,10 @@ export function ChatPanel(props: {
             on: cp.omni.on && canOmni,
             off: cp.omni.off || !canOmni,
             say: {
-              on: t('能读写这台电脑上的文件、跑命令、上网'),
+              on: t('可读写本机文件、运行命令、联网'),
               off: t('关着：只回答，不动手'),
               disabled: t('只有本机命令行（Claude Code、Codex 这些）能动手；{0}只回答', engineLabel),
-              tip: t('开着：和在终端里用{0}一样，AI 能在研究项目文件夹里读写文件、跑命令、上网搜，不停下来问你。\n关着：只回答，不碰文件、不跑命令。\n只对本机命令行起作用。', cp.omni.engine)
+              tip: t('打开：与在终端中使用{0}相同，AI 可在研究项目文件夹中读写文件、运行命令、联网搜索，不中途确认。\n关闭：只回答，不读写文件、不运行命令。\n只对本机命令行有效。', cp.omni.engine)
             }
           }}
           running={running}

@@ -76,7 +76,7 @@ describe('读设计页那一块：五个视图、嵌套筛选、状态 / 关联 
     expect(doc.views[4]!.filter).toEqual(NOT_DONE)
     expect(doc.views[4]!.sort).toEqual([{ prop: '日期', desc: false }])
     expect(effectiveFilter(doc, 4)).toEqual(NOT_DONE)
-    expect(filterText(effectiveFilter(doc, 4)!, (c) => (c === '状态' ? 'status' : 'date'))).toBe('状态 不是 学完 且 （日期 早于 7天后 或 日期 为空）')
+    expect(filterText(effectiveFilter(doc, 4)!, (c) => (c === '状态' ? 'status' : 'date'))).toBe('状态 不是 学完 且 （日期 早于 7 天后 或 日期 为空）')
     expect(effectiveFilter(doc, 0)).toBeNull()
   })
 })
@@ -107,7 +107,7 @@ describe('只换那几行：每种改法 diff 只有动到的那几行', () => {
   it('视图改名只换 name 一行', () => {
     expect(diff(renameView(ECP_BASE, 4, '没看完的'))).toEqual({ removed: ['    name: 没学完的'], added: ['    name: 没看完的'] })
   })
-  it('换排序方向只换 direction 一行；加一个排序只加两行', () => {
+  it('换排序方向只换 direction 一行；添加排序只加两行', () => {
     expect(diff(setViewSort(ECP_BASE, 4, [{ prop: '日期', desc: true }]))).toEqual({ removed: ['        direction: ASC'], added: ['        direction: DESC'] })
     const two = setViewSort(ECP_BASE, 4, [
       { prop: '日期', desc: false },
@@ -137,7 +137,7 @@ describe('只换那几行：每种改法 diff 只有动到的那几行', () => {
     expect(diff(setViewType(ECP_BASE, 3, 'kanban', { groupBy: '状态' }))).toEqual({ removed: ['  - type: cards'], added: ['  - type: kanban', '    groupBy:', '      property: 状态', '      direction: ASC'] })
     expect(diff(setViewType(ECP_BASE, 0, 'calendar', { date: '日期' }))).toEqual({ removed: ['  - type: table'], added: ['  - type: calendar', '    date: 日期'] })
   })
-  it('加一个视图加在最后、名字不重；复制紧跟在后面；删一个只拿掉那一段；换顺序', () => {
+  it('添加视图加在最后、名字不重；复制紧跟在后面；删一个只拿掉那一段；换顺序', () => {
     const added = addView(ECP_BASE, { type: 'calendar', date: '日期', columns: ['file.name', '状态', '日期'] })
     expect(diff(added)).toEqual({ removed: [], added: ['  - type: calendar', '    name: 日历 2', '    order:', '      - file.name', '      - 状态', '      - 日期', '    date: 日期'] })
     expect(added.endsWith('    date: 日期')).toBe(true)
@@ -183,7 +183,7 @@ describe('只换那几行：每种改法 diff 只有动到的那几行', () => {
     const doc = parseBaseDoc(out)
     expect(doc.views[2]!.date).toBe('上课日')
     expect(doc.views[4]!.sort).toEqual([{ prop: '上课日', desc: false }])
-    expect(filterText(doc.views[4]!.filter!, () => 'date')).toBe('状态 不是 学完 且 （上课日 早于 7天后 或 上课日 为空）')
+    expect(filterText(doc.views[4]!.filter!, () => 'date')).toBe('状态 不是 学完 且 （上课日 早于 7 天后 或 上课日 为空）')
     const rel = parseBaseDoc(renameBaseColumn(ECP_BASE, '练习', '习题'))
     expect(rel.props.习题).toEqual({ type: 'relation', to: '课程/ecp/练习', twoWay: '所属讲' })
     expect(rel.props.做完几题).toEqual({ type: 'rollup', via: '习题', prop: '做完', calc: 'checked/all' })

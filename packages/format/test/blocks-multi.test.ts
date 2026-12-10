@@ -58,7 +58,7 @@ describe('几块一起拖（moveMdBlocks）', () => {
   })
 })
 
-describe('几块一起删、复制一份、拿出 md（removeMdBlocks、duplicateMdBlocks、selectedMarkdown）', () => {
+describe('几块一起删、复制、拿出 md（removeMdBlocks、duplicateMdBlocks、selectedMarkdown）', () => {
   it('删掉几块：两边留一个空行，光标落在删掉的地方', () => {
     const e = removeMdBlocks(DOC, [at('矩阵-矩阵乘法 AB'), at('> 矩阵'), at('范数：')], blocks)!
     expect(e.text).toBe(`# 2.3 线性代数
@@ -75,7 +75,7 @@ describe('几块一起删、复制一份、拿出 md（removeMdBlocks、duplicat
 `)
   })
 
-  it('复制一份：最后一块下面多一样的几块（按原来的先后）', () => {
+  it('复制：最后一块下面多一样的几块（按原来的先后）', () => {
     const e = duplicateMdBlocks(DOC, [at('> 矩阵'), at('范数：')], blocks)!
     expect(e.text).toContain('> 矩阵-矩阵乘法可以简单地称为矩阵乘法。\n\n范数：向量有多大。\n\n> 矩阵-矩阵乘法可以简单地称为矩阵乘法。\n\n范数：向量有多大。\n\n- 范数非负')
   })

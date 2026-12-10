@@ -82,7 +82,7 @@ describe('数据库照 Notion 做全（列的类型、列宽、计算行、改�
     expect(summarize('Max', 'number', ['1080', '980'])).toBe('1080')
     expect(summarize('Range', 'number', ['1080', '980'])).toBe('100')
     expect(summarize('Earliest', 'date', ['2026-11-20', '2026-11-18'])).toBe('2026-11-18')
-    expect(summarize('Range', 'date', ['2026-11-20', '2026-11-18'])).toBe('2天')
+    expect(summarize('Range', 'date', ['2026-11-20', '2026-11-18'])).toBe('2 天')
     expect(summarize('Checked', 'check', ['true', 'false', ''])).toBe('1')
     expect(summarize('Filled', 'text', ['a', '', 'b'])).toBe('2')
     expect(summarize('Empty', 'text', ['a', '', 'b'])).toBe('1')

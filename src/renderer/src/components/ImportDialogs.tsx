@@ -18,7 +18,7 @@ function FolderPick(props: { folders: Folder[]; value: string | null; onChange: 
       onClick={async (e) => {
         const act = await showMenu(
           [
-            { id: '__none', label: t('不放进文件夹'), checked: !props.value },
+            { id: '__none', label: t('不添加到文件夹'), checked: !props.value },
             ...(props.folders.length ? [{ type: 'separator' as const }] : []),
             ...props.folders.map((f) => ({ id: f.id, label: folderPath(props.folders, f), checked: f.id === props.value, icon: <FolderIcon size={16} /> }))
           ],
@@ -28,7 +28,7 @@ function FolderPick(props: { folders: Folder[]; value: string | null; onChange: 
       }}
     >
       <FolderIcon size={16} />
-      <span className="ellipsis">{cur ? cur.name : t('不放进文件夹')}</span>
+      <span className="ellipsis">{cur ? cur.name : t('不添加到文件夹')}</span>
       <ChevronDown size={14} />
     </button>
   )
@@ -120,7 +120,7 @@ export function UrlImport(props: { folders: Folder[]; folder: string | null; onC
                 )}
                 {r.state === 'link' && <span className="tag ok">{t('已建条目')}</span>}
                 {r.state === 'duplicate' && <span className="tag">{t('已在库里')}</span>}
-                {r.state === 'failed' && <span className="tag warn">{t('没找到')}</span>}
+                {r.state === 'failed' && <span className="tag warn">{t('未找到')}</span>}
                 {r.state === 'noPdf' &&
                   (r.result?.status === 'noPdf' && r.result.meta.title ? (
                     <button className="btn sm" onClick={() => void linkOnly(i)}>
@@ -134,7 +134,7 @@ export function UrlImport(props: { folders: Folder[]; folder: string | null; onC
           </div>
         )}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span className="hint">{t('放进')}</span>
+          <span className="hint">{t('添加到')}</span>
           <FolderPick folders={props.folders} value={folder} onChange={setFolder} />
         </div>
       </div>
@@ -292,7 +292,7 @@ export function ZoteroImport(props: { onClose: () => void }) {
 
   return (
     <Modal width={720} label={t('从 Zotero 导入')} onClose={props.onClose}>
-      <ModalHead title={t('从 Zotero 导入')} sub={scan?.found ? t('读的是 {0} 里的库，只读不改；PDF 复制一份进 ParaRead。', scan.dir?.replace(/^\/Users\/[^/]+/, '~')) : t('读 Zotero 的库，只读不改；PDF 复制一份进 ParaRead。')} onClose={props.onClose} />
+      <ModalHead title={t('从 Zotero 导入')} sub={scan?.found ? t('读取 {0} 中的库，只读不改；PDF 复制到 ParaRead。', scan.dir?.replace(/^\/Users\/[^/]+/, '~')) : t('读取 Zotero 的库，只读不改；PDF 复制到 ParaRead。')} onClose={props.onClose} />
       {!scan ? (
         <div className="m-bd" style={{ alignItems: 'center', padding: 48 }}>
           <span className="spin spin-12" />
@@ -368,7 +368,7 @@ export function ZoteroImport(props: { onClose: () => void }) {
               <span className="bar accent">
                 <i style={{ width: `${(done / jobIds.length) * 100}%` }} />
               </span>
-              {running && <div className="hint">{t('关掉这个窗口也会在后台接着导入；暂停后接着从第 {0} 篇继续。', done + 1)}</div>}
+              {running && <div className="hint">{t('关闭此窗口后仍在后台继续导入；暂停后从第 {0} 篇继续。', done + 1)}</div>}
             </div>
           )}
           <div className="m-ft">
@@ -446,7 +446,7 @@ export function WebSearch(props: { folders: Folder[]; folder: string | null; q?:
       if (r.status === 'failed') throw new Error(r.error)
       if (folder && r.status === 'added') await api.setFolders([r.paper.id], [folder], [])
       setAdding((m) => ({ ...m, [h.id]: r.linkOnly ? 'link' : 'added' }))
-      if (r.linkOnly) toast(t('没有开放下载的 PDF，存成了仅链接，之后能补 PDF'))
+      if (r.linkOnly) toast(t('没有开放下载的 PDF，已保存为仅链接，之后可补充 PDF'))
     } catch (e) {
       setAdding((m) => {
         const n = { ...m }
@@ -479,7 +479,7 @@ export function WebSearch(props: { folders: Folder[]; folder: string | null; q?:
       <div className="m-bd" style={{ paddingBottom: 4 }}>
         <label className="field-fill big">
           <Search size={16} />
-          <input ref={inputRef} placeholder={t('说说想找什么论文，英文关键词更准')} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void search(q, since)} />
+          <input ref={inputRef} placeholder={t('说明要查找什么论文，英文关键词更准确')} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void search(q, since)} />
           {busy && <span className="spin spin-12" />}
         </label>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -508,7 +508,7 @@ export function WebSearch(props: { folders: Folder[]; folder: string | null; q?:
       </div>
       <div className="web-res">
         {res?.error && !res.hits.length && <div className="callout warn">{res.error}</div>}
-        {res && !res.hits.length && !res.error && <div className="no-result">{t('没找到，换几个英文关键词试试')}</div>}
+        {res && !res.hits.length && !res.error && <div className="no-result">{t('未找到，请换几个英文关键词重试')}</div>}
         {hits.map((h) => {
           const st = adding[h.id]
           return (
@@ -527,7 +527,7 @@ export function WebSearch(props: { folders: Folder[]; folder: string | null; q?:
                 ) : st === 'link' ? (
                   <span className="tag">{t('仅链接')}</span>
                 ) : (
-                  <button className="btn sm" disabled={st === 'busy'} onClick={() => void add(h)} title={h.pdfUrl ? t('下载 PDF 加进文献库') : t('没有开放的 PDF，先存成仅链接')}>
+                  <button className="btn sm" disabled={st === 'busy'} onClick={() => void add(h)} title={h.pdfUrl ? t('下载 PDF 并添加到文献库') : t('没有开放的 PDF，先保存为仅链接')}>
                     {st === 'busy' ? <span className="spin spin-12" /> : <Plus size={14} />}
                     {h.pdfUrl ? t('加入') : t('加链接')}
                   </button>
@@ -538,7 +538,7 @@ export function WebSearch(props: { folders: Folder[]; folder: string | null; q?:
         })}
       </div>
       <div className="m-ft line">
-        <span className="hint">{t('加入的论文放进')}</span>
+        <span className="hint">{t('加入的论文添加到')}</span>
         <FolderPick folders={props.folders} value={folder} onChange={setFolder} />
         <span className="spacer" />
         {props.onAiFind && (
@@ -558,17 +558,17 @@ export function BookmarkletDialog(props: { onClose: () => void }) {
   const toast = useToast()
   return (
     <Modal width={520} label={t('浏览器小书签')} onClose={props.onClose}>
-      <ModalHead title={t('浏览器小书签')} sub={t('在论文网页上点一下书签，就把这篇加进 ParaRead：arXiv、出版社页面、PDF 都行。')} onClose={props.onClose} />
+      <ModalHead title={t('浏览器小书签')} sub={t('在论文网页上点击书签，即可将这篇添加到 ParaRead：支持 arXiv、出版社页面和 PDF。')} onClose={props.onClose} />
       <div className="m-bd">
         <div className="bm-drop">
           <a className="btn" ref={(el) => el?.setAttribute('href', BOOKMARKLET)} onClick={(e) => e.preventDefault()} draggable>
             <Plus size={16} />
-            {t('加进 ParaRead')}
+            {t('添加到 ParaRead')}
           </a>
           <span className="hint">{t('把左边这个按钮拖到浏览器的书签栏')}</span>
         </div>
         <div className="callout">
-          <span>{t('书签栏没显示的话，Chrome 和 Edge 按 ⇧⌘B，Safari 按 ⇧⌘B 打开「个人收藏栏」。也可以新建一个书签，网址填下面这段。')}</span>
+          <span>{t('如未显示书签栏，Chrome 和 Edge 按 ⇧⌘B，Safari 按 ⇧⌘B 打开「个人收藏栏」。也可新建书签，网址填写下方内容。')}</span>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <input className="input mono" readOnly value={BOOKMARKLET} onFocus={(e) => e.target.select()} />
@@ -576,10 +576,10 @@ export function BookmarkletDialog(props: { onClose: () => void }) {
             className="btn"
             onClick={() => {
               void navigator.clipboard.writeText(BOOKMARKLET)
-              toast(t('已复制'))
+              toast(t('已拷贝'))
             }}
           >
-            {t('复制')}
+            {t('拷贝')}
           </button>
         </div>
       </div>

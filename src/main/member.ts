@@ -50,10 +50,10 @@ function codeText(code: string): string | null {
     'too-many-devices': t('这个授权码已经用在 2 台电脑上，先在另一台移除'),
     'bad-code': t('授权码不对'),
     'already-subscribed': t('已经是会员了'),
-    'not-ready': t('会员购买还没开放'),
+    'not-ready': t('会员购买尚未开放'),
     busy: t('会员服务器现在很忙，稍后再试'),
     upstream: t('AI 服务暂时不可用，稍后再试'),
-    'bad-device': t('这台电脑的会员凭据无效，请重新打开应用')
+    'bad-device': t('本机的会员凭据无效，请重新打开应用')
   }
   return m[code] ?? null
 }
@@ -97,7 +97,7 @@ export class Member {
     try {
       r = await fetch(`${BASE}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(20_000) })
     } catch (e) {
-      throw new MemberError('network', t('连不上会员服务器：{0}', (e as Error).message), 0)
+      throw new MemberError('network', t('无法连接会员服务器：{0}', (e as Error).message), 0)
     }
     const j = (await r.json().catch(() => ({}))) as { error?: { code: string; message: string } } & T
     if (r.status === 401 && auth && !retried && j.error?.code === 'bad-device') {

@@ -64,7 +64,7 @@ export function dayLabel(v: string): string {
   if (!m) return v
   if (!m[1]) return '今天'
   const unit = { d: '天', w: '周', M: '个月', y: '年' }[m[3] as 'd' | 'w' | 'M' | 'y']
-  return `${m[2]}${unit}${m[1] === '+' ? '后' : '前'}`
+  return `${m[2]} ${unit}${m[1] === '+' ? '后' : '前'}`
 }
 
 const propOf = (n: Ast): string | null => {
@@ -251,13 +251,13 @@ export const FILTER_OPS: Record<FieldType, { op: BaseOp; label: string; value: b
 /** 日期的值能选哪几个（照原型：今天、7天后、30天后，或者挑一天） */
 export const DAY_CHOICES: { value: string; label: string }[] = [
   { value: relDay(0), label: '今天' },
-  { value: relDay(7), label: '7天后' },
-  { value: relDay(30), label: '30天后' },
+  { value: relDay(7), label: '7 天后' },
+  { value: relDay(30), label: '30 天后' },
 ]
 
 /** 列表里没有的条件（以前写的 < > 最近 N 天）也有个说法 */
 const OTHER_OPS: Record<string, string> = { '==': '是', '!=': '不是', '>': '>', '>=': '≥', '<': '<', '<=': '≤', contains: '包含', notcontains: '不包含', empty: '为空', notempty: '不为空', days: '最近 N 天' }
-const DATE_OTHER: Record<string, string> = { '<': '早于（不含那天）', '>': '晚于（不含那天）', '!=': '不是' }
+const DATE_OTHER: Record<string, string> = { '<': '早于（不含当天）', '>': '晚于（不含当天）', '!=': '不是' }
 
 /** 这种列这个条件叫什么 */
 export function opLabel(op: BaseOp, type: FieldType): string {

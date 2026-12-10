@@ -269,7 +269,7 @@ export class WordAddin {
   async install(): Promise<WordStatus> {
     this.error = ''
     if (!(await this.findWord()).word) {
-      this.error = IS_WIN ? t('没找到 Microsoft Word') : t('没找到 Microsoft Word（/Applications/Microsoft Word.app）')
+      this.error = IS_WIN ? t('未找到 Microsoft Word') : t('未找到 Microsoft Word（/Applications/Microsoft Word.app）')
       return this.status()
     }
     if (!(await this.trusted())) {
@@ -319,7 +319,7 @@ export class WordAddin {
         const srv = createServer(tls, (req, rsp) => this.handle(req, rsp))
         srv.once('error', (e: NodeJS.ErrnoException) => {
           // 这台电脑没开 IPv6 的 ::1 不算错
-          if (host === '127.0.0.1') this.error = e.code === 'EADDRINUSE' ? t('端口 {0} 被别的程序占着，Word 插件用不了', WORD_PORT) : String(e.message)
+          if (host === '127.0.0.1') this.error = e.code === 'EADDRINUSE' ? t('端口 {0} 已被其他程序占用，Word 插件不可用', WORD_PORT) : String(e.message)
           res(null)
         })
         srv.listen(WORD_PORT, host, () => res(srv))

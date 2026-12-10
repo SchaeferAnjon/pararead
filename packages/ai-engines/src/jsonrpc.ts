@@ -32,11 +32,11 @@ export class RpcProcess {
     this.child.stderr!.on('data', (d: string) => (this.stderr = (this.stderr + d).slice(-4000)))
     this.exited = new Promise((resolve) => {
       this.child.on('error', (e) => {
-        this.fail(new Error(t('{name} 启动不了：{error}', { name: command, error: e.message })))
+        this.fail(new Error(t('无法启动 {name}：{error}', { name: command, error: e.message })))
         resolve(null)
       })
       this.child.on('exit', (code) => {
-        this.fail(new Error(this.stderr ? t('{name} 退出了（{code}）：{why}', { name: command, code, why: this.stderr.trim().split('\n').slice(-3).join(' ') }) : t('{name} 退出了（{code}）', { name: command, code })))
+        this.fail(new Error(this.stderr ? t('{name} 已退出（{code}）：{why}', { name: command, code, why: this.stderr.trim().split('\n').slice(-3).join(' ') }) : t('{name} 已退出（{code}）', { name: command, code })))
         resolve(code)
       })
     })
@@ -75,7 +75,7 @@ export class RpcProcess {
         if (!p) continue
         this.pending.delete(msg.id)
         clearTimeout(p.timer)
-        if (msg.error) p.reject(new Error(msg.error.message ?? t('出错了（{code}）', { code: msg.error.code })))
+        if (msg.error) p.reject(new Error(msg.error.message ?? t('出错（{code}）', { code: msg.error.code })))
         else p.resolve(msg.result)
       }
     }
@@ -97,14 +97,14 @@ export class RpcProcess {
 
   /** timeoutMs 为 0 时不限时（一轮对话可能要很久） */
   request<T = Record<string, unknown>>(method: string, params: unknown, timeoutMs = 60_000): Promise<T> {
-    if (this.closed) return Promise.reject(new Error(t('AI 进程已经退出了')))
+    if (this.closed) return Promise.reject(new Error(t('AI 进程已退出')))
     const id = ++this.seq
     return new Promise<T>((resolve, reject) => {
       const p: Pending = { resolve: resolve as (v: unknown) => void, reject }
       if (timeoutMs) {
         p.timer = setTimeout(() => {
           this.pending.delete(id)
-          reject(new Error(t('{name} 等了 {s} 秒没回应', { name: method, s: Math.round(timeoutMs / 1000) })))
+          reject(new Error(t('{name} {s} 秒无响应', { name: method, s: Math.round(timeoutMs / 1000) })))
         }, timeoutMs)
       }
       this.pending.set(id, p)

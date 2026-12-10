@@ -160,7 +160,7 @@ export function registerImport(c: Ctx): { fromInput: (input: string) => Promise<
   })
   ipcMain.handle('zotero:import', async (_e, itemIds: number[], mirrorFolders: boolean) => {
     if (!lib) throw new Error(t('先扫描 Zotero 库'))
-    if (job?.running) throw new Error(t('上一次导入还没完'))
+    if (job?.running) throw new Error(t('上一次导入尚未完成'))
     // 文件夹照搬：同名同上级的复用
     const folderOf = new Map<number, string>()
     if (mirrorFolders) {
