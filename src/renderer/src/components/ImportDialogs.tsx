@@ -249,7 +249,7 @@ export function ZoteroImport(props: { onClose: () => void }) {
     try {
       await api.zoteroImport(toImport, mirror)
     } catch (e) {
-      toast(errText(e))
+      toast.error(errText(e))
     }
   }
 
@@ -453,7 +453,7 @@ export function WebSearch(props: { folders: Folder[]; folder: string | null; q?:
         delete n[h.id]
         return n
       })
-      toast(t('加入失败：{0}', errText(e)))
+      toast.error(t('加入失败：{0}', errText(e)))
     }
   }
 

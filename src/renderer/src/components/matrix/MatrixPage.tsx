@@ -122,7 +122,7 @@ export function MatrixPage(props: { session: ResearchSession; sideHidden: boolea
       const f = await api.matrixExport(sid)
       if (f) toast(t('已导出到 {0}', f.replace(/^\/Users\/[^/]+/, '~')), { label: t('在 Finder 中显示'), run: () => void api.reveal(f.replace(/\/[^/]+$/, '')) })
     } catch (e) {
-      toast(errText(e))
+      toast.error(errText(e))
     }
   }
   const addCol = async (name: string): Promise<void> => {
@@ -132,7 +132,7 @@ export function MatrixPage(props: { session: ResearchSession; sideHidden: boolea
     try {
       setV(await api.matrixAddCol(sid, name))
     } catch (e) {
-      toast(errText(e))
+      toast.error(errText(e))
     }
   }
 

@@ -209,7 +209,7 @@ export function RegionEditor(props: { paperId: string; pdf: PdfJs.PDFDocumentPro
       toast(t('已按调整后的区域重排'))
       props.onSaved(d)
     } catch (e) {
-      toast(t('保存失败：{0}', errText(e)))
+      toast.error(t('保存失败：{0}', errText(e)))
       setSaving(false)
     }
   }

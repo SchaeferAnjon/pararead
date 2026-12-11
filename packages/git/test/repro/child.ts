@@ -4,6 +4,8 @@
  *
  *   node child.ts <库> <新版或旧版的 index.ts> sync [联网上限毫秒]
  *     同步一次，结果一行 JSON 写到标准输出。收到 SIGUSR2 = 用户退出软件：照那一版画布笔记退出时做的（见 quit）
+ *   node child.ts <库> <新版的 index.ts> pack
+ *     打开库时打包旧版的 stuck-* 备份记号（packOldBackups），结果一行 JSON；pack-old-refs.test.ts 在半路把它杀掉
  */
 import { execFileSync } from 'node:child_process'
 
@@ -51,4 +53,9 @@ if (what === 'sync') {
   }
   // 等一下退出信号（测试有时在同步结束的那一刻才叫退出）
   setTimeout(() => process.exit(0), 200)
+}
+
+if (what === 'pack') {
+  process.stdout.write(JSON.stringify({ result: await git.packOldBackups(dir) }) + '\n')
+  process.exit(0)
 }

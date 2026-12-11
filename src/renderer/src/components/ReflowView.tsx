@@ -565,7 +565,7 @@ export function ReflowView(props: {
           await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
           toast(t('已拷贝图片'))
         } catch (e) {
-          toast(t('拷贝失败：{0}', errText(e)))
+          toast.error(t('拷贝失败：{0}', errText(e)))
         }
       }
     } else if (b.type === 'equation') {
@@ -822,7 +822,7 @@ function CitePop(props: { ns: string[]; n: string; range: Range; refs: ReturnTyp
       toast(r.linkOnly ? t('没有开放下载的 PDF，已保存为仅链接') : t('已加入文献库'))
     } catch (e) {
       setAdding(null)
-      toast(t('加入失败：{0}', errText(e)))
+      toast.error(t('加入失败：{0}', errText(e)))
     }
   }
 

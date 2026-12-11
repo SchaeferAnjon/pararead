@@ -70,7 +70,7 @@ function NewSession(props: { papers: Paper[]; folders: Folder[]; sideHidden: boo
       const id = await api.researchCreate(kind, ids)
       props.onCreated(id, t_.trim())
     } catch (e) {
-      toast(errText(e))
+      toast.error(errText(e))
     }
   }
   const pickScope = async (e: React.MouseEvent): Promise<void> => {
@@ -516,7 +516,7 @@ function Picks(props: { picks: (SearchHit & { why: string })[]; papers: Paper[] 
         delete n[h.id]
         return n
       })
-      toast(t('加入失败：{0}', errText(e)))
+      toast.error(t('加入失败：{0}', errText(e)))
     }
   }
   const rest = props.picks.filter((h) => !inLib(h) && !st[h.id])

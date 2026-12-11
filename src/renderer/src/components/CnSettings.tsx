@@ -17,7 +17,7 @@ export function CnSettings() {
   }, [])
   if (!st) return null
   const run = (p: Promise<CnState | null | void>): void =>
-    void p.then((x) => (x ? setSt(x) : load())).catch((e) => toast(errText(e)))
+    void p.then((x) => (x ? setSt(x) : load())).catch((e) => toast.error(errText(e)))
 
   return (
     <>
@@ -138,7 +138,7 @@ function Kinds(props: { root: string | null; kinds: HlKind[]; onSaved: () => voi
       setAsk(null)
       props.onSaved()
     } catch (e) {
-      toast(errText(e))
+      toast.error(errText(e))
     }
   }
   const commit = async (k: HlKind): Promise<void> => {
@@ -201,7 +201,7 @@ function Migration(props: { st: CnState; onDone: () => void }) {
       )}
       <div className="cn-add">
         {m.undone ? (
-          <button className="btn sm" onClick={() => void api.cnMigrate().then(props.onDone, (e) => toast(errText(e)))}>
+          <button className="btn sm" onClick={() => void api.cnMigrate().then(props.onDone, (e) => toast.error(errText(e)))}>
             {t('重新迁')}
           </button>
         ) : (
@@ -213,7 +213,7 @@ function Migration(props: { st: CnState; onDone: () => void }) {
                   toast(r.kept ? t('已撤销；{0} 篇笔记之后又被修改，未改动', r.kept) : t('已撤销'))
                   props.onDone()
                 },
-                (e) => toast(errText(e))
+                (e) => toast.error(errText(e))
               )
             }
           >

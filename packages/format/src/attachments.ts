@@ -3,6 +3,7 @@
  * 改名、移动笔记时文件夹跟着挪，笔记里的相对链接跟着改（这里只算文字，挪文件在主进程）。
  */
 import { relativeLink, resolveLink } from './blocks'
+import { IMAGE_EXTS, VIDEO_EXTS } from './media'
 
 export const ATTACHMENTS_DIR = '附件'
 
@@ -135,7 +136,8 @@ export function planOldImages(notes: { path: string; text: string }[], files: st
   return plan
 }
 
-const IMAGE = /\.(png|jpe?g|gif|webp|svg|avif|heic|bmp)$/i
+/** 文档里画出来的图和本地视频（task-va5o6：视频和图一样算这篇的附件） */
+const IMAGE = new RegExp(`\\.(${[...IMAGE_EXTS, ...VIDEO_EXTS].join('|')})$`, 'i')
 
 /** 链接里的地址换成库里的路径：去掉尖括号、#页码、?参数；网址和跳出库的是 null */
 function linkTarget(notePath: string, raw: string): string | null {

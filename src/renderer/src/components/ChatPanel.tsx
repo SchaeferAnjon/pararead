@@ -217,7 +217,7 @@ export function ChatPanel(props: {
       .catch((e: unknown) => {
         off()
         setLive(null)
-        toast(errText(e))
+        toast.error(errText(e))
       })
   }
 
@@ -261,7 +261,7 @@ export function ChatPanel(props: {
     try {
       setConcepts(await api.concepts(paperId))
     } catch (e) {
-      toast(t('没列出来：{0}', errText(e)))
+      toast.error(t('没列出来：{0}', errText(e)))
     } finally {
       setConceptsBusy(false)
     }
@@ -301,7 +301,7 @@ export function ChatPanel(props: {
         id: 'note',
         icon: 'bookmark',
         label: t('存为笔记'),
-        onClick: () => void props.onSaveNote(ask?.quote ?? ask?.content ?? '', body.body).catch((e) => toast(errText(e)))
+        onClick: () => void props.onSaveNote(ask?.quote ?? ask?.content ?? '', body.body).catch((e) => toast.error(errText(e)))
       }
     ]
     const menu: AbMenuItem[] = [

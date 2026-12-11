@@ -36,7 +36,7 @@ export function ExportDialog(props: { id: string; onClose: () => void }) {
         props.onClose()
       } else setProg(null)
     } catch (e) {
-      toast(t('导出失败：{0}', errText(e)))
+      toast.error(t('导出失败：{0}', errText(e)))
       setProg(null)
     }
   }

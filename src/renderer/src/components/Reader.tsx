@@ -382,7 +382,7 @@ export function Reader(props: {
     try {
       a.page = (await api.annSave(a)) ?? a.page
     } catch (e) {
-      toast(errText(e))
+      toast.error(errText(e))
       return null
     }
     setAnns((l) => [...l, a])
@@ -396,7 +396,7 @@ export function Reader(props: {
     try {
       await api.annSave(n)
     } catch (e) {
-      toast(errText(e))
+      toast.error(errText(e))
       return
     }
     setAnns((l) => l.map((x) => (x.id === a.id ? n : x)))
@@ -414,7 +414,7 @@ export function Reader(props: {
     try {
       await api.annDelete(a.id)
     } catch (e) {
-      toast(errText(e))
+      toast.error(errText(e))
       return
     }
     setAnns((l) => l.filter((x) => x.id !== a.id))
@@ -602,7 +602,7 @@ export function Reader(props: {
       const f = await api.annExport(paperId)
       if (f) toast(t('已导出到 {0}', f.replace(/^.*\//, '')))
     } catch (e) {
-      toast(t('导出失败：{0}', errText(e)))
+      toast.error(t('导出失败：{0}', errText(e)))
     }
   })
 
@@ -613,7 +613,7 @@ export function Reader(props: {
       setKeys(await api.majorPoints(paperId, d ?? density, !!force))
       setFocusKey(null)
     } catch (e) {
-      toast(t('标重点失败：{0}', errText(e)))
+      toast.error(t('标重点失败：{0}', errText(e)))
     } finally {
       setKeysBusy(false)
     }
@@ -623,7 +623,7 @@ export function Reader(props: {
     try {
       setTerms(await api.terms(paperId, !!force))
     } catch (e) {
-      toast(t('列术语失败：{0}', errText(e)))
+      toast.error(t('列术语失败：{0}', errText(e)))
     } finally {
       setTermsBusy(false)
     }
@@ -804,7 +804,7 @@ export function Reader(props: {
         else toast(t('正在用「{0}」重排，好了自动换上', TIER_NAME[act as Tier]))
         setPaper(await api.getPaper(paperId))
       } catch (er) {
-        toast(errText(er))
+        toast.error(errText(er))
       }
     }
   }
@@ -1100,7 +1100,7 @@ export function Reader(props: {
           <BgParse compact />
           <div className="bar-tools">
           {cnLink && (
-            <button className="icon-btn cn-open" title={t('在画布笔记中查看这篇的笔记（{0}）', cnLink.note)} onClick={() => void api.cnOpenInCn(paperId, 'note').catch((e) => toast(errText(e)))}>
+            <button className="icon-btn cn-open" title={t('在画布笔记中查看这篇的笔记（{0}）', cnLink.note)} onClick={() => void api.cnOpenInCn(paperId, 'note').catch((e) => toast.error(errText(e)))}>
               <BookMarked size={16} />
             </button>
           )}
@@ -1334,7 +1334,7 @@ export function Reader(props: {
                 try {
                   await api.simpleReflow(paperId)
                 } catch (e) {
-                  toast(t('简单重排失败：{0}', errText(e)))
+                  toast.error(t('简单重排失败：{0}', errText(e)))
                 }
               }}
             />

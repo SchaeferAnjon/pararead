@@ -13,6 +13,7 @@
  */
 import { resolveLink } from './blocks'
 import { pickEmbed, wikiLabel } from './wiki-label'
+import { isVideoPath } from './media'
 
 export const EXPORT_ASSETS = '附件'
 
@@ -71,8 +72,8 @@ export function exportMarkdown(text: string, notePath: string, files: readonly s
     if (inVault(hit)) {
       const to = linkPath(asset(hit))
       const frag = target.slice(file.length)
-      if (embed && IMG.test(hit)) {
-        // ![[图.png|300]]：| 后面是数字的是宽度，不当说明
+      if (embed && (IMG.test(hit) || isVideoPath(hit))) {
+        // ![[图.png|300]]：| 后面是数字的是宽度，不当说明；![[片段.mp4]] 一样写成 ![片段](附件/片段.mp4)（别的软件也当视频嵌进来）
         const alt = alias && !/^\d+(x\d+)?$/.test(alias) ? alias : stemOf(nameOf(hit))
         return `![${alt}](${to})`
       }

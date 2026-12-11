@@ -178,7 +178,7 @@ export function Library(props: {
     const failed = res.filter((r) => r.status === 'failed')
     const dup = res.find((r) => r.status === 'duplicate')
     const added = res.flatMap((r) => (r.status === 'added' ? [r.paper.id] : []))
-    if (failed.length) toast(t('{0} 个文件没导入：{1}', failed.length, failed[0].status === 'failed' ? failed[0].error : ''))
+    if (failed.length) toast.error(t('{0} 个文件没导入：{1}', failed.length, failed[0].status === 'failed' ? failed[0].error : ''))
     else if (dup && dup.status === 'duplicate' && !added.length) {
       toast(t('已在库里'))
       reveal(dup.paper.id)
@@ -191,7 +191,7 @@ export function Library(props: {
     try {
       handleImportResults(await api.importPdfs(paths))
     } catch (e) {
-      toast(t('导入失败：{0}', errText(e)))
+      toast.error(t('导入失败：{0}', errText(e)))
     }
   }
   const importScholaread = async (): Promise<void> => {
@@ -203,7 +203,7 @@ export function Library(props: {
       if (r.papersSkipped.length) parts.push(t('{0} 篇跳过（{1}）', r.papersSkipped.length, r.papersSkipped[0].reason))
       toast(t('从 Scholaread {0}', parts.join('，')))
     } catch (e) {
-      toast(t('从 Scholaread 导入失败：{0}', errText(e)))
+      toast.error(t('从 Scholaread 导入失败：{0}', errText(e)))
     }
   }
 
@@ -290,7 +290,7 @@ export function Library(props: {
   // .bib 选好文件夹就写一次，之后文献库一变就重写（src/main/bibExport.ts）
   const exportBib = async (): Promise<void> => {
     const st = await api.bibChoose()
-    if (st.error) toast(t('.bib 没写上：{0}', st.error))
+    if (st.error) toast.error(t('.bib 没写上：{0}', st.error))
     else if (st.file) toast(t('已导出 {0} 篇到 {1}，以后加论文会自动更新', st.count, st.file.replace(/^\/Users\/[^/]+/, '~')))
   }
   const copyCite = (ids: string[], style: CiteStyle): void => {
@@ -371,11 +371,11 @@ export function Library(props: {
       void api
         .enrichPaper(id)
         .then(() => toast(t('已更新信息')))
-        .catch((er) => toast(t('获取失败：{0}', errText(er))))
+        .catch((er) => toast.error(t('获取失败：{0}', errText(er))))
     if (act === 'retry') void api.retryReflow(id)
     if (act === 'delete') void remove(ids)
     if (act === 'place') setDialog({ kind: 'place', id })
-    if (act === 'cn-note') void api.cnOpenInCn(id, 'note').catch((er) => toast(errText(er)))
+    if (act === 'cn-note') void api.cnOpenInCn(id, 'note').catch((er) => toast.error(errText(er)))
     if (act === 'hide') void hide(ids)
   }
   // 画布笔记库里的：不删库里那份，只是在 ParaRead 里不列（设置 › 画布笔记 里放回来）

@@ -83,7 +83,7 @@ export function NotesPage(props: { sideHidden: boolean; onOpen: (paperId: string
       setPicked(new Set())
       setPanel(null)
     } catch (e) {
-      toast(errText(e))
+      toast.error(errText(e))
     }
   }
   const asks = useMemo(() => askList(all ?? []), [all])
@@ -188,7 +188,7 @@ export function NotesPage(props: { sideHidden: boolean; onOpen: (paperId: string
                 onClick={() => {
                   void navigator.clipboard.writeText(askMarkdown(asks)).then(
                     () => toast(t('已拷贝，可粘贴到邮件或笔记')),
-                    (e) => toast(t('拷贝失败：{0}', errText(e)))
+                    (e) => toast.error(t('拷贝失败：{0}', errText(e)))
                   )
                 }}
               >

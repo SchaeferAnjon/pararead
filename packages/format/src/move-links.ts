@@ -3,6 +3,7 @@
  * 只看路径，不改别的字；指的东西没挪、这篇自己也没挪的链接一个字不动（打开再保存文件不变）。
  */
 import { relativeLink, resolveLink } from './blocks'
+import { pickEmbed } from './wiki-label'
 
 /** 库里的旧路径 → 新路径；不受影响的返回 null */
 export type PathMap = (path: string) => string | null
@@ -55,4 +56,19 @@ export function remapLinks(text: string, oldPath: string, newPath: string, map: 
     return open + next + close
   })
   return out
+}
+
+/**
+ * 库里一个文件在原处换了名字（大 GIF 转成同名 MP4，task-va5o6）：一篇里指着它的链接都换成新文件。
+ * 相对链接（`![](附件/x.gif)`）、带路径的双链照 remapLinks；只写名字（或路径后几截）的双链和嵌入（`![[x.gif]]`、`![[x.gif|300]]`、`[[x.gif]]`）
+ * 照 Obsidian 的找法（pickEmbed）认出指的就是它的，才把名字换掉，| 后面的宽度、说明照留。files：库里的文件（换名之前的）
+ */
+export function renameFileLinks(text: string, notePath: string, from: string, to: string, files: readonly string[]): string {
+  const out = remapLinks(text, notePath, notePath, (p) => (p === from ? to : null))
+  const toName = to.slice(to.lastIndexOf('/') + 1)
+  return out.replace(/\[\[([^\]|#^\n]+)(?=[\]|#^])/g, (all, inner: string) => {
+    const t = inner.trim()
+    if (t === to || pickEmbed(files, notePath, t) !== from) return all
+    return `[[${t.slice(0, t.lastIndexOf('/') + 1)}${toName}`
+  })
 }

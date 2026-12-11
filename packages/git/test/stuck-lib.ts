@@ -156,20 +156,23 @@ export async function waitStep(dir: string, n: number, ms = 60_000): Promise<boo
  * git 被杀了钩子还在跑、还占着 index.lock，测试紧接着 git add -A 会撞上。git 是这一组进程的头（detached），组里没人了才算走完；
  * SIGTERM 时 git 自己会删锁，再等 index.lock 没了（SIGKILL 留下的锁本来就是要测的现场，不等）
  */
+/** detached 起的进程（组长）那一组里还有没有人：组长被杀了，它起的 git、钩子可能还在跑 */
+export function groupAliveOf(pid: number): boolean {
+  try {
+    process.kill(-pid, 0)
+    return true
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ESRCH') return false
+    throw e
+  }
+}
+
 export async function killedRebase(dir: string, upstream: string, step: number, signal: NodeJS.Signals = 'SIGKILL'): Promise<string> {
   const child = spawn('git', ['rebase', upstream], { cwd: dir, stdio: 'ignore', detached: true })
   const exited = new Promise<string>((r) => child.on('exit', (code, sig) => r(sig ?? `退出码 ${code}`)))
   if (await waitStep(dir, step)) child.kill(signal)
   const how = await exited
-  const groupAlive = () => {
-    try {
-      process.kill(-child.pid!, 0)
-      return true
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === 'ESRCH') return false
-      throw e
-    }
-  }
+  const groupAlive = () => groupAliveOf(child.pid!)
   const lock = join(dir, '.git', 'index.lock')
   for (const end = Date.now() + 20_000; Date.now() < end && (groupAlive() || (signal !== 'SIGKILL' && existsSync(lock))); ) await new Promise((r) => setTimeout(r, 20))
   if (groupAlive()) throw new Error('被杀的 rebase 起的子进程 20 秒还没走完')

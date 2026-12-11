@@ -61,7 +61,7 @@ export function MainWindow(props: {
       loadProjects()
       props.onRoute({ kind: 'agent', id: p.id })
     } catch (e) {
-      toast(t('建不了项目：{0}', errText(e)))
+      toast.error(t('建不了项目：{0}', errText(e)))
     }
   }
   const makeMatrix = async (ids: string[]): Promise<void> => {
@@ -70,7 +70,7 @@ export function MainWindow(props: {
       loadSessions()
       props.onRoute({ kind: 'ai', id })
     } catch (e) {
-      toast(errText(e))
+      toast.error(errText(e))
     }
   }
   const askTogether = async (ids: string[]): Promise<void> => {

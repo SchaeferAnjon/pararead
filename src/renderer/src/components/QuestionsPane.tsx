@@ -7,7 +7,7 @@ import type { Annotation, LabelStatus, Paper, SettingsView } from '@shared/types
 import { api, errText } from '../api'
 import { useExplainStream, usePendingExplains } from '../lib/explain'
 import { showMenu } from '../lib/menu'
-import { Empty, useToast } from '../lib/ui'
+import { Empty, type ToastFn, useToast } from '../lib/ui'
 import { ExplainBody, LabelChips, StatusChip } from './ExplainBody'
 import { ExplainAskBox, ExplainTurns, useExplainAsk } from './ExplainChat'
 import { latest as latestVersion, plainExplain, turnsText } from '@shared/explain'
@@ -154,7 +154,7 @@ export function QuestionsPane(props: {
                 onClick={() => {
                   void navigator.clipboard.writeText(md).then(
                     () => toast(t('已拷贝，可粘贴到邮件或笔记')),
-                    (e) => toast(t('拷贝失败：{0}', errText(e)))
+                    (e) => toast.error(t('拷贝失败：{0}', errText(e)))
                   )
                 }}
               >
@@ -262,7 +262,7 @@ export function QuestionsPane(props: {
 }
 
 // 逐条里的一条：讲过的直接出（不再花 AI）；没讲过的，是「过一遍」进来的就当场讲，从笔记跳过来的先给一个「讲一讲」
-function WalkItem(props: { a: Annotation; auto: boolean; pending: boolean; onQuote: (q: string) => void; onNext: (asks?: Ask[]) => void; toast: (s: string) => void; settings: SettingsView; onToChat: (quote: string, context: string) => void }) {
+function WalkItem(props: { a: Annotation; auto: boolean; pending: boolean; onQuote: (q: string) => void; onNext: (asks?: Ask[]) => void; toast: ToastFn; settings: SettingsView; onToChat: (quote: string, context: string) => void }) {
   const { a } = props
   const asking = useExplainAsk(a)
   // 放到 AI 问答里接着聊：引用这一处，讲解的「一句话」和这几轮问答作为背景带过去
@@ -305,7 +305,7 @@ function WalkItem(props: { a: Annotation; auto: boolean; pending: boolean; onQuo
       await api.explainStatus([a.id], s)
       props.onNext(asks)
     } catch (e) {
-      props.toast(errText(e))
+      props.toast.error(errText(e))
     } finally {
       setBusy(false)
     }

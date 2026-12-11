@@ -128,7 +128,7 @@ export function PaperInfo(props: { id: string; onClose: () => void }) {
         toast(t('已从网上补全'))
       }
     } catch (e) {
-      toast(t('补全失败：{0}', errText(e)))
+      toast.error(t('补全失败：{0}', errText(e)))
     } finally {
       setBusy(false)
     }

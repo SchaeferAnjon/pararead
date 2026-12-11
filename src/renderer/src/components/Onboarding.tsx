@@ -269,7 +269,7 @@ function AiStep({ s, onPricing }: { s: SettingsView; onPricing: () => void }) {
           {mode === 'code' && (
             <div className="line" style={{ marginTop: 8 }} onClick={(e) => e.stopPropagation()}>
               <input className="input mono" placeholder="PR-XXXX-XXXX-XXXX" value={code} onChange={(e) => setCode(e.target.value)} />
-              <button className="btn" disabled={!code.trim() || !!m.busy} onClick={() => void m.activate(code.trim()).catch((e) => toast(errText(e)))}>
+              <button className="btn" disabled={!code.trim() || !!m.busy} onClick={() => void m.activate(code.trim()).catch((e) => toast.error(errText(e)))}>
                 {m.busy === 'code' && <span className="spin spin-12" />}
                 {t('激活')}
               </button>
@@ -400,7 +400,7 @@ function ImportStep(props: { onDone: (then?: 'zotero') => void }) {
       const bad = r.find((x) => x.status === 'failed')
       if (bad && bad.status === 'failed') toast(t('没导入：{0}', bad.error))
     } catch (e) {
-      toast(errText(e))
+      toast.error(errText(e))
     }
   }
   return (
@@ -450,7 +450,7 @@ function ImportStep(props: { onDone: (then?: 'zotero') => void }) {
               void api
                 .srImport()
                 .then((r) => (setAdded((a) => a + r.papersAdded), toast(t('导入了 {0} 篇和 {1} 条笔记', r.papersAdded, r.notesAdded))))
-                .catch((e) => toast(errText(e)))
+                .catch((e) => toast.error(errText(e)))
             }
           >
             {t('全部导入')}

@@ -60,7 +60,7 @@ export function IdeasPage(props: { sideHidden: boolean; settings: SettingsView; 
       toast(r.paneOpen ? t('已送进 Word：插在光标处') : t('已发送到 Word：在 Word 中打开 ParaRead 窗格，点击「插入」'))
     } catch (e) {
       if (errText(e) === 'word-off') setWordOff(true)
-      else toast(errText(e))
+      else toast.error(errText(e))
     }
   }
   const remove = async (i: IdeaEntry): Promise<void> => {

@@ -33,7 +33,7 @@ export function PlaceDialog(props: { paper: Paper; onClose: () => void; onPlaced
         const parts = x.last.folder.split('/')
         setOpen(new Set(parts.map((_, i) => parts.slice(0, i + 1).join('/')).slice(0, -1)))
       }
-    }, (e) => toast(errText(e)))
+    }, (e) => toast.error(errText(e)))
   }, [props.paper.id, toast])
   useEffect(() => {
     if (root) void api.cnTree(root).then(setTree)
@@ -64,7 +64,7 @@ export function PlaceDialog(props: { paper: Paper; onClose: () => void; onPlaced
       props.onPlaced()
       props.onClose()
     } catch (e) {
-      toast(errText(e))
+      toast.error(errText(e))
       setBusy(false)
     }
   }

@@ -41,7 +41,7 @@ export function useMember() {
       await f()
       return true
     } catch (e) {
-      toast(errText(e))
+      toast.error(errText(e))
       return false
     } finally {
       setBusy(null)

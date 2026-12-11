@@ -2,6 +2,7 @@ import { uiLocale } from '@shared/i18n'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { t } from '@shared/i18n'
 import { kbd, ON_WIN } from '@shared/kbd'
+import { showToast, ToastHost } from '@cn/design/toast'
 
 // 通用小组件：分段控件、开关、toast、骨架、空状态
 
@@ -74,46 +75,32 @@ export function Kbd(props: { children: ReactNode }) {
   return <kbd className="kbd">{ON_WIN && props.children === '⌘' ? 'Ctrl' : props.children}</kbd>
 }
 
-interface ToastItem {
-  id: number
-  text: string
-  action?: { label: string; run: () => void }
-}
+type ToastAct = { label: string; run: () => void }
+/** 弹一条提示；.error 是出错的（红色叉、读屏马上念） */
+export type ToastFn = ((text: string, action?: ToastAct) => void) & { error(text: string, action?: ToastAct): void }
 
-const ToastCtx = createContext<(text: string, action?: ToastItem['action']) => void>(() => {})
+const say = (tone: 'ok' | 'error' | 'none') => (text: string, action?: ToastAct) =>
+  void showToast({ testId: 'toast', className: 'toast', tone, icon: tone === 'none' ? null : undefined, text, nonce: Date.now(), ms: action ? 6000 : 4000, actions: action ? [{ label: action.label, run: action.run }] : [] })
+const toastFn: ToastFn = Object.assign(say('none'), { error: say('error') })
+const ToastCtx = createContext<ToastFn>(toastFn)
 
+/**
+ * 提示（2026-12-10 偏好「提示弹在左栏底部」，task-ga8e5）：和画布笔记、画布今日、画布订阅同一份（@cn/design/toast），
+ * 弹在左栏最下面（文献库的侧栏在底下那块「会员 / 自带 Key」上面；阅读页的左栏；设置、首次引导的左栏），往上叠；4 秒收起，带按钮 6 秒，鼠标停在上面不计时
+ */
 export function ToastProvider(props: { children: ReactNode }) {
-  const [t_, setT] = useState<ToastItem | null>(null)
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const show = useCallback((text: string, action?: ToastItem['action']) => {
-    if (timer.current) clearTimeout(timer.current)
-    setT({ id: Date.now(), text, action })
-    timer.current = setTimeout(() => setT(null), 4000)
-  }, [])
   return (
-    <ToastCtx.Provider value={show}>
+    <ToastCtx.Provider value={toastFn}>
       {props.children}
-      {t_ && (
-        <div className="toast" role="status" key={t_.id}>
-          <span>{t_.text}</span>
-          {t_.action && (
-            <button
-              className="text-btn"
-              onClick={() => {
-                t_.action!.run()
-                setT(null)
-              }}
-            >
-              {t_.action.label}
-            </button>
-          )}
-        </div>
-      )}
+      <ToastHost
+        closeLabel={t('关闭')}
+        place={[{ side: '.col-left' }, { side: 'aside.set-nav' }, { side: 'aside.onb-side' }, { side: 'aside.sb', floor: '.sb-foot' }]}
+      />
     </ToastCtx.Provider>
   )
 }
 
-export function useToast(): (text: string, action?: ToastItem['action']) => void {
+export function useToast(): ToastFn {
   return useContext(ToastCtx)
 }
 

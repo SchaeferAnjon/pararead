@@ -462,7 +462,8 @@ export interface SweptTemp {
   size: number
 }
 
-function alive(pid: number): boolean {
+/** 这个进程还在不在（自己算在；EPERM：在，只是不归我们管） */
+export function processAlive(pid: number): boolean {
   if (pid === process.pid) return true
   try {
     process.kill(pid, 0)
@@ -486,8 +487,9 @@ export interface SweepOptions {
 }
 
 const pad = (n: number) => String(n).padStart(2, '0')
-const dayOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-const timeOf = (d: Date) => `${dayOf(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+/** 回收处的日期文件夹名（回收/<日期>/）、记录.txt 每行开头的时间：都是本地时间 */
+export const dayOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+export const timeOf = (d: Date) => `${dayOf(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
 
 /**
  * 打开库时：上次崩溃、断电留下的临时文件挪进回收处（不删，`回收/<日期>/<原来的文件夹>/`，去掉开头的点，访达里看得见），
@@ -532,7 +534,7 @@ export async function sweepTemps(root: string, o: SweepOptions = {}): Promise<Sw
     }
     const age = now - st.mtimeMs
     if (age < minAge) continue
-    if (alive(Number(m[2])) && age < aliveAge) continue
+    if (processAlive(Number(m[2])) && age < aliveAge) continue
     const relDir = relative(root, dirname(p))
     const targetAbs = join(dirname(p), m[1]!)
     const targetExists = await stat(targetAbs).then(() => true, (e: unknown) => (isENOENT(e) ? false : Promise.reject(e)))

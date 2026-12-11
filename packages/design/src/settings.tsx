@@ -6,6 +6,7 @@
  * 不碰各软件的翻译：给人看的字都从参数进来。
  */
 import { createContext, Fragment, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { Toast } from './toast'
 import { applyGlass, GLASS_DEFAULT, GLASS_MAX, GLASS_MIN } from './glass'
 import { Codicon } from './index'
 
@@ -49,17 +50,17 @@ export interface SettingsShellProps {
   navBody?: ReactNode
   /** 要翻到、闪一下的那一行（data-row）；seq 变了就再闪一次 */
   focus?: { row: string; seq: number } | null
-  /** 软件这会儿说的话：设置开着时（弹窗盖住了底栏）在设置底下的提示条里说 */
-  appNotice?: string | null
   /** 右边这一页：页头（PageHead）和内容 */
   children: ReactNode
 }
 
 export function SettingsShell(props: SettingsShellProps) {
   const body = useRef<HTMLDivElement>(null)
-  /** 底下的提示条：一句说这次改了会怎样，带「撤回」，4 秒后收起（鼠标停在上面不计时） */
+  /**
+   * 提示：一句说这次改了会怎样，带「撤销」，4.2 秒后收起（鼠标停在上面不计时）。2026-12-10 起和全软件的提示同一份（@cn/design/toast），
+   * 弹在设置左栏最下面（设置是中间的标签时在软件左栏最下面）；设置关了跟着收起
+   */
   const [toast, setToast] = useState<{ text: string; ok: boolean; undo?: () => void; act?: { label: string; run(): void }; seq: number } | null>(null)
-  const [toastHover, setToastHover] = useState(false)
   const savedText = props.text.saved
   const said = useMemo<Said>(
     () => ({
@@ -69,14 +70,6 @@ export function SettingsShell(props: SettingsShellProps) {
     }),
     [savedText],
   )
-  useEffect(() => {
-    if (!toast || toastHover) return
-    const t = setTimeout(() => setToast(null), 4200)
-    return () => clearTimeout(t)
-  }, [toast, toastHover])
-  useEffect(() => {
-    if (props.appNotice) said.say(props.appNotice)
-  }, [props.appNotice])
 
   useEffect(() => {
     if (props.asTab) return
@@ -158,38 +151,20 @@ export function SettingsShell(props: SettingsShellProps) {
           <div className="set-body" ref={body}>
             {props.children}
           </div>
-          <div className={'sa-toast' + (toast ? ' show' : '') + (toast?.undo || toast?.act ? ' with-act' : '')} role="status" data-testid="settings-toast" onMouseEnter={() => setToastHover(true)} onMouseLeave={() => setToastHover(false)}>
-            {toast && (
-              <>
-                <Codicon name={toast.ok ? 'pass-filled' : 'info'} size={14} className={toast.ok ? 'ok' : undefined} />
-                <span>{toast.text}</span>
-                {toast.act && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      toast.act!.run()
-                      setToast(null)
-                      setToastHover(false)
-                    }}
-                  >
-                    {toast.act.label}
-                  </button>
-                )}
-                {toast.undo && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      toast.undo!()
-                      setToast(null)
-                      setToastHover(false)
-                    }}
-                  >
-                    {T.undo}
-                  </button>
-                )}
-              </>
-            )}
-          </div>
+          {toast && (
+            <Toast
+              slot="settings"
+              testId="settings-toast"
+              className="sa-toast"
+              tone={toast.ok ? 'ok' : 'info'}
+              text={toast.text}
+              nonce={toast.seq}
+              ms={4200}
+              // 收起的是这一句才清（到点收起和刚来的新一句撞在一起时，别把新的也清掉）
+              onClose={() => setToast((t) => (t?.seq === toast.seq ? null : t))}
+              actions={[...(toast.act ? [{ label: toast.act.label, run: toast.act.run }] : []), ...(toast.undo ? [{ label: T.undo, icon: 'discard' as const, run: toast.undo }] : [])]}
+            />
+          )}
         </div>
       </div>
     </SaidContext.Provider>

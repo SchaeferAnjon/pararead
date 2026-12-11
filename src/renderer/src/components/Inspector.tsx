@@ -51,7 +51,7 @@ function One(props: { paper: Paper; settings: SettingsView; folders: Folder[]; o
       const r = await api.attachPdf(p.id, path)
       if (r) toast(t('补上了 PDF，正在重排'))
     } catch (e) {
-      toast(t('没补上：{0}', errText(e)))
+      toast.error(t('没补上：{0}', errText(e)))
     } finally {
       setAttaching(false)
     }

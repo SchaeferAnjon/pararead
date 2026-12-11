@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { copyFile, lstat, mkdir, open, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative } from 'node:path'
-import { atomicWrite, atomicWriteSync, finishTemp, RECYCLE_DIR, TEMP_GLOB, tempPathFor, unlinkTemp } from '@cn/atomic'
+import { atomicAppend, atomicWrite, atomicWriteSync, dayOf, finishTemp, processAlive, RECYCLE_DIR, TEMP_GLOB, TEMP_RE, tempPathFor, timeOf, unlinkTemp } from '@cn/atomic'
 import { conflictCopyName, conflictInkPath, type ConflictKind, type ConflictRecord, conflictRecordPath, deviceOfAuthor, inkId, isoLocal, isStateFile, mergeForSync, noteOfInk, mergeStateFile, mergeVaultText, printConflict, READ_AT_FILE, syncCopyName } from '@cn/format'
 import { APP_DIRS, APP_FILE_NAMES, isHiddenPath } from '@cn/format/app-files'
 import { descendants, NET_IDLE_MS, type NetCounters, type NetStall, NetWatch, parseNettop, REMOTE_WAIT_MS } from './net-watch'
@@ -625,7 +625,7 @@ const NO_OBJECT = /^0+$/
  *
  * 1. 先把现在的样子都记下来，什么都不丢：卡住时的工作区（含没提交的）拍成一次提交，连同卡住时的 HEAD、同步前（orig-head）、
  *    远程那头（onto）记进 refs/canvas-notes/recover-<时间>/ 下面，用 git log 这几个名字随时找得回来（同步成功后只留最近 3 次，pruneBackups；
- *    0.5.16 及以前记的叫 stuck-<时间>，不自动清）。
+ *    0.5.16 及以前记的叫 stuck-<时间>，打开库时打包进回收处再清，packOldBackups）。
  * 2. 以同步前（orig-head）为底，看卡住期间（rebase 最后做成的那一步 → 现在的工作区）每个变了的文件：
  *    - 不见了（删了、没写出来）、内容是历史里某一版或某一版的开头（rebase 写出来的、写了一半的）、还在冲突里的：用同步前那份；
  *    - 真改了的：同步前那份和卡住时看到的一样就用改了的，不一样就三方合（底是卡住时看到的那份），合不上的同步前那份留在原处、
@@ -2094,7 +2094,7 @@ export const KEEP_BACKUPS = 3
 
 /**
  * 清掉更早的备份记录：只清这一版自己留的 recover-<时间>，按名字里的时间留最近 KEEP_BACKUPS 次。
- * 以前版本留的 stuck-<时间>（用户库里 384 个）不在这里清，等用户定
+ * 以前版本留的 stuck-<时间>（用户库里 384 个）不在这里清：打开库时先打包进回收处再清（packOldBackups）
  */
 export async function pruneBackups(dir: string, keep = KEEP_BACKUPS): Promise<number> {
   const refs = (await git(dir, ['for-each-ref', '--format=%(refname)', 'refs/canvas-notes/'])).trim().split('\n').filter(Boolean)
@@ -2113,15 +2113,170 @@ export async function pruneBackups(dir: string, keep = KEEP_BACKUPS): Promise<nu
  * 备一份整个库的历史（设置 › Git和同步「每天备份一份到」）：git bundle 打成一个文件，先写临时文件再换名，
  * 写到一半断了也不坏上一份。要找回时 git clone 这个文件就是一个完整的库
  */
-export async function bundle(dir: string, file: string): Promise<void> {
+export function bundle(dir: string, file: string): Promise<void> {
+  return bundleTo(dir, file, ['--all'])
+}
+
+/**
+ * git bundle 打进 file：先写临时文件，check（拿临时文件核对，不对就抛）过了才换名，写到一半断了、核对不过都不留半截。
+ * revs 是 bundle create 的参数；input 给了就加 --stdin、从标准输入读（几百个记号名不挤在命令行上）
+ */
+/** git bundle 的每一步（打包、verify、list-heads）都可能读整个包：大库、机器很忙时都给 10 分钟（默认的 30 秒在负载 150 时 list-heads 也会被杀） */
+const BUNDLE_MS = 10 * 60_000
+
+async function bundleTo(dir: string, file: string, revs: string[], input?: string, check?: (tmp: string) => Promise<void>): Promise<void> {
   const tmp = tempPathFor(file)
   try {
-    await git(dir, ['bundle', 'create', tmp, '--all'], { timeoutMs: 10 * 60_000 })
+    await git(dir, ['bundle', 'create', tmp, ...revs, ...(input === undefined ? [] : ['--stdin'])], { timeoutMs: BUNDLE_MS, ...(input === undefined ? {} : { input }) })
+    await check?.(tmp)
   } catch (e) {
     await unlinkTemp(tmp)
     throw e
   }
   await finishTemp(tmp, file)
+}
+
+/** 0.5.16 及以前「修回同步前」留的备份记号（refs/canvas-notes/stuck-<时间>/orig、worktree、head、onto），从来不清 */
+export const OLD_BACKUP_PREFIX = 'refs/canvas-notes/stuck-'
+/** 打包进回收处的文件名（回收/<日期>/ 下面）：bundle 装只有记号指着的提交；已在分支历史里的那些记号名和提交号另写文本文件 */
+export const OLD_BACKUP_BUNDLE = '旧版同步备份记号.bundle'
+export const OLD_BACKUP_LIST = '旧版同步备份记号-已在分支历史里.txt'
+
+export interface PackedOldBackups {
+  /** 一共几个 stuck-* 记号 */
+  refs: number
+  /** 装进 bundle 的几个、写进文本文件的几个（两样加起来等于 refs） */
+  bundled: number
+  listed: number
+  /** 相对库根目录；没有要装的就是 null */
+  bundle: string | null
+  list: string | null
+  /** 删掉了几个；删的时候被别的进程动过、没删的记号名 */
+  deleted: number
+  kept: string[]
+}
+
+/** 同一个库的打包同一时间只跑一个（换库又换回来时前一次还没完） */
+const packing = new Map<string, Promise<PackedOldBackups | null>>()
+
+/**
+ * 打开库时收拾以前版本留的 stuck-* 记号（用户库里攒了 384 个）：先打包进回收处，核对通过再清。没有就什么都不做，返回 null。
+ * 1. 记下每个记号指着哪个提交。指的提交已在现在分支（HEAD）历史里的，bundle 装不进去（它只装 HEAD 以外的东西），
+ *    「记号名 → 提交号」写进 OLD_BACKUP_LIST（git update-ref --stdin 能直接读的 create 行）；别的装进 OLD_BACKUP_BUNDLE。
+ *    两个文件放在 回收/<日期>/，同名的已经在、里面的记号都还在（上次被杀在半路）就盖掉，不然另起名（-2、-3）。
+ * 2. 核对：git bundle verify 过、list-heads 正好是要装的那些（名字、提交号都对），文本文件读回来正好是另外那些，两边加起来等于记号总数。
+ * 3. 回收/记录.txt 记一行：哪天、多少个、文件名、怎么找回（同一行已经有了不再记：上次记完没删就被杀了）。
+ * 4. update-ref --stdin 带旧值删（一次全删）；有的已经被别的进程动过、整批删不了时一个一个删，动过的那个留着。
+ * 任何一步出错就抛，一个都不删，下次打开再来一遍。不跑 gc、不动对象库
+ */
+export function packOldBackups(dir: string, now = new Date()): Promise<PackedOldBackups | null> {
+  const run = packing.get(dir) ?? packOldBackupsNow(dir, now).finally(() => packing.delete(dir))
+  packing.set(dir, run)
+  return run
+}
+
+async function packOldBackupsNow(dir: string, now: Date): Promise<PackedOldBackups | null> {
+  const refs = new Map<string, string>()
+  for (const line of (await git(dir, ['for-each-ref', '--format=%(objectname) %(refname)', 'refs/canvas-notes/'])).split('\n')) {
+    const [sha, ref] = [line.slice(0, line.indexOf(' ')), line.slice(line.indexOf(' ') + 1)]
+    if (ref.startsWith(OLD_BACKUP_PREFIX)) refs.set(ref, sha)
+  }
+  if (!refs.size) return null
+  const head = await revParse(dir, 'HEAD')
+  const merged = new Set(head ? (await git(dir, ['for-each-ref', '--merged', head, '--format=%(refname)', 'refs/canvas-notes/'])).split('\n').filter((r) => refs.has(r)) : [])
+  const listed = [...refs].filter(([r]) => merged.has(r))
+  const bundled = new Map([...refs].filter(([r]) => !merged.has(r)))
+
+  // 回收处不进提交、不同步
+  await ensureExcludes(dir)
+  const recycle = join(dir, RECYCLE_DIR)
+  const day = join(recycle, dayOf(now))
+  await mkdir(day, { recursive: true })
+  await dropDeadTemps(recycle)
+  const [bundleFile, listFile] = await freeOldBackupNames(dir, day, refs)
+  const rel = (abs: string) => relative(dir, abs).split('\\').join('/')
+
+  if (listed.length) {
+    await atomicWrite(listFile, listed.map(([r, sha]) => `create ${r} ${sha}\n`).join(''))
+    const back = parseRefLines(await readFile(listFile, 'utf8'), 'list')
+    if (!sameRefs(back, new Map(listed))) throw new GitError(`${rel(listFile)} 读回来和记号对不上`, [], '')
+  }
+  if (bundled.size)
+    await bundleTo(dir, bundleFile, head ? [`^${head}`] : [], [...bundled.keys()].join('\n') + '\n', async (tmp) => {
+      await git(dir, ['bundle', 'verify', '--quiet', tmp], { timeoutMs: BUNDLE_MS })
+      const heads = parseRefLines(await git(dir, ['bundle', 'list-heads', tmp], { timeoutMs: BUNDLE_MS }), 'heads')
+      if (!sameRefs(heads, bundled)) throw new GitError(`打包出的 bundle 里有 ${heads.size} 个记号，该有 ${bundled.size} 个（或提交号不对）`, [], '')
+    })
+  if (bundled.size + listed.length !== refs.size) throw new GitError('打包的记号数和记号总数对不上', [], '')
+
+  const where = [bundled.size ? `${rel(bundleFile)}（${bundled.size} 个）` : '', listed.length ? `${rel(listFile)}（${listed.length} 个，指的提交已在分支历史里）` : ''].filter(Boolean).join('、')
+  const how = [bundled.size ? `git fetch "${rel(bundleFile)}" "refs/canvas-notes/*:refs/canvas-notes/*"` : '', listed.length ? `git update-ref --stdin < "${rel(listFile)}"` : ''].filter(Boolean).join('；')
+  const say = `旧版（0.5.16 及以前）同步留下的 ${refs.size} 个备份记号 ${OLD_BACKUP_PREFIX}* 已打包到 ${where}，核对无误后从库里清掉；恢复：在库文件夹里运行 ${how}\n`
+  const log = join(recycle, '记录.txt')
+  const was = await readFile(log, 'utf8').catch((e: unknown) => ((e as NodeJS.ErrnoException).code === 'ENOENT' ? '' : Promise.reject(e)))
+  if (!was.split('\n').some((l) => l.endsWith(say.trimEnd()))) await atomicAppend(log, `${timeOf(now)} ${say}`)
+
+  const del = [...refs].map(([r, sha]) => `delete ${r} ${sha}`)
+  const kept: string[] = []
+  try {
+    await git(dir, ['update-ref', '--stdin'], { input: del.join('\n') + '\n' })
+  } catch (e) {
+    if (!(e instanceof GitError)) throw e
+    // 整批是一个事务，有一个被动过（指向变了、正被锁着）就一个都没删：一个一个删，动过的那个留着
+    for (const [r, sha] of refs)
+      await git(dir, ['update-ref', '-d', r, sha]).catch((e2: unknown) => (e2 instanceof GitError ? void kept.push(r) : Promise.reject(e2)))
+  }
+  return { refs: refs.size, bundled: bundled.size, listed: listed.length, bundle: bundled.size ? rel(bundleFile) : null, list: listed.length ? rel(listFile) : null, deleted: refs.size - kept.length, kept }
+}
+
+/** 「<提交号> <记号名>」（list-heads）或「create <记号名> <提交号>」（文本文件）一行一个 */
+function parseRefLines(text: string, kind: 'heads' | 'list'): Map<string, string> {
+  const out = new Map<string, string>()
+  for (const line of text.split('\n').filter(Boolean)) {
+    const m = kind === 'heads' ? /^([0-9a-f]{40,64}) (\S+)$/.exec(line) : /^create (\S+) ([0-9a-f]{40,64})$/.exec(line)
+    if (!m) throw new GitError(`读不懂这一行：${line}`, [], '')
+    const [ref, sha] = kind === 'heads' ? [m[2]!, m[1]!] : [m[1]!, m[2]!]
+    out.set(ref, sha)
+  }
+  return out
+}
+
+const sameRefs = (a: Map<string, string>, b: Map<string, string>) => a.size === b.size && [...b].every(([r, sha]) => a.get(r) === sha)
+
+/**
+ * 回收/<日期>/ 下用哪对名字：同名的不在，或者在、里面的记号都还在、指的提交没变（上次打包完没来得及删就被杀了：盖掉，结果一样）；
+ * 不然（上次删了一部分，那份装着已经删掉的记号，盖掉就找不回了）另起名 -2、-3…
+ */
+async function freeOldBackupNames(dir: string, day: string, refs: Map<string, string>): Promise<[string, string]> {
+  const covered = async (bundleFile: string, listFile: string) => {
+    if (existsSync(bundleFile)) {
+      const heads = await git(dir, ['bundle', 'list-heads', bundleFile], { timeoutMs: BUNDLE_MS }).then((t) => parseRefLines(t, 'heads')).catch(() => null)
+      if (!heads || [...heads].some(([r, sha]) => refs.get(r) !== sha)) return false
+    }
+    if (existsSync(listFile)) {
+      const list = await readFile(listFile, 'utf8').then((t) => parseRefLines(t, 'list')).catch(() => null)
+      if (!list || [...list].some(([r, sha]) => refs.get(r) !== sha)) return false
+    }
+    return true
+  }
+  for (let n = 1; ; n++) {
+    const tag = n === 1 ? '' : `-${n}`
+    const pair: [string, string] = [join(day, OLD_BACKUP_BUNDLE.replace(/\.bundle$/, `${tag}.bundle`)), join(day, OLD_BACKUP_LIST.replace(/\.txt$/, `${tag}.txt`))]
+    if (await covered(...pair)) return pair
+  }
+}
+
+/** 回收处里以前打包被杀在半路留下的临时文件（写它的进程已经不在）：只是半截，删掉 */
+async function dropDeadTemps(recycle: string) {
+  const ours = new Set([OLD_BACKUP_BUNDLE, OLD_BACKUP_LIST].map((n) => n.replace(/\.(bundle|txt)$/, '')))
+  for (const d of await readdir(recycle, { withFileTypes: true })) {
+    if (!d.isDirectory()) continue
+    for (const f of await readdir(join(recycle, d.name))) {
+      const m = TEMP_RE.exec(f)
+      if (!m || ![...ours].some((o) => m[1]!.startsWith(o)) || processAlive(Number(m[2]))) continue
+      await unlinkTemp(join(recycle, d.name, f))
+    }
+  }
 }
 
 async function revParse(dir: string, ref: string): Promise<string | null> {
@@ -2159,7 +2314,7 @@ async function commitPathsNow(dir: string, paths: string[], message: string): Pr
 }
 
 export interface RevertOptions {
-  /** 提交说明（不给是「撤回」+ 原来那次的说明，比如「撤回AI：加一行」） */
+  /** 提交说明（不给是「撤销」+ 原来那次的说明，比如「撤销AI：加一行」） */
   message?: string
   /**
    * 按行合不了的文件再试一次：base 是要撤回的那次提交里的样子，ours 是现在的，theirs 是那次提交之前的；
@@ -2187,7 +2342,7 @@ async function revertNow(dir: string, hash: string, o: RevertOptions): Promise<s
     }
     return new Error(o.conflict?.(files) ?? '无法撤销：之后这几处又被修改过，需要手动处理。')
   }
-  // 不给说明：用中文「撤回」接上原来那次的说明（AI、剪藏、导入、视频的撤回都走这里；git 自己的是英文「Revert "…"」）
+  // 不给说明：用中文「撤销」接上原来那次的说明（AI、剪藏、导入、视频的撤回都走这里；git 自己的是英文「Revert "…"」）
   const message = o.message ?? `撤销${(await git(dir, ['log', '-1', '--format=%s', hash])).trim()}`
   try {
     if (!o.resolve) {

@@ -115,7 +115,7 @@ export function Sidebar(props: {
       const ids = JSON.parse(papersJson) as string[]
       await api.setFolders(ids, [fid], [])
       toast(t('已将 {0} 篇添加到「{1}」', ids.length, props.folders.find((x) => x.id === fid)?.name ?? ''))
-    } else if (folderId && folderId !== fid) await api.moveFolder(folderId, fid).catch((er) => toast(errText(er)))
+    } else if (folderId && folderId !== fid) await api.moveFolder(folderId, fid).catch((er) => toast.error(errText(er)))
   }
 
   const folderTree = (parent: string | null, depth: number): React.ReactNode =>

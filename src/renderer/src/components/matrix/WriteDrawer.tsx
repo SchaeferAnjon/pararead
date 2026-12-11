@@ -76,14 +76,14 @@ export function WriteDrawer(props: { v: MatrixView; sel: string[]; label: (id: s
       toast(r.paneOpen ? t('已送进 Word：插在光标处，{0} 处引用交给 Word 插件管', r.cites) : t('已发送到 Word：在 Word 中打开 ParaRead 窗格，点击「插入」'))
     } catch (e) {
       if (errText(e) === 'word-off') setWordOff(true)
-      else toast(errText(e))
+      else toast.error(errText(e))
     }
   }
   const openLatex = async (): Promise<void> => {
     try {
       setLatex(await api.matrixLatex(sid))
     } catch (e) {
-      toast(errText(e))
+      toast.error(errText(e))
     }
   }
 

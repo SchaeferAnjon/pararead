@@ -342,7 +342,7 @@ function Ai({ s, set, setS }: P & { setS: (v: SettingsView) => void }) {
             <button className="icon-btn" title={t('重新检测')} onClick={() => (setCheck(null), findCli(true))}>
               <RefreshCw size={16} />
             </button>
-            <button className="btn" disabled={busy || !cli?.found} onClick={() => void test().catch((e) => toast(errText(e)))}>
+            <button className="btn" disabled={busy || !cli?.found} onClick={() => void test().catch((e) => toast.error(errText(e)))}>
               {busy && <span className="spin spin-12" />}
               {t('验证')}
             </button>
@@ -400,7 +400,7 @@ function Ai({ s, set, setS }: P & { setS: (v: SettingsView) => void }) {
             >
               {reveal ? <EyeOff size={16} /> : <Eye size={16} />}
             </button>
-            <button className="btn" disabled={busy || s.apiKeySource === 'none'} onClick={() => void test().catch((e) => toast(errText(e)))}>
+            <button className="btn" disabled={busy || s.apiKeySource === 'none'} onClick={() => void test().catch((e) => toast.error(errText(e)))}>
               {busy && <span className="spin spin-12" />}
               {t('验证')}
             </button>
@@ -950,7 +950,7 @@ function Sync({ s, set }: P) {
                 try {
                   setSt(await api.syncNow())
                 } catch (e) {
-                  toast(errText(e))
+                  toast.error(errText(e))
                 } finally {
                   setBusy(false)
                 }
@@ -1258,7 +1258,7 @@ function Member({ s, set }: P) {
     try {
       await f()
     } catch (e) {
-      toast(errText(e))
+      toast.error(errText(e))
     } finally {
       setBusy(null)
     }

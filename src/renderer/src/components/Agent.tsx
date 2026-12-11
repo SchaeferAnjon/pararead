@@ -95,7 +95,7 @@ export function AgentPage(props: { project: Project | null; sideHidden: boolean;
         if (e.type === 'ask') setAsk({ callId: String(e.callId), tool: e.tool as Ask['tool'], command: e.command as string | undefined, question: e.question as string | undefined })
         if (e.type === 'error') {
           setThinking(false)
-          toast(t('Agent 出错：{0}', String(e.error)))
+          toast.error(t('Agent 出错：{0}', String(e.error)))
         }
         if (e.type === 'done') {
           setThinking(false)
@@ -146,7 +146,7 @@ export function AgentPage(props: { project: Project | null; sideHidden: boolean;
     try {
       await api.agentSend(p.id, id, text)
     } catch (e) {
-      toast(errText(e))
+      toast.error(errText(e))
       setRunning((r) => {
         const n = new Set(r)
         n.delete(id!)
@@ -253,7 +253,7 @@ export function AgentPage(props: { project: Project | null; sideHidden: boolean;
                 void api
                   .agentRenameProject(p.id, v)
                   .then(props.onChanged)
-                  .catch((er) => toast(errText(er)))
+                  .catch((er) => toast.error(errText(er)))
               setRenaming(false)
             }}
             onKeyDown={(e) => {
