@@ -19,6 +19,8 @@
     "./ai-error": "./src/ai-error.tsx",
     "./chat-toc": "./src/chat-toc.tsx",
     "./steps": "./src/steps.tsx",
+    "./subagents": "./src/subagents.tsx",
+    "./queued": "./src/queued.tsx",
     "./turns": "./src/turns.tsx",
     "./answer-bar": "./src/answer-bar.tsx",
     "./side/AskBox": "./src/side/AskBox.tsx",

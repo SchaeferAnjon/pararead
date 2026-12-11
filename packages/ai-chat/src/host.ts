@@ -36,8 +36,8 @@ export type ThemeVar = (typeof THEME_VARS)[number]
  * 回答下面那排的按钮图标由宿主随动作交进来（answer-bar 的 AbIcon），不在这张表里。
  */
 export const ICON_NAMES = [
-  'add', 'ai', 'arrow-down', 'arrow-swap', 'arrow-up', 'check', 'chevron-down', 'chevron-right', 'chip', 'close', 'comment', 'comment-discussion',
-  'copy', 'discard', 'edit', 'ellipsis', 'error', 'eye', 'file-code', 'file-media', 'file-pdf', 'file-text', 'git-compare', 'globe', 'layout', 'loading', 'note', 'play',
+  'add', 'ai', 'arrow-down', 'arrow-swap', 'arrow-up', 'check', 'chevron-down', 'chevron-right', 'chip', 'circle-slash', 'close', 'comment', 'comment-discussion',
+  'copy', 'discard', 'edit', 'ellipsis', 'error', 'eye', 'file-code', 'file-media', 'file-pdf', 'file-text', 'git-compare', 'globe', 'history', 'layout', 'loading', 'note', 'play',
   'primitive-square', 'question', 'quote', 'refresh', 'reply', 'settings', 'settings-gear', 'terminal',
 ] as const
 export type IconName = (typeof ICON_NAMES)[number]

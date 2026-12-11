@@ -11,9 +11,12 @@ import { Icon } from '@cn/ai-chat/context'
 import { AiError } from '@cn/ai-chat/ai-error'
 import { AskBox } from '@cn/ai-chat/side/AskBox'
 import { EngineLogo } from '@cn/ai-chat/engine-logo'
+import { SubAgentBar } from '@cn/ai-chat/subagents'
+import type { SubAgent } from '@cn/ai-engines/shared'
 import type { ChatEngine, ChatPick, StepView } from '@cn/ai-chat/host'
 import type { Material } from '@cn/ai-chat/materials'
 import { splitFollowups } from '@shared/followups'
+import { stepLabel } from '@shared/steps'
 import type { ChatBox, ChatMessage, ChatMeta, Concept, Paper, SettingsView } from '@shared/types'
 import { api, errText } from '../api'
 import { loadPasted, onPastedLoaded, setOwnLogo } from '../lib/aiChatHost'
@@ -71,41 +74,9 @@ function sepLabel(at: number): string {
 
 const short = (t_: string): string => (t_.length > 28 ? t_.slice(0, 28) + '…' : t_)
 
-/** 命令行自己的一步（全能模式下跑命令、读写文件、上网）写成一行人话 */
+/** 命令行自己的一步（全能模式下跑命令、读写文件、上网）写成一行人话（说法在 @shared/steps，子 Agent 条也用它） */
 function stepView(s: NonNullable<ChatMeta['steps']>[number]): StepView {
-  const str = (k: string): string => (typeof s.input[k] === 'string' ? (s.input[k] as string) : '')
-  const cut = (x: string, n = 40): string => {
-    const one = x.replace(/\s+/g, ' ').trim()
-    return one.length > n ? one.slice(0, n) + '…' : one
-  }
-  const tail = (p: string): string => (p.length > 44 ? '…' + p.slice(-43) : p)
-  const view = ((): { label: string; code?: string } => {
-    switch (s.tool) {
-      case 'Bash':
-        return { label: t('运行命令'), code: cut(str('command')) }
-      case 'Read':
-        return { label: t('读'), code: tail(str('file_path')) }
-      case 'Write':
-        return { label: t('写'), code: tail(str('file_path')) }
-      case 'Edit':
-      case 'MultiEdit':
-        return { label: t('改'), code: tail(str('file_path')) }
-      case 'Glob':
-        return { label: t('查找文件'), code: cut(str('pattern')) }
-      case 'Grep':
-        return { label: t('搜「{0}」', cut(str('pattern'), 24)) }
-      case 'WebSearch':
-        return { label: t('联网搜索「{0}」', cut(str('query'), 24)) }
-      case 'WebFetch':
-        return { label: t('读网页'), code: cut(str('url')) }
-      case 'Task':
-      case 'Agent':
-        return { label: t('开子 Agent：{0}', cut(str('description') || str('prompt'), 24)) }
-      default:
-        return { label: t('用 {0}', s.tool) }
-    }
-  })()
-  return { id: s.id, ...view, status: s.status, ...(s.detail ? { detail: s.detail } : {}) }
+  return { id: s.id, ...stepLabel(s.tool, s.input), status: s.status, ...(s.detail ? { detail: s.detail } : {}) }
 }
 
 // 右栏 AI 问答（2026-11-23 起照画布笔记读 PDF 的对话）：输入框底下一键切谁来答 · 模型 · effort，贴多张图（字里 ①② 是位置），
@@ -183,6 +154,27 @@ export function ChatPanel(props: {
 
   function go(a: Ask): void {
     const reqId = 'c' + Date.now() + Math.random().toString(36).slice(2, 6)
+    const off = watch(reqId)
+    api
+      .chatAsk(reqId, paperId, { content: a.content, quote: a.quote, mats: a.mats, crop: a.crop, box: a.box, context: a.context, paperIds: a.paperIds, pick: a.pick })
+      .then((r) => {
+        if ('borrow' in r) {
+          off()
+          setLive(null)
+          setBorrow({ id: r.borrow, ask: a })
+          return
+        }
+        setMsgs((m) => [...m, r.user])
+      })
+      .catch((e: unknown) => {
+        off()
+        setLive(null)
+        toast.error(errText(e))
+      })
+  }
+
+  /** 这一问（或子 Agent 做完以后主 Agent 自己接着说的那一轮）边生成边显示：字、想的、步骤照 reqId 来，答完重读对话 */
+  function watch(reqId: string): () => void {
     const st: Live = { reqId, text: '', reasoning: '', steps: [] }
     setLive({ ...st })
     fol.follow()
@@ -203,23 +195,21 @@ export function ChatPanel(props: {
       }
       setLive({ ...st, steps: [...st.steps] })
     })
-    api
-      .chatAsk(reqId, paperId, { content: a.content, quote: a.quote, mats: a.mats, crop: a.crop, box: a.box, context: a.context, paperIds: a.paperIds, pick: a.pick })
-      .then((r) => {
-        if ('borrow' in r) {
-          off()
-          setLive(null)
-          setBorrow({ id: r.borrow, ask: a })
-          return
-        }
-        setMsgs((m) => [...m, r.user])
-      })
-      .catch((e: unknown) => {
-        off()
-        setLive(null)
-        toast.error(errText(e))
-      })
+    return off
   }
+
+  // 这篇论文的对话派出去的子 Agent（task-wejy8，输入框正上方那一条）；做完以后主 Agent 自己接着说的那一轮照一问的样子显示
+  const [agents, setAgents] = useState<SubAgent[]>([])
+  useEffect(() => {
+    let on = true
+    void api.chatAgents(paperId).then((l) => on && setAgents(l))
+    const off = api.onChatAgents((e) => e.key === `paper:${paperId}` && setAgents(e.list))
+    return () => {
+      on = false
+      off()
+    }
+  }, [paperId])
+  useEffect(() => api.onChatLater((e) => void (e.paperId === paperId && !live && watch(e.reqId))), [paperId, !!live])
 
   /** 发一问：输入框里的字和材料，读论文时带过来的那段 / 框的那块 */
   function send(raw?: string): void {
@@ -523,13 +513,11 @@ export function ChatPanel(props: {
           // 全能模式只对本机命令行起作用（ParaRead 的 Key 那几家只聊天）：别的家灰着
           omni={{
             ...cp.omni,
-            // 灰着时也写「关着」那一句，不写开着能做什么
             // 设置里那家是本机 Claude Code 时（engine 是 'pararead'、route 是 cli）也能开：0.2.0 只认画布笔记那几家的 id，拨不开
+            // 能做什么写在悬停提示里，开关后面不跟一句（task-wejy8，三个开关一排以后和画布笔记同样）
             on: cp.omni.on && canOmni,
             off: cp.omni.off || !canOmni,
             say: {
-              on: t('可读写本机文件、运行命令、联网'),
-              off: t('关着：只回答，不动手'),
               disabled: t('只有本机命令行（Claude Code、Codex 这些）能动手；{0}只回答', engineLabel),
               tip: t('打开：与在终端中使用{0}相同，AI 可在研究项目文件夹中读写文件、运行命令、联网搜索，不中途确认。\n关闭：只回答，不读写文件、不运行命令。\n只对本机命令行有效。', cp.omni.engine)
             }
@@ -537,7 +525,22 @@ export function ChatPanel(props: {
           running={running}
           sendDisabled={!c.text.trim() && !c.mats.length && !a}
           onSend={() => send()}
-          onStop={() => live && void api.aiAbort(live.reqId)}
+          onStop={() => live && void (live.reqId.startsWith('later-') ? api.chatLaterStop(paperId) : api.aiAbort(live.reqId))}
+          agents={
+            agents.length > 0 ? (
+              <SubAgentBar
+                agents={agents}
+                onStop={(id) => void api.chatAgentStop(paperId, id)}
+                onRerun={(id) =>
+                  void api.chatAgentRerun(paperId, id).then((text) => {
+                    if (text && !live) send(text)
+                  })
+                }
+                onOpen={(path) => void api.reveal(path)}
+                onClear={() => void api.chatAgentsClear(paperId)}
+              />
+            ) : null
+          }
           onNotice={notice}
           list={listRef}
           onKeyDown={(e) => {

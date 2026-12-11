@@ -32,3 +32,7 @@ export * from './follow'
 export * from './greeting'
 // AI 对话顶上「看得到」那一行（画布笔记、ParaRead、画布今日）
 export * from './seen'
+// 输入框正上方那一条：这段对话派出去的子 Agent（画布笔记右栏、读 PDF、ParaRead）
+export * from './subagents'
+// 输入框里排着的几问（答着的时候又发的）
+export * from './queued'

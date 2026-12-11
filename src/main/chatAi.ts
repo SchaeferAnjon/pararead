@@ -6,9 +6,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { WebContents } from 'electron'
-import type { Engine, EngineImage, EngineStep } from '@cn/ai-engines'
+import type { AgentBook, Engine, EngineImage, EngineLater, EngineStep } from '@cn/ai-engines'
 import { checkMaterials, imageNames, type Material, PASTED_NAME, withMaterials } from '@cn/ai-chat/materials'
-import { type ApiId, canSeeImages, type EngineId, fitPick, pickLabel, type ModelOption } from '@cn/ai-engines/shared'
+import { type ApiId, BG_AGENT_RULE, canSeeImages, type EngineId, fitPick, pickLabel, type ModelOption } from '@cn/ai-engines/shared'
 import { asksFormula, formulaImagesNote, formulaList, type MdFormulaImage, pickFormulaImages } from '@cn/format'
 import { t } from '../shared/i18n'
 import { providerOf } from '../shared/providers'
@@ -52,7 +52,12 @@ export interface ChatAiDeps {
   models(id: string): ModelOption[]
   /** 这一家要 Key、ParaRead 自己没有、画布笔记有：先问「用画布笔记那把？」 */
   needBorrow(id: string): ApiId | null
+  /** 每篇论文的对话派过的子 Agent（task-wejy8，和画布笔记同一本 @cn/ai-engines agentBook） */
+  agents: AgentBook
 }
+
+/** 这篇论文的对话在子 Agent 清单里的 key */
+export const paperAgentKey = (paperId: string): string => `paper:${paperId}`
 
 /** 给命令行的全文最多多少字（一篇论文通常两三万字，书和综述截一下） */
 const FULL_CHARS = 200_000
@@ -210,6 +215,37 @@ export function makeChatAi(c: Ctx, deps: ChatAiDeps) {
     return cf.provider === 'member' ? t('ParaRead 会员') : `${providerOf(cf.provider).name} · ${cf.model}`
   }
 
+  /**
+   * 后台子 Agent（task-wejy8）：清单记在这篇论文的对话上；子 Agent 做完以后主 Agent 自己接着说的那一轮照一问的样子流到界面
+   * （先发 chat:later 说开始了，字和步骤走 ai:stream），答完记进对话
+   */
+  function laterFor(wc: WebContents, paperId: string, id: string, label: () => string): EngineLater {
+    return deps.agents.later(paperAgentKey(paperId), deps.engine(id), () => {
+      const reqId = `later-${newId()}`
+      const steps: EngineStep[] = []
+      let text = ''
+      if (!wc.isDestroyed()) wc.send('chat:later', { paperId, reqId })
+      return {
+        onText: (delta) => {
+          text += delta
+          send(wc, { reqId, delta })
+        },
+        onStep: (st) => {
+          const i = steps.findIndex((x) => x.id === st.id)
+          if (i >= 0) steps[i] = st
+          else steps.push(st)
+          send(wc, { reqId, step: st })
+        },
+        done: (r) => {
+          const content = (r.text || text).replace(/\n{3,}/g, '\n\n')
+          addChat(db, { id: newId(), paperId, role: 'assistant', content, quote: null, image: null, createdAt: Date.now(), meta: { pick: { engine: id }, label: label(), ...(steps.length ? { steps } : {}), ...(r.error && !content ? { error: r.error } : {}) } })
+          c.cn.chatChanged(paperId)
+          send(wc, { reqId, done: true })
+        }
+      }
+    })
+  }
+
   /** 画布笔记那十家：共用的引擎跑一问，接着上一轮的会话 */
   async function askEngine(wc: WebContents, reqId: string, paperId: string, req: ChatAskReq, user: ChatMessage): Promise<void> {
     const id = req.pick.engine
@@ -238,7 +274,9 @@ export function makeChatAi(c: Ctx, deps: ChatAiDeps) {
       recap ? `${recap}\n\n` : '',
       fNote ? `${fNote}\n` : '',
       questionOf(req, req.crop ? 1 : 0) || '解释这块',
-      FOLLOWUP_HINT
+      FOLLOWUP_HINT,
+      // 全能模式的 Claude Code：派子 Agent 放后台，这一问马上答完（task-wejy8，和画布笔记同一句）
+      s.omni && id === 'claude' ? `\n${BG_AGENT_RULE}` : ''
     ].join('')
     const system = chatSystem({ title: paper.title, context: t('（全文在第一条消息里）'), truncated: false, lang })
     const steps: EngineStep[] = []
@@ -260,6 +298,7 @@ export function makeChatAi(c: Ctx, deps: ChatAiDeps) {
         images,
         keepSession: true,
         omni: s.omni,
+        later: laterFor(wc, paperId, id, () => label),
         signal: ac.signal,
         onStep: (st) => {
           const i = steps.findIndex((x) => x.id === st.id)

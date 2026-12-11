@@ -316,13 +316,15 @@ export interface AiInputProps {
   above?: ReactNode
   /** 输入框正下面一句：发不出去、排着队时写为什么（「另一段对话在用 AI · 去看看」） */
   below?: ReactNode
+  /** 输入框正上方那一条：这段对话的子 Agent（subagents.tsx 的 SubAgentBar，宿主给；没有子 Agent 时不给） */
+  agents?: ReactNode
   /** 输入框里的字只有预填的（或空着）：PDF 那边按 esc 时据此决定连图一起取消（CN-97） */
   own?: boolean
   /** 上面的消息区：输入框长高（材料一排出来）时，原来停在最底下的跟着贴底，不被切掉一截 */
   list?: RefObject<HTMLElement | null>
-  /** 输入框下面那一行的全能模式开关（AI 对话、读 PDF 有；旁支不放，跟主对话） */
+  /** 输入框下面那一排的全能模式开关（AI 对话、读 PDF 有；旁支不放，跟主对话） */
   omni?: OmniProps | null
-  /** 全能模式上面那一排「记笔记 ·《记进哪篇》▾ ｜ 旁支」（AI 对话记笔记开关，shared/ai-note.ts）；旁支里不放 */
+  /** 同一排前面的「记笔记 ·《记进哪篇》▾ · 旁支」（AI 对话记笔记开关，shared/ai-note.ts）；旁支里不放 */
   note?: NoteLineProps | null
   /**
    * @ 点名文档（@文档胶囊）：打「@几个字」时列哪几篇（最多列 8 篇，已经点了的不再列）；不给就没有 @。
@@ -494,6 +496,7 @@ export function AiInput(p: AiInputProps) {
   }
   return (
     <>
+      {p.agents}
       <div
         ref={root}
         className={'aiin' + (p.className ? ' ' + p.className : '') + (drop ? ' hot' : '') + (p.omni || p.note ? ' with-omni' : '') + (p.disabled ? ' off' : '')}
@@ -615,8 +618,7 @@ export function AiInput(p: AiInputProps) {
         </div>
       </div>
       {p.below}
-      {p.note && <NoteLine {...p.note} />}
-      {p.omni && <OmniLine {...p.omni} />}
+      {(p.note || p.omni) && <SwitchRow note={p.note ?? null} omni={p.omni ?? null} />}
     </>
   )
 }
@@ -662,69 +664,24 @@ function useTightRow() {
   return { ref, tight }
 }
 
-// ---------- 输入框下面、全能模式上面那一排：记笔记开关（2026-11-24 方向 A「开关两颗」，shared/ai-note.ts） ----------
+// ---------- 输入框下面那一排开关：记笔记 ·《记进哪篇》▾ · 旁支 ｜ 全能模式（task-wejy8 用户 559「这三个按钮能放到同一排」） ----------
 
 export interface NoteLineProps {
   /** 主对话记不记 */
   main: boolean
   /** 旁支记不记 */
   side: boolean
-  /** 记进哪篇（名字，不带书名号）；还没定是 null，显示「选一篇」 */
+  /** 记进哪篇（名字，不带书名号）；还没定是 null，显示「选择笔记」 */
   target: string | null
   onMain(): void
   onSide(): void
   /** 点「《记进哪篇》▾」：在 at 下面弹「记进哪篇」 */
   onTarget(at: HTMLElement): void
-  /** 扩展点：没有旁支（MeetCaption 问 AI）时不画右边那颗「旁支」；不给照画 */
+  /** 扩展点：没有旁支（MeetCaption 问 AI）时不画「旁支」那颗；不给照画 */
   noSide?: boolean
   /** 扩展点：记进哪篇是定死的（MeetCaption：这节课的上课记录），那一颗只是字、不能点、没有 ▾；不给照旧能点 */
   fixedTarget?: boolean
 }
-
-
-/**
- * 两颗方角开关分开：「记笔记 ·《记进哪篇》▾」在左，竖线后「旁支」在右；样子和全能模式那一行同一套（.ai-omni 的 .om / .sw）。
- * 关着时「《记进哪篇》」照样显示，点得开换一篇
- */
-/** 篇名太长截到 n 个字加「…」（同画布笔记 shared/ai-note.ts 的 noteName） */
-function noteName(name: string, n: number): string {
-  const s = [...name]
-  return s.length <= n ? name : s.slice(0, n - 1).join('') + '…'
-}
-
-function NoteLine(p: NoteLineProps) {
-  const { t } = useUi()
-  return (
-    <div className="ai-omni ai-note-sw" data-testid="ai-note-sw">
-      <button className="om" role="switch" aria-checked={p.main} aria-label={t('记笔记')} data-testid="ai-note-main" data-tip={t('将每条回答记录到下方笔记')} data-side="above-start" onClick={p.onMain}>
-        <span className="sw" aria-hidden="true" />
-        <span className="nm">{t('记笔记')}</span>
-      </button>
-      {p.fixedTarget ? (
-        <span className="tgt" data-testid="ai-note-target">
-          {p.target ? <span className="nm">{`《${noteName(p.target, 15)}》`}</span> : <span className="dim">{t('选择笔记')}</span>}
-        </span>
-      ) : (
-        <button className="tgt" data-testid="ai-note-target" aria-label={t('记录到笔记')} data-tip={t('记录到笔记')} data-side="above" onClick={(e) => p.onTarget(e.currentTarget)}>
-          {p.target ? <span className="nm">{`《${noteName(p.target, 15)}》`}</span> : <span className="dim">{t('选择笔记')}</span>}
-          <Icon name="chevron-down" size={12} />
-        </button>
-      )}
-      {!p.noSide && (
-        <>
-          <span className="gap" />
-          <span className="vr" aria-hidden="true" />
-          <button className="om" role="switch" aria-checked={p.side} aria-label={t('包括旁支')} data-testid="ai-note-side" data-tip={t('旁支的回答也记录到笔记；单条旁支在其标题栏设置')} data-side="above-end" onClick={p.onSide}>
-            <span className="sw" aria-hidden="true" />
-            <span className="nm">{t('旁支')}</span>
-          </button>
-        </>
-      )}
-    </div>
-  )
-}
-
-// ---------- 输入框下面那一行：全能模式（2026-11-19，照 Dispatch 输入框下面的权限那一行） ----------
 
 export interface OmniProps {
   on: boolean
@@ -733,8 +690,8 @@ export interface OmniProps {
   /** 谁来答（悬停提示里「和在终端里用 Claude Code 一样」） */
   engine: string
   onToggle(): void
-  /** 宿主自己的说法（ParaRead 没有库）：开着、关着那一句，灰着时的提示，悬停的全文；不给用画布笔记的 */
-  say?: { on: string; off: string; disabled: string; tip: string }
+  /** 宿主自己的说法（ParaRead 没有库）：灰着时的提示、悬停的全文；on、off 是 OmniLine 后面那一句（输入框下面那一排不写）；不给用画布笔记的 */
+  say?: { on?: string; off?: string; disabled: string; tip: string }
 }
 
 /** 悬停说清两种模式各能做什么（三段：开着、关着、两种都一样的） */
@@ -745,10 +702,131 @@ export const omniTip = (engine: string) =>
     tNow('两种模式下每轮改动提交一次，可撤销；AI 对话与读 PDF 共用此开关。'),
   ].join('\n')
 
+/** 篇名太长截到 n 个字加「…」（同画布笔记 shared/ai-note.ts 的 noteName） */
+function noteName(name: string, n: number): string {
+  const s = [...name]
+  return s.length <= n ? name : s.slice(0, n - 1).join('') + '…'
+}
+
+/** 篇名最少露这么宽（再窄就只剩 ▾，悬停看名字） */
+const NAME_MIN = 56
+
 /**
- * 方角开关（`方角开关`：轨道和滑块都是小圆角方形）+「全能模式」+ 一句现在能做什么；点一下切换，全局记住。
- * 开着时轨道是强调色（开关是「选中」，强调色只给选中和标记）。
- * 那句说明放不下时整句藏起来（不省略成半截），只留开关和「全能模式」，悬停提示里有全文（英文版设计稿第 2 节）
+ * 窄栏怎么收（task-wejy8）：篇名先在 CSS 里省略号缩到 NAME_MIN，再不够就不写篇名、只剩 ▾（悬停写记进哪篇），返回 true。
+ * 开关的名字不收：右栏最窄 300 时中文、英文三颗都放得下（e2e 量过），名字留着才分得清哪颗是哪颗。
+ * 量的是这一排横着有没有放不下（scrollWidth）；变宽、篇名变了从全写再量。宽没变时什么都不做（ResizeObserver 只管宽）
+ */
+function useFold(row: RefObject<HTMLDivElement | null>, sig: string): boolean {
+  const [fold, setFold] = useState(false)
+  const [, redraw] = useReducer((n: number) => n + 1, 0)
+  const seen = useRef({ sig: '', w: 0 })
+  useLayoutEffect(() => {
+    const el = row.current
+    if (!el) return
+    const w = el.clientWidth
+    const was = seen.current
+    seen.current = { sig, w }
+    if (fold && (was.sig !== sig || w > was.w)) return setFold(false)
+    const nm = el.querySelector<HTMLElement>('.tgt .nm')
+    const squeezed = !!nm && nm.scrollWidth > nm.clientWidth + 1 && nm.clientWidth < NAME_MIN
+    if (!fold && (el.scrollWidth > w + 1 || squeezed)) setFold(true)
+  })
+  useLayoutEffect(() => {
+    const el = row.current
+    if (!el) return
+    let w = el.clientWidth
+    const ro = new ResizeObserver(() => {
+      if (el.clientWidth === w) return
+      w = el.clientWidth
+      redraw()
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [row])
+  return fold
+}
+
+/**
+ * 一排三颗方角开关（`方角开关`：轨道和滑块都是小圆角方形），样子、间距一样：「记笔记」+「《记进哪篇》▾」·「旁支」｜「全能模式」。
+ * 记笔记和旁支是一组（旁支的回答记不记），竖线后是全能模式。开着时轨道是强调色（开关是「选中」，强调色只给选中和标记）。
+ * 全能模式能做什么不写在这一排（以前跟着一句「可读写本机文件…」，是旁白），悬停提示里有全文。
+ * 窄了照 useFold 收：篇名省略号 → 只剩 ▾；不折行、不横着多出来
+ */
+function SwitchRow(p: { note: NoteLineProps | null; omni: OmniProps | null }) {
+  const { t } = useUi()
+  const row = useRef<HTMLDivElement>(null)
+  const { note, omni } = p
+  const sig = [note?.target ?? '', note ? 1 : 0, note?.noSide ? 1 : 0, omni ? 1 : 0, t('记笔记')].join('|')
+  const fold = useFold(row, sig)
+  const target = note?.target ? <span className="nm">{`《${noteName(note.target, 15)}》`}</span> : <span className="dim">{t('选择笔记')}</span>
+  // 悬停写记进哪篇的全名（只剩 ▾ 时靠它）；还没选写「记录到笔记」
+  const targetTip = note?.target ? `《${note.target}》` : t('记录到笔记')
+  return (
+    <div ref={row} className="ai-sws" data-testid="ai-switches" data-fold={fold ? 1 : 0}>
+      {note && (
+        <div className="grp ai-note-sw" data-testid="ai-note-sw">
+          <button className="om" role="switch" aria-checked={note.main} aria-label={t('记笔记')} data-testid="ai-note-main" data-tip={t('将每条回答记录到下方笔记')} data-side="above-start" onClick={note.onMain}>
+            <span className="sw" aria-hidden="true" />
+            <span className="nm">{t('记笔记')}</span>
+          </button>
+          {note.fixedTarget ? (
+            !fold && (
+              <span className="tgt" data-testid="ai-note-target">
+                {target}
+              </span>
+            )
+          ) : (
+            <button className="tgt" data-testid="ai-note-target" aria-label={t('记录到笔记')} data-tip={targetTip} data-side="above" onClick={(e) => note.onTarget(e.currentTarget)}>
+              {!fold && target}
+              <Icon name="chevron-down" size={12} />
+            </button>
+          )}
+          {!note.noSide && (
+            <button className="om" role="switch" aria-checked={note.side} aria-label={t('包括旁支')} data-testid="ai-note-side" data-tip={t('旁支的回答也记录到笔记；单条旁支在其标题栏设置')} data-side="above" onClick={note.onSide}>
+              <span className="sw" aria-hidden="true" />
+              <span className="nm">{t('旁支')}</span>
+            </button>
+          )}
+        </div>
+      )}
+      {note && omni && <span className="vr" aria-hidden="true" />}
+      {omni && (
+        <div className="grp ai-omni" data-testid="ai-omni">
+          <OmniSwitch omni={omni} side={note ? 'above-left' : 'above-start'} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** 全能模式那一颗（输入框下面那一排、画布今日「问 AI」小框里单独那一行同一颗）。children：后面跟的那句（只 OmniLine 有） */
+function OmniSwitch(p: { omni: OmniProps; side: string; children?: ReactNode }) {
+  const { t } = useUi()
+  const { omni } = p
+  return (
+    <button
+      className="om"
+      role="switch"
+      aria-checked={omni.on && !omni.off}
+      aria-label={t('全能模式')}
+      disabled={omni.off}
+      data-tip={omni.off ? (omni.say?.disabled ?? t('未连接 AI：在设置 › AI 添加 API Key 或 Claude Code')) : (omni.say?.tip ?? omniTip(omni.engine))}
+      data-side={p.side}
+      // 收在右栏里（画布笔记的悬停提示认 data-tip-in）：右对齐往左伸时不伸进中间栏
+      data-tip-in="aside"
+      data-tip-class="tip-para"
+      onClick={omni.onToggle}
+    >
+      <span className="sw" aria-hidden="true" />
+      <span className="nm">{t('全能模式')}</span>
+      {p.children}
+    </button>
+  )
+}
+
+/**
+ * 只有全能模式、后面跟一句现在能做什么的那一行（画布今日「问 AI」小框；AI 输入框下面那一排不写这句，见 SwitchRow）。
+ * 那句放不下时整句藏起来（不省略成半截），只留开关和「全能模式」，悬停提示里有全文
  */
 export function OmniLine(p: OmniProps) {
   const { t } = useUi()
@@ -764,15 +842,13 @@ export function OmniLine(p: OmniProps) {
     return () => ro.disconnect()
   }, [p.on, t])
   return (
-    <div className="ai-omni" data-testid="ai-omni">
-      <button className="om" role="switch" aria-checked={p.on && !p.off} aria-label={t('全能模式')} disabled={p.off} data-tip={p.off ? (p.say?.disabled ?? t('未连接 AI：在设置 › AI 添加 API Key 或 Claude Code')) : (p.say?.tip ?? omniTip(p.engine))} data-side="above-start" data-tip-class="tip-para" onClick={p.onToggle}>
-        <span className="sw" aria-hidden="true" />
-        <span className="nm">{t('全能模式')}</span>
-        {/* 放不下时藏起来、照样占着那一格：宽了量得出它又放得下（composer.css 别的分支正改着，样式写在这里） */}
+    <div className="ai-sws ai-omni" data-testid="ai-omni">
+      <OmniSwitch omni={p} side="above-start">
+        {/* 放不下时藏起来、照样占着那一格：宽了量得出它又放得下 */}
         <span ref={say} className="say" style={fits ? undefined : { visibility: 'hidden' }}>
           {p.on ? (p.say?.on ?? t('可读写本机文件、运行命令、联网')) : (p.say?.off ?? t('关闭时：仅在库内新建、重命名、移动、删除笔记'))}
         </span>
-      </button>
+      </OmniSwitch>
     </div>
   )
 }

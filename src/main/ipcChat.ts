@@ -5,13 +5,14 @@ import { dialog, ipcMain } from 'electron'
 import { readFileSync } from 'node:fs'
 import { extname } from 'node:path'
 import { join } from 'node:path'
-import { createEngines, localModels, type LocalFound, notesHasKey, notesSettingsDir, parseTestKeys, probeLocal, readNotesKey, startEngineWatch } from '@cn/ai-engines'
+import { agentBook, createEngines, localModels, type LocalFound, notesHasKey, notesSettingsDir, parseTestKeys, probeLocal, readNotesKey, startEngineWatch } from '@cn/ai-engines'
 import { type ApiId, type EngineInfo, isApi, isEngineId, isLocal, LOCAL_IDS, PROVIDER_NAME, type LocalId } from '@cn/ai-engines/shared'
 import { providerOf } from '../shared/providers'
 import { levelHint, levelName, thinkKey, thinkLevel, type ThinkLevel, thinkSpec } from '../shared/thinking'
 import { t } from '../shared/i18n'
 import type { Ctx } from './ctx'
-import { makeChatAi, PARAREAD_ENGINE, type ChatAskReq, type ChatPick } from './chatAi'
+import { makeChatAi, PARAREAD_ENGINE, paperAgentKey, type ChatAskReq, type ChatPick } from './chatAi'
+import { stepLabel } from '../shared/steps'
 import { dropChatSessions } from './db'
 import { E2E } from './testMode'
 
@@ -54,7 +55,32 @@ export function registerChat(c: Ctx): { stop(reqId: string): boolean; dispose():
     }
   }
 
+  // 每篇论文的对话派过的子 Agent（task-wejy8）：清单变了告诉界面（输入框上面那一条）
+  const agents = agentBook({
+    file: join(c.dataDir, 'ai', 'subagents.json'),
+    step: (tool, input) => {
+      const s = stepLabel(tool, input)
+      return s.code ? `${s.label} ${s.code}` : s.label
+    },
+    path: (abs) => abs,
+    changed: (key, list) => c.broadcast('chat:agents', { key, list })
+  })
+  const paperKey = (paperId: unknown): string => {
+    if (typeof paperId !== 'string' || !paperId || paperId.length > 200) throw new Error(t('AI 参数不对'))
+    return paperAgentKey(paperId)
+  }
+  const agentId = (x: unknown): string => {
+    if (typeof x !== 'string' || !/^[\w-]{1,120}$/.test(x)) throw new Error(t('AI 参数不对'))
+    return x
+  }
+  ipcMain.handle('chat:agents', (_e, paperId: unknown) => agents.list(paperKey(paperId)))
+  ipcMain.handle('chat:agentStop', (_e, paperId: unknown, id: unknown) => agents.stop(paperKey(paperId), agentId(id)))
+  ipcMain.handle('chat:agentRerun', (_e, paperId: unknown, id: unknown) => agents.rerun(paperKey(paperId), agentId(id)))
+  ipcMain.handle('chat:agentsClear', (_e, paperId: unknown) => agents.clear(paperKey(paperId)))
+  ipcMain.handle('chat:laterStop', (_e, paperId: unknown) => agents.stopReply(paperKey(paperId)))
+
   const chat = makeChatAi(c, {
+    agents,
     engine: (id) => {
       if (!isEngineId(id)) throw new Error(t('AI 参数不对'))
       return engines.engine(id)
@@ -128,6 +154,13 @@ export function registerChat(c: Ctx): { stop(reqId: string): boolean; dispose():
   })
   ipcMain.handle('chat:notesKeys', () => (Object.keys(PROVIDER_OF) as ApiId[]).filter((id) => !keyOf(id) && notesHasKey(notes, id)).map((id) => ({ id, provider: PROVIDER_OF[id], name: PROVIDER_NAME[id] })))
 
-  return { stop: chat.stop, dispose: () => engines.dispose() }
+  return {
+    stop: chat.stop,
+    dispose: () => {
+      engines.dispose()
+      // 软件退出：还在跑的子 Agent 马上记成中断了
+      agents.flush(true)
+    }
+  }
 }
 

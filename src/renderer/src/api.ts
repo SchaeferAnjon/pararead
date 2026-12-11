@@ -1,3 +1,4 @@
+import type { SubAgent } from '@cn/ai-engines/shared'
 import type { ThinkLevel } from '@shared/thinking'
 import type { BabelInstallState, LayoutTrState } from '@shared/layoutTr'
 import type { ChatAskReq, ChatPick } from '../../main/chatAi'
@@ -197,6 +198,16 @@ export interface Api {
   /** 底行「+」：系统选图框，回存好的名字和文件名 */
   chatPickImages(room: number): Promise<{ name: string; label: string }[]>
   chatNewConversation(paperId: string): Promise<void>
+  /** 这篇论文的对话派过的子 Agent（task-wejy8）、停掉一个、重新运行（回交给主 Agent 的那段话）、收起、停下主 Agent 自己接着说的那一轮 */
+  chatAgents(paperId: string): Promise<SubAgent[]>
+  chatAgentStop(paperId: string, id: string): Promise<boolean>
+  chatAgentRerun(paperId: string, id: string): Promise<string | null>
+  chatAgentsClear(paperId: string): Promise<void>
+  chatLaterStop(paperId: string): Promise<boolean>
+  /** 子 Agent 清单变了（key 是 paper:<id>） */
+  onChatAgents(cb: (e: { key: string; list: SubAgent[] }) => void): Off
+  /** 子 Agent 做完以后主 Agent 自己接着说了一轮：字和步骤照 onStream 按 reqId 来 */
+  onChatLater(cb: (e: { paperId: string; reqId: string }) => void): Off
   /** 「用画布笔记那把？」yes 存一份到 ParaRead，no 记下问过了 */
   chatBorrow(id: string, yes: boolean): Promise<{ ok: boolean; message?: string }>
   /** ParaRead 没有、画布笔记存着的 Key（设置 › AI 服务里「用画布笔记那把」） */

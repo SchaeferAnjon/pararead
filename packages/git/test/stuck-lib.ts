@@ -162,7 +162,9 @@ export function groupAliveOf(pid: number): boolean {
     process.kill(-pid, 0)
     return true
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ESRCH') return false
+    const code = (e as NodeJS.ErrnoException).code
+    // macOS：组里只剩还没被收走的僵尸进程时，kill(-组号, 0) 报 EPERM 不报 ESRCH（测试起的 git 和钩子都不是 setuid，不会是真没权限）
+    if (code === 'ESRCH' || code === 'EPERM') return false
     throw e
   }
 }

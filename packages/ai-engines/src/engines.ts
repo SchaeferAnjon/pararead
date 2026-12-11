@@ -1,6 +1,7 @@
 /**
  * 四家本机 AI 命令行，统一成一个样子：给一段话，边生成边吐字，能用我们的 MCP 工具，能接着上一轮聊。
- * - Claude Code：claude -p --output-format stream-json（一轮一个进程，--resume 接着聊）
+ * - Claude Code：claude -p --output-format stream-json（只聊天一轮一个进程，--resume 接着聊；全能模式一段对话一个常驻进程，
+ *   后台子 Agent 跑完为止，见 claude-proc.ts）
  * - Codex：codex app-server（JSON-RPC，一行一条）
  * - Gemini CLI：gemini --acp；OpenCode：opencode acp（都是 ACP）
  * 两种模式（2026-11-19 用户要的，默认全能）：
@@ -12,7 +13,6 @@
  * 各家怎么接参照了 Claudian（github.com/yishentu/claudian，MIT，版权 (c) 2025 Yishen Tu）的
  * src/providers/claude、src/providers/codex、src/providers/acp，许可声明见仓库根目录 THIRD_PARTY_NOTICES.md。
  */
-import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -26,6 +26,9 @@ import { cliEnv, findCli, INSTALL_HINT } from './cli'
 import { t } from './shared/i18n'
 import { RpcProcess } from './jsonrpc'
 import { type AcpCall, codexGate, geminiGate, type GateStep, opencodeGate, passGate } from './gate-map'
+import { ClaudeProc, firstLine, type GateHooks, MCP_NAME } from './claude-proc'
+
+export { MCP_NAME }
 
 export interface EngineRun {
   prompt: string
@@ -85,8 +88,47 @@ export interface EngineRun {
    * 要批准的那一步换成 Claude Code 的叫法（gate-map.ts）交给它。别家不能把原因交给 AI，只能说没批准。不给照旧不问
    */
   beforeTool?(tool: string, input: Record<string, unknown>, id?: string): Promise<string | null>
+  /**
+   * 这一问答完以后还会来的（task-wejy8）：AI 派的后台子 Agent 的变化，子 Agent 做完以后主 Agent 自己接着说的一轮。
+   * 只有 Claude Code 全能模式有（常驻进程，claude-proc.ts）；同一段对话后面的一问给了新的就换成新的
+   */
+  later?: EngineLater
   signal: AbortSignal
   onText(delta: string): void
+}
+
+/** 派出去的一个子 Agent（引擎这一层的；宿主把 step 换成步骤行的说法、paths 换成库里的路径，成了 @cn/ai-engines/shared 的 SubAgent） */
+export interface EngineAgent {
+  /** 命令行给的 task_id（停掉它用这个） */
+  id: string
+  name: string
+  /** 派它时交给它的原话（重新运行照这个） */
+  prompt?: string
+  startedAt: number
+  endedAt?: number
+  status: 'run' | 'ok' | 'err' | 'cut'
+  /** 它正在做的那一步（工具名和参数，和 EngineStep 一样的叫法） */
+  step?: { tool: string; input: Record<string, unknown> }
+  /** 做完报回来的话 */
+  summary?: string
+  /** 它写过的文件（绝对路径） */
+  paths?: string[]
+}
+
+/** 主 Agent 自己接着说的一轮（子 Agent 做完、停下以后命令行自己起的） */
+export interface EngineLaterReply {
+  onText(delta: string): void
+  onStep(s: EngineStep): void
+  done(o: { text: string; session?: string; error?: string }): void
+}
+
+export interface EngineLater {
+  /** 子 Agent 有变化：这一段对话里全部的（这个进程派过的）；session 是派它们的那个会话（停掉时找它） */
+  agents(list: EngineAgent[], session?: string): void
+  /** 主 Agent 自己开始说了：返回这一轮往哪报 */
+  reply(): EngineLaterReply
+  /** 常驻进程退出了（还在跑的已经记成中断了，agents 报过） */
+  closed?(): void
 }
 
 /**
@@ -118,10 +160,18 @@ export interface Engine {
   label: string
   run(r: EngineRun): Promise<EngineOutcome>
   dispose?(): void
+  /**
+   * 这个会话有常驻的进程（后台子 Agent 在跑），给了 r 时还要它的权限、档和 r 一样（下一问会写进它）；
+   * token 是它起的时候给我们 MCP 的令牌（下一问接着用这个，进程退出才收回）
+   */
+  live?(session: string, r?: Pick<EngineRun, 'omni' | 'effort' | 'appendSystem' | 'mcp' | 'readOnly'>): { token?: string } | null
+  /** 停掉这个会话里的一个子 Agent；停不了（进程没了、已经不在跑了）返回 false */
+  stopAgent?(session: string, id: string): boolean
+  /** 停下这个会话里主 Agent 自己接着说的那一轮（子 Agent 做完以后的报告），子 Agent 不停 */
+  stopReply?(session: string): boolean
 }
 
 export const LABELS: Record<EngineId, string> = ENGINE_LABEL
-export const MCP_NAME = 'canvas'
 
 const APP = { name: 'canvas-notes', version: '0.0.1' }
 
@@ -235,11 +285,12 @@ function mcpConfigFile(mcp: NonNullable<EngineRun['mcp']>): { path: string; remo
  * 口令写在只有自己能读的临时文件里（不放在命令行上）；curl 连不上、超时都当放行（钩子出错不挡它写）。返回 --settings 的那段 JSON。
  * 给了 tool（EngineRun.beforeTool）：跑命令那几步也先问，不放行的回一段 PreToolUse 的 JSON（permissionDecision deny + 原因），
  * 钩子把它原样打到标准输出，Claude Code 就不做这一步、把原因交给 AI（bypassPermissions 下钩子照样管用）
+ * hooks：问的时候才读（常驻进程里每一问换成这一问的，claude-proc.ts）；管哪几步照起的时候给没给 tool 定
  */
 export const GATE_TOOLS = 'Write|Edit|MultiEdit|NotebookEdit'
 /** 给了 beforeTool 时钩子管的那几步：写文件的几样 + 跑命令 */
 export const GATE_ALL_TOOLS = 'Bash|Write|Edit|MultiEdit|NotebookEdit'
-export async function writeGate(before?: (path: string) => Promise<void>, tool?: EngineRun['beforeTool']): Promise<{ settings: string; close(): void }> {
+export async function writeGate(before?: (path: string) => Promise<void>, tool?: EngineRun['beforeTool'], hooks: GateHooks = { write: before, tool }): Promise<{ settings: string; close(): void }> {
   const secret = randomBytes(18).toString('hex')
   const server = createServer((req, res) => {
     if (req.method !== 'POST' || req.headers.authorization !== `Bearer ${secret}`) {
@@ -263,7 +314,8 @@ export async function writeGate(before?: (path: string) => Promise<void>, tool?:
       }
       const name = typeof hook.tool_name === 'string' ? hook.tool_name : ''
       // 先问能不能做（手机点头），能做再等别的对话写完同一个文件
-      const asked = tool && name ? tool(name, hook.tool_input ?? {}, typeof hook.tool_use_id === 'string' ? hook.tool_use_id : undefined) : Promise.resolve(null)
+      const ask = hooks.tool
+      const asked = ask && name ? ask(name, hook.tool_input ?? {}, typeof hook.tool_use_id === 'string' ? hook.tool_use_id : undefined) : Promise.resolve(null)
       asked.then(
         async (deny) => {
           if (deny) {
@@ -272,7 +324,8 @@ export async function writeGate(before?: (path: string) => Promise<void>, tool?:
             return void res.end(out)
           }
           // 等不到（这一轮停下了）也回：停下时命令行进程已经被结束，回不回都一样
-          if (path && before) await before(path).catch(() => undefined)
+          const write = hooks.write
+          if (path && write) await write(path).catch(() => undefined)
           res.end()
         },
         // 问出了错：不做（宁可不做，也不在没点头时动手）；不翻：交给 AI 的原因
@@ -298,143 +351,93 @@ export async function writeGate(before?: (path: string) => Promise<void>, tool?:
   }
 }
 
-/** stream-json 里用得到的几样 */
-interface ClaudeLine {
-  type?: string
-  subtype?: string
-  session_id?: string
-  is_error?: boolean
-  result?: string
-  event?: { type?: string; delta?: { type?: string; text?: string }; content_block?: { type?: string } }
-  /** 子 Agent 里面的那几步带着它所在的 Task 的 id（不报成步骤，只报 Task 本身） */
-  parent_tool_use_id?: string | null
-  message?: { content?: { type?: string; id?: string; name?: string; input?: Record<string, unknown>; tool_use_id?: string; is_error?: boolean; content?: unknown }[] }
-}
-
-/** tool_result 的 content（字符串或 [{type:'text',text}]）的第一行，出错时当原因 */
-function firstLine(c: unknown): string {
-  const text = typeof c === 'string' ? c : Array.isArray(c) ? c.map((x) => (x && typeof x === 'object' && typeof (x as { text?: unknown }).text === 'string' ? (x as { text: string }).text : '')).join('\n') : ''
-  return (text.trim().split('\n')[0] ?? '').slice(0, 300)
-}
-
-/** 跑一次 claude -p：话从标准输入给，一行一个 JSON 事件读回来 */
-function runClaude(exe: string, args: string[], prompt: string, r: EngineRun): Promise<EngineOutcome> {
-  if (r.signal.aborted) return Promise.reject(aborted())
-  return new Promise((resolve, reject) => {
-    const child = spawn(exe, args, { cwd: r.cwd, env: cliEnv(), stdio: ['pipe', 'pipe', 'pipe'] })
-    let text = ''
-    let streamed = false
-    let session: string | undefined
-    let result: string | null = null
-    let error: string | null = null
-    let stderr = ''
-    let buf = ''
-    let settled = false
-    /** 报了「在做」还没报「做完」的步骤 */
-    const steps = new Map<string, { tool: string; input: Record<string, unknown> }>()
-    const stop = () => child.kill('SIGTERM')
-    r.signal.addEventListener('abort', stop)
-    const finish = (f: () => void) => {
-      if (settled) return
-      settled = true
-      r.signal.removeEventListener('abort', stop)
-      f()
-    }
-
-    const onLine = (line: string) => {
-      if (!line.trim()) return
-      let m: ClaudeLine
-      try {
-        m = JSON.parse(line) as ClaudeLine
-      } catch {
-        return // 不是事件的行（比如升级提示）不管
-      }
-      if (typeof m.session_id === 'string') session = m.session_id
-      if (m.type === 'stream_event' && m.event) {
-        const ev = m.event
-        if (ev.type === 'content_block_start' && ev.content_block?.type === 'text' && text) {
-          // 调完工具接着说的话另起一段
-          text += '\n\n'
-          r.onText('\n\n')
-        }
-        if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta' && ev.delta.text) {
-          streamed = true
-          text += ev.delta.text
-          r.onText(ev.delta.text)
-        }
-      } else if (m.type === 'assistant') {
-        for (const c of m.message?.content ?? []) {
-          if (c.type !== 'tool_use' || !c.name) continue
-          r.onTool?.(c.name, c.input ?? {})
-          // 步骤：我们 MCP 的由 MCP 服务自己报；子 Agent 里面的那几步不报（只报 Task 本身）；
-          // 它自己找工具的那一步（ToolSearch，用到 MCP 工具前先把工具说明拿进来）不是在动手，不报
-          if (!r.onStep || !c.id || m.parent_tool_use_id || c.name.startsWith(`mcp__${MCP_NAME}__`) || CLAUDE_QUIET.has(c.name)) continue
-          steps.set(c.id, { tool: c.name, input: c.input ?? {} })
-          r.onStep({ id: c.id, tool: c.name, input: c.input ?? {}, status: 'run' })
-        }
-      } else if (m.type === 'user' && r.onStep) {
-        for (const c of m.message?.content ?? []) {
-          const step = c.type === 'tool_result' && c.tool_use_id ? steps.get(c.tool_use_id) : undefined
-          if (!step) continue
-          steps.delete(c.tool_use_id!)
-          // 跑命令出错的原话「Exit code 1」写成中文，和 Codex 那边一样
-          r.onStep({ id: c.tool_use_id!, ...step, status: c.is_error ? 'err' : 'ok', ...(c.is_error ? { detail: firstLine(c.content).replace(/^Exit code (\d+)$/, (_m, n: string) => t('退出码 {n}', { n })) } : {}) })
-        }
-      } else if (m.type === 'result') {
-        if (m.subtype === 'success' && !m.is_error) result = m.result ?? ''
-        else error = (m.subtype === 'success' ? m.result : m.subtype) || t('未知原因')
-      }
-    }
-
-    child.stdout!.setEncoding('utf8')
-    child.stdout!.on('data', (d: string) => {
-      buf += d
-      let nl: number
-      while ((nl = buf.indexOf('\n')) !== -1) {
-        onLine(buf.slice(0, nl))
-        buf = buf.slice(nl + 1)
-      }
-    })
-    child.stderr!.setEncoding('utf8')
-    child.stderr!.on('data', (d: string) => (stderr = (stderr + d).slice(-4000)))
-    child.on('error', (e) => finish(() => reject(new Error(t('无法启动 {name}：{error}', { name: exe, error: e.message })))))
-    child.on('close', (code) =>
-      finish(() => {
-        onLine(buf)
-        if (r.signal.aborted) return reject(tagSession(aborted(), session))
-        const why = stderr.trim().split('\n').slice(-3).join(' ')
-        const reason = error === 'error_max_turns' ? t('已达步数上限') : error
-        if (error) return reject(tagSession(new Error(why ? t('Claude Code 未完成回答：{reason}（{why}）', { reason, why }) : t('Claude Code 未完成回答：{reason}', { reason })), session))
-        if (result === null && !text) {
-          return reject(tagSession(new Error(code ? (why ? t('Claude Code 已退出（{code}）：{why}', { code, why }) : t('Claude Code 已退出（{code}）', { code })) : t('Claude Code 没有返回回答。请确认本机 Claude Code 已登录（在终端运行 claude）。')), session))
-        }
-        if (!streamed && result) r.onText(result)
-        resolve({ text: streamed ? text.trim() : (result ?? ''), session })
-      }),
-    )
-    // 进程一启动就退出时写不进去（EPIPE）；为什么退出由上面的 close 报
-    child.stdin!.on('error', () => undefined)
-    child.stdin!.end(prompt)
-  })
-}
+/** command、prefix 只在测试里给（假的 claude） */
+/**
+ * 常驻进程起的时候定死的那几样：全能模式、想多久、附在 Claude Code 自己的系统提示后面还是整个换掉、接不接我们的 MCP。
+ * 下一问的不一样（用户关了全能模式、换了档）就不进这个进程：另起一个照新参数的接着同一段会话，旧的只留给还在跑的子 Agent
+ */
+export const claudeSig = (r: Pick<EngineRun, 'omni' | 'effort' | 'appendSystem' | 'mcp' | 'readOnly'>) => JSON.stringify([!!r.omni && !r.readOnly, r.effort ?? '', !!r.appendSystem, !!r.mcp])
 
 /** command、prefix 只在测试里给（假的 claude） */
 export function claudeEngine(command?: string, prefix: string[] = []): Engine {
+  /** 全能模式的常驻进程（会话号 →）：后台子 Agent 在跑时下一问写进它（权限、档对得上的话） */
+  const lives = new Map<string, ClaudeProc>()
+  /** 还活着的全部进程（换了参数退下来的也在：停掉它派的子 Agent 时找它） */
+  const procs = new Set<ClaudeProc>()
+  const liveOf = (session: string | undefined) => {
+    const p = session ? lives.get(session) : undefined
+    return p?.open ? p : null
+  }
   return {
     id: 'claude',
     label: LABELS.claude,
+    dispose() {
+      for (const p of procs) p.kill()
+    },
+    live(session, r) {
+      const p = liveOf(session)
+      return p && (!r || p.sig === claudeSig(r)) ? { ...(p.mcpToken ? { token: p.mcpToken } : {}) } : null
+    },
+    stopAgent(_session, id) {
+      for (const p of procs) if (p.has(id)) return p.stopAgent(id)
+      return false
+    },
+    stopReply(session) {
+      for (const p of procs) if (p.session === session && p.stopReply()) return true
+      return false
+    },
     async run(r) {
       const exe = command ?? need('claude')
+      // 全能模式：一段对话一个常驻进程（后台子 Agent 跑完为止、跑的时候能接着问）；旁支是另起一个会话，不进主对话的进程
+      const live = !!r.omni && !r.readOnly
+      const content = (text: string) => (r.images?.length ? JSON.parse(claudeImageMessage(text, r.images)).message.content : text)
+      const sig = claudeSig(r)
+      const cur = !r.fork ? liveOf(r.session) : null
+      if (cur && cur.sig === sig) {
+        if (cur.busy) throw new Error(t('这段对话上一问还没答完，等它答完或者先停下'))
+        return cur.send(r, content(r.prompt))
+      }
+      if (cur) {
+        // 用户关了全能模式、换了档：这一问另起一个照新参数的进程接着同一段会话（--resume）；
+        // 旧的那个不再接新的一问，只留给还在跑的子 Agent（它们照派它时的权限跑完），做完就退
+        if (cur.busy) throw new Error(t('这段对话上一问还没答完，等它答完或者先停下'))
+        lives.delete(r.session!)
+        cur.retire()
+      }
+      // 上一问的常驻进程正在收尾（标准输入关了还没退、没有在跑的子 Agent）：等它退了再 --resume，不然两个进程写同一个会话
+      const old = r.session ? lives.get(r.session) : undefined
+      if (old && !old.closed && !old.retired) await old.exited
       const once = async (resume: string | undefined): Promise<EngineOutcome> => {
         const config = r.mcp ? mcpConfigFile(r.mcp) : null
+        const hooks: GateHooks = { write: r.beforeWrite, tool: r.beforeTool }
         // 全能模式的 AI 对话：自己写文件前等软件点头（同一个文件同一时间只让一段对话写）
-        const gate = r.omni && (r.beforeWrite || r.beforeTool) && !r.appendSystem && (!r.mcp || config) ? await writeGate(r.beforeWrite, r.beforeTool) : null
+        const gate = r.omni && (r.beforeWrite || r.beforeTool) && !r.appendSystem && (!r.mcp || config) ? await writeGate(r.beforeWrite, r.beforeTool, hooks) : null
+        const args = [...prefix, ...claudeArgs(r, resume, config?.path, gate?.settings)]
+        if (live && !args.includes('--input-format')) args.push('--input-format', 'stream-json')
+        const text = withHistory(r, !resume)
+        const p = new ClaudeProc({
+          exe,
+          args,
+          cwd: r.cwd,
+          live,
+          sig,
+          hooks,
+          ...(r.model ? { model: r.model } : {}),
+          ...(r.mcp ? { mcpToken: r.mcp.token } : {}),
+          cleanup: () => {
+            config?.remove()
+            gate?.close()
+            for (const [k, v] of lives) if (v === p) lives.delete(k)
+            procs.delete(p)
+          },
+        })
+        procs.add(p)
+        if (live) p.onSession = (id) => lives.set(id, p)
         try {
-          const text = withHistory(r, !resume)
-          return await runClaude(exe, [...prefix, ...claudeArgs(r, resume, config?.path, gate?.settings)], r.images?.length ? claudeImageMessage(text, r.images) : text, r)
+          return await p.send(r, live ? content(text) : r.images?.length ? claudeImageMessage(text, r.images) : text)
         } finally {
-          config?.remove()
-          gate?.close()
+          // 一问一答：进程退出时已经收拾过；常驻的等它退出时收拾
+          if (!live) await p.exited
         }
       }
       if (!r.session) return once(undefined)

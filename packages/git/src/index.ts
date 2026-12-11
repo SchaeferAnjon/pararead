@@ -1245,6 +1245,8 @@ export interface PullOptions extends GitOptions {
   deviceId?: string
   /** 同步走到哪一步了（界面底栏写「正在同步」「正在推送 · 45%」）：开始推时说一次 push，推的途中量到字节数时带上传了多少 */
   onStep?(s: { step: 'push'; sent?: number; total?: number }): void
+  /** 先提交本地改动时留着不提交的（后台子 Agent 正在写的，它做完单独提交）；不给是全提交 */
+  keep?(path: string): boolean
 }
 
 /** 读 git 输出的原始字节（笔记可能不是 UTF-8，图片、PDF 更不是） */
@@ -2038,8 +2040,9 @@ async function pullNow(dir: string, opts: PullOptions): Promise<PullResult | { k
   for (let attempt = 0; ; attempt++) {
     try {
       const r = await withCommitLock(dir, async () => {
-        const st = await status(dir)
-        if (st.length) committed = (await commitAllNow(dir, describeChanges(st))) ?? committed
+        const all = await status(dir)
+        const st = opts.keep ? all.filter((x) => !opts.keep!(x.path)) : all
+        if (st.length) committed = (st.length === all.length ? await commitAllNow(dir, describeChanges(st)) : await commitPathsNow(dir, st.map((x) => x.path), describeChanges(st))) ?? committed
         if ((await currentBranch(dir)) !== branch) throw new GitError(`同步过程中分支已切换（原为 ${branch}）：本次未拉取`, [], '')
         return remoteHead ? integrate(dir, f, branch, remoteHead, opts) : { pulled: 0, conflicts: [] }
       })
