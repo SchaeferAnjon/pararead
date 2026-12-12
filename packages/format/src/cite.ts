@@ -4,15 +4,16 @@
  * 认法：
  * - 网址（http、https）原样；带 #:~:text= 的是网页里的一段；
  * - canvas-notes://chat?… 是「回到 AI 对话」；canvas-notes://commit/<提交号> 是历史里的一次提交；
- * - 库里的文件：先按写的地方（base，这篇笔记所在的文件夹）认，再按库根目录认（AI 的工作目录是库根目录，它写的路径多半相对库根），
- *   绝对路径、~/…、file:// 在库里的去掉库的那截（/private/tmp 和 /tmp 算一处）；没写 .md 的补上；都找不到按文件名在全库找（只有一篇同名的才算）；
+ * - 库里的文件：找法是 note-link.ts 的 findLinked（全软件一份，task-r79us）：先按写的地方（base，这篇笔记所在的文件夹）认，再按库根目录认，
+ *   没写 .md 的补上，再按文件名在全库找（同名几篇挑离这篇最近的，一样近的不猜）；
+ *   绝对路径、~/…、file:// 在库里的去掉库的那截（/private/tmp 和 /tmp 算一处）；
  * - # 后面：PDF 的 page=N&rect=…；笔记的 L12、L12-L20（行号从文件第一行数起，和 AI 读文件时看到的一样）、^块号、标题；
  *   命令行常写的「路径:42」「路径:42-50」「路径:42:7」（行:列）也认成几行。
  * 纯函数，不碰 DOM、不依赖 Electron（iPad 版照着移植）。
  */
 import { headingKey, outline } from './passages'
 import { attr, content, parseBoard } from './board'
-import { resolveLink } from './blocks'
+import { findLinked, mdLinks, wikiTargetOf } from './note-link'
 import { splitDoc, unitId } from './doc-board'
 import { parsePdfAnchor, type Rect } from './pdf-link'
 
@@ -23,8 +24,8 @@ export type Cite =
   | { kind: 'note'; path: string; anchor?: CiteAnchor }
   /** page：链接里写了第几页才有（光一个 PDF 不翻页，开在上次看到的地方） */
   | { kind: 'pdf'; path: string; page?: number; rect?: Rect; text?: string }
-  /** 别的库里文件（HTML、图片……）：按类型开 */
-  | { kind: 'file'; path: string }
+  /** 别的库里文件（HTML、图片……）：按类型开；hash：# 后面那截（已解码，HTML 按它找页面里的那一段） */
+  | { kind: 'file'; path: string; hash?: string }
   | { kind: 'web'; url: string }
   | { kind: 'chat'; key: string; msg: number }
   /** 历史里的一次提交（canvas-notes://commit/3f9a2c1）：⌘点开对比标签看这次改动 */
@@ -52,47 +53,8 @@ const decode = (s: string) => {
   }
 }
 
-const baseName = (p: string) => p.slice(p.lastIndexOf('/') + 1)
-
-/** 库里的文件查表（同一份文件名单只做一次：回答里认路径、按名字认时一条回答要查几十次） */
-const tables = new WeakMap<readonly string[], { have: Set<string>; lower: Map<string, string>; byName: Map<string, string[]> }>()
-function tableOf(files: readonly string[]) {
-  let t = tables.get(files)
-  if (!t) {
-    const byName = new Map<string, string[]>()
-    for (const f of files) {
-      const n = baseName(f).toLowerCase()
-      byName.set(n, [...(byName.get(n) ?? []), f])
-    }
-    t = { have: new Set(files), lower: new Map(files.map((f) => [f.toLowerCase(), f])), byName }
-    tables.set(files, t)
-  }
-  return t
-}
-
-/** 写着的路径 → 库里在的那个文件；找不到是 null */
-function findFile(written: string, ctx: CiteCtx): string | null {
-  const { have, lower, byName } = tableOf(ctx.files)
-  const tries: string[] = []
-  const add = (p: string | null) => {
-    if (!p) return
-    tries.push(p)
-    if (!/\.[a-z0-9]{1,5}$/i.test(baseName(p))) tries.push(p + '.md')
-  }
-  // 相对写的地方、相对库根（resolveLink 认的是「笔记里的相对链接」：库根那一次假装写在库根的一篇里）
-  if (ctx.base) add(resolveLink(ctx.base, written))
-  add(resolveLink('_', written))
-  for (const t of tries) {
-    if (have.has(t)) return t
-    const ci = lower.get(t.toLowerCase())
-    if (ci) return ci
-  }
-  // 按文件名全库找：只认唯一的一篇（两篇同名就不猜）
-  const name = baseName(tries[0] ?? written).toLowerCase()
-  const names = [name, /\.[a-z0-9]{1,5}$/i.test(name) ? '' : name + '.md'].filter(Boolean)
-  const same = names.flatMap((n) => byName.get(n) ?? [])
-  return same.length === 1 ? same[0]! : null
-}
+/** 写着的路径 → 库里在的那个文件；找不到是 null（找法全软件一份：note-link.ts 的 findLinked；同名几篇一样近时不猜） */
+const findFile = (written: string, ctx: CiteCtx) => findLinked(ctx.files, ctx.base, written, { ties: 'none' })
 
 /** # 后面那截（已解码）→ 笔记里的哪一处 */
 export function noteAnchorOf(hash: string): CiteAnchor | undefined {
@@ -117,7 +79,8 @@ function fileCite(path: string, hash: string): Cite {
     const anchor = noteAnchorOf(decode(hash))
     return { kind: 'note', path, ...(anchor ? { anchor } : {}) }
   }
-  return { kind: 'file', path }
+  const h = decode(hash).trim()
+  return { kind: 'file', path, ...(h ? { hash: h } : {}) }
 }
 
 /** macOS 上 /tmp、/var、/etc 是 /private/… 的替身：两种写法算一处 */
@@ -154,7 +117,11 @@ export function citeOf(href: string, ctx: CiteCtx, label = ''): Cite | CiteMiss 
     }
     p = unPrivate(p)
     const root = unPrivate(ctx.root.replace(/\/+$/, ''))
-    if (!root || !p.startsWith(root + '/')) return { kind: 'outside', path: p }
+    if (!root || !p.startsWith(root + '/')) {
+      // 「/剪藏/x.md」这种从库根写、前面多一道「/」的：库里有就算
+      const inVault = path.startsWith('/') ? findFile(path, ctx) : null
+      return inVault ? fileCite(inVault, hash) : { kind: 'outside', path: p }
+    }
     path = p.slice(root.length + 1)
   }
   if (!path) return { kind: 'missing', label: label || url }
@@ -170,11 +137,7 @@ export function citeOfWiki(inner: string, ctx: CiteCtx): Cite | CiteMiss {
   const name = (hashAt === -1 ? target : target.slice(0, hashAt)).trim()
   const hash = hashAt === -1 ? '' : target.slice(hashAt + 1)
   if (!name) return { kind: 'missing', label: inner }
-  const low = name.toLowerCase()
-  const hit =
-    ctx.files.find((f) => f.toLowerCase() === low || f.toLowerCase() === low + '.md') ??
-    ctx.files.find((f) => /\.md$/i.test(f) && baseName(f).slice(0, -3).toLowerCase() === low) ??
-    ctx.files.find((f) => baseName(f).toLowerCase() === low)
+  const hit = findFile(name, ctx)
   if (!hit) return { kind: 'missing', label: name }
   // 双链里的 #第4页 / #page=4 不认成页码，PDF 照 parsePdfAnchor 认 page=
   return fileCite(hit, hash)
@@ -253,4 +216,54 @@ export function boardCardOf(text: string, id: string): string | null {
   if (u) return u.text.trim()
   const b = parseBoard(text).blocks.find((x) => x.kind === 'card' && attr(x, 'id') === id)
   return b ? content(b).trim() : null
+}
+
+/**
+ * AI 写进笔记、回答里的库内链接改成双链（task-r79us：AI 照以前的规矩写 [字](从库根写的路径%20…)，
+ * 记进子文件夹里的笔记就成了相对路径对不上、括号里断掉的坏链接）。
+ * [字](路径.md#…) 认得出是库里一篇笔记的 → [[名字#…|字]]（字和名字一样时不带 |字；同名的带文件夹，wikiTargetOf）；
+ * PDF 页码、网址、图、别的文件照原样；认不出的原样留着，记进 missing（界面标出来，不悄悄丢掉）。
+ * 代码块、行内代码里的不动；keep(原文那一截) 为真的不动（这一轮以前就在的链接）
+ */
+export function canonLinks(text: string, ctx: CiteCtx, keep: (raw: string) => boolean = () => false): { text: string; fixed: number; missing: { label: string; href: string }[] } {
+  const missing: { label: string; href: string }[] = []
+  let fixed = 0
+  let fence = false
+  const lines = text.split('\n')
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!
+    if (/^\s*(```|~~~)/.test(line)) {
+      fence = !fence
+      continue
+    }
+    if (fence || !line.includes('](')) continue
+    const code = [...line.matchAll(/`[^`\n]+`/g)].map((m) => [m.index!, m.index! + m[0].length] as const)
+    let out = ''
+    let at = 0
+    for (const m of mdLinks(line)) {
+      if (m.image || code.some(([a, b]) => m.from < b && m.to > a)) continue
+      const raw = line.slice(m.from, m.to)
+      if (keep(raw) || !m.dest || m.dest.startsWith('#') || /^(?!file:)[a-z][a-z0-9+.-]*:/i.test(m.dest)) continue
+      const c = citeOf(m.dest, ctx, m.text)
+      if (c.kind === 'missing') {
+        missing.push({ label: m.text || m.dest, href: m.dest })
+        continue
+      }
+      if (c.kind !== 'note') continue
+      // 到哪一处照认出来的写（「路径:42-50」这种命令行写法也换成 #L42-L50）
+      const a = c.anchor
+      const hash = !a ? '' : 'line' in a ? (a.end !== a.line ? `L${a.line}-L${a.end}` : `L${a.line}`) : 'block' in a ? `^${a.block}` : a.heading
+      const target = wikiTargetOf(c.path, ctx.files, ctx.base)
+      const label = m.text.trim()
+      // [[ ]] 里放不下的（名字、字里有 ] | [ #）照原样
+      if (/[[\]|#]/.test(target) || /[[\]|]/.test(label) || /[[\]|]/.test(hash)) continue
+      const shown = hash ? `${target.slice(target.lastIndexOf('/') + 1)}#${hash}` : target.slice(target.lastIndexOf('/') + 1)
+      const wiki = `[[${target}${hash ? '#' + hash : ''}${label && label !== shown && label !== target ? '|' + label : ''}]]`
+      out += line.slice(at, m.from) + wiki
+      at = m.to
+      fixed++
+    }
+    if (at) lines[i] = out + line.slice(at)
+  }
+  return { text: fixed ? lines.join('\n') : text, fixed, missing }
 }

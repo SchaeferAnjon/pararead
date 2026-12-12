@@ -3,6 +3,7 @@
  * 改名、移动笔记时文件夹跟着挪，笔记里的相对链接跟着改（这里只算文字，挪文件在主进程）。
  */
 import { relativeLink, resolveLink } from './blocks'
+import { mdDest, mdLinks, unescapeDest } from './note-link'
 import { IMAGE_EXTS, VIDEO_EXTS } from './media'
 
 export const ATTACHMENTS_DIR = '附件'
@@ -12,27 +13,26 @@ export function attachmentDir(notePath: string): string {
   return `${ATTACHMENTS_DIR}/${notePath.replace(/\.md$/i, '')}`
 }
 
-/** md 链接和图片里的地址：[字](地址) / ![说明](地址 "标题") */
-const LINK = /(!?\[[^\]\n]*\]\()(<[^>\n]+>|[^)\s]+)((?:\s+"[^"\n]*")?\s*\))/g
-
 /**
  * 笔记从 oldPath 挪到 newPath（改名或换文件夹）后改它里面的相对链接：
  * - 指向自己附件文件夹（movedDir 给了时）里的，换到新文件夹；
  * - 换了文件夹以后断掉的相对链接（别的附件、别的笔记），按新位置重算；
- * 网址、没断的链接一个字都不动。
+ * 网址、没断的链接一个字都不动。[字](地址)、![说明](地址 "标题") 照 CommonMark 认（目标里成对的括号、<尖括号>，note-link.ts，task-r79us），只换地址那一截。
  */
 export function relinkMovedNote(text: string, oldPath: string, newPath: string, movedDir?: { from: string; to: string }): string {
-  return text.replace(LINK, (all, head: string, raw: string, tail: string) => {
-    const angle = raw.startsWith('<')
-    const link = angle ? raw.slice(1, -1) : raw
-    const target = resolveLink(oldPath, link)
-    if (!target) return all
+  let out = ''
+  let at = 0
+  for (const m of mdLinks(text).sort((a, b) => a.destFrom - b.destFrom)) {
+    const link = unescapeDest(text.slice(m.destFrom, m.destTo))
+    const target = link ? resolveLink(oldPath, link) : null
+    if (!target) continue
     let next = target
     if (movedDir && (target === movedDir.from || target.startsWith(movedDir.from + '/'))) next = movedDir.to + target.slice(movedDir.from.length)
-    if (resolveLink(newPath, link) === next) return all
-    const rel = relativeLink(newPath, next)
-    return head + (angle ? `<${rel}>` : rel) + tail
-  })
+    if (resolveLink(newPath, link) === next) continue
+    out += text.slice(at, m.destFrom) + mdDest(relativeLink(newPath, next), text[m.destFrom - 1] === '<')
+    at = m.destTo
+  }
+  return out + text.slice(at)
 }
 
 // ---------------------------------------------------------------- 老图挪进各篇自己的文件夹（梦游，2026-11-17 用户定）
@@ -76,9 +76,8 @@ export function planOldImages(notes: { path: string; text: string }[], files: st
     for (const line of lines) {
       const h = /^#{1,6}\s+(.+?)\s*#*\s*$/.exec(line)
       if (h) heading = h[1]!
-      for (const m of line.matchAll(LINK)) {
-        const raw = m[2]!.startsWith('<') ? m[2]!.slice(1, -1) : m[2]!
-        const target = resolveLink(n.path, raw.replace(/#.*$/, ''))
+      for (const m of mdLinks(line)) {
+        const target = resolveLink(n.path, m.dest.replace(/#.*$/, ''))
         if (!target || !isOld.has(target)) continue
         const u = users.get(target) ?? new Map<string, string>()
         if (!u.has(n.path)) u.set(n.path, heading || '开头')
@@ -119,18 +118,22 @@ export function planOldImages(notes: { path: string; text: string }[], files: st
     const moved = byNote.get(n.path)
     if (!moved) continue
     const links: { before: string; after: string }[] = []
-    const text = n.text.replace(LINK, (all, head: string, raw: string, tail: string) => {
-      const angle = raw.startsWith('<')
-      const link = angle ? raw.slice(1, -1) : raw
+    let text = ''
+    let at = 0
+    for (const m of mdLinks(n.text)) {
+      if (m.from < at) continue
+      const link = m.dest
       const hash = /#.*$/.exec(link)?.[0] ?? ''
       const target = resolveLink(n.path, link.slice(0, link.length - hash.length))
       const to = target ? moved.get(target) : undefined
-      if (!to) return all
-      const rel = relativeLink(n.path, to) + hash
-      const next = head + (angle ? `<${rel}>` : rel) + tail
+      if (!to) continue
+      const all = n.text.slice(m.from, m.to)
+      const next = n.text.slice(m.from, m.destFrom) + mdDest(relativeLink(n.path, to), n.text[m.destFrom - 1] === '<') + hash + n.text.slice(m.destTo, m.to)
       links.push({ before: all, after: next })
-      return next
-    })
+      text += n.text.slice(at, m.from) + next
+      at = m.to
+    }
+    text += n.text.slice(at)
     plan.edits.push({ note: n.path, text, links })
   }
   return plan
@@ -199,8 +202,8 @@ export function imageRefs(text: string, notePath: string, all = false): ImageRef
 /** 一篇笔记里所有指向库里文件的相对链接（图片和普通链接都算）：删图前查「别的笔记也在用」 */
 export function linkedPaths(text: string, notePath: string): Set<string> {
   const out = new Set<string>()
-  for (const m of text.matchAll(LINK)) {
-    const p = linkTarget(notePath, m[2]!)
+  for (const m of mdLinks(text)) {
+    const p = linkTarget(notePath, m.dest)
     if (p) out.add(p)
   }
   return out
@@ -266,7 +269,7 @@ export function fileRefs(text: string, from: string): FileRef[] {
     if (wiki || !link.startsWith('.')) cands.add(name)
     out.push({ cands: [...cands], name, loose, ...(wiki ? { wiki } : {}) })
   }
-  for (const m of text.matchAll(LINK)) add(m[2]!)
+  for (const m of mdLinks(text)) add(m.dest)
   for (const m of text.matchAll(LINK_SPACED)) add(m[1]!)
   for (const m of text.matchAll(WIKI)) add(m[1]!, true)
   for (const m of text.matchAll(ATTR_URL)) add(m[1] ?? m[2] ?? m[3]!)

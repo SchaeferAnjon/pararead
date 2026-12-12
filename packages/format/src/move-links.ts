@@ -3,6 +3,7 @@
  * 只看路径，不改别的字；指的东西没挪、这篇自己也没挪的链接一个字不动（打开再保存文件不变）。
  */
 import { relativeLink, resolveLink } from './blocks'
+import { mdDest, mdLinks, unescapeDest } from './note-link'
 import { pickEmbed } from './wiki-label'
 
 /** 库里的旧路径 → 新路径；不受影响的返回 null */
@@ -21,18 +22,25 @@ const dirOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) :
  */
 export function remapLinks(text: string, oldPath: string, newPath: string, map: PathMap): string {
   const sameDir = dirOf(oldPath) === dirOf(newPath)
-  let out = text.replace(/(!?\[[^\]\n]*\]\()([^)\s]+)(\))/g, (all, a: string, url: string, b: string) => {
-    if (/^([a-z][a-z0-9+.-]*:|#|\/)/i.test(url)) return all
+  // [字](链接)、![图](地址)：照 CommonMark 认（目标里成对的括号、<尖括号>、直接写了空格的 .md / .pdf，note-link.ts，task-r79us），只换目标那一截
+  let out = ''
+  let at = 0
+  for (const m of mdLinks(text).sort((a, b) => a.destFrom - b.destFrom)) {
+    const url = text.slice(m.destFrom, m.destTo)
+    const angle = text[m.destFrom - 1] === '<'
+    if (/^([a-z][a-z0-9+.-]*:|#|\/)/i.test(url)) continue
     const cut = url.search(/[#?]/)
     const path = cut === -1 ? url : url.slice(0, cut)
     const suffix = cut === -1 ? '' : url.slice(cut)
-    if (!path) return all
-    const abs = resolveLink(oldPath, path)
-    if (!abs) return all
+    if (!path) continue
+    const abs = resolveLink(oldPath, unescapeDest(path))
+    if (!abs) continue
     const target = map(abs) ?? abs
-    if (sameDir && target === abs) return all
-    return a + relativeLink(newPath, target) + suffix + b
-  })
+    if (sameDir && target === abs) continue
+    out += text.slice(at, m.destFrom) + mdDest(relativeLink(newPath, target), angle) + suffix
+    at = m.destTo
+  }
+  out += text.slice(at)
   // 双链平时只写名字（改名时 relink 管）；写了路径的才看
   out = out.replace(/\[\[([^\]|#^\n]+\/[^\]|#^\n]*)(?=[\]|#^])/g, (all, inner: string) => {
     const t = inner.trim()

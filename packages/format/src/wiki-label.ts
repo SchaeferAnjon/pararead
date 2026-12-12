@@ -3,7 +3,7 @@
  * 不带 .md），#标题 照留着。
  * Obsidian 写法的图片 ![[图.png]]、![[图.png|300]]：单独一行时画成图（文档里和 ![](…) 一样）；![[片段.mp4]] 这些视频后缀画成播放器（media.ts）。
  */
-import { resolveLink } from './blocks'
+import { findLinked } from './note-link'
 import { IMAGE_EXTS, VIDEO_EXTS } from './media'
 
 /** inner 是 [[ 和 ]] 中间的字；返回露出来的那一截在 inner 里的起止 */
@@ -33,21 +33,9 @@ export function imageEmbed(line: string): { target: string; alt: string } | null
 }
 
 /**
- * ![[图.png]] 指的是库里哪个文件（Obsidian 的找法）：先按这篇笔记的相对路径、再按库根目录的路径，
- * 都没有就按名字（或路径的后几截）在全库找，同一个文件夹里的先，路径短的先。paths 是库里的文件（相对库根目录）
+ * ![[图.png]] 指的是库里哪个文件：找法和笔记链接同一份（note-link.ts 的 findLinked，task-r79us）：先按这篇笔记的相对路径、再按库根目录的路径，
+ * 都没有就按名字（或路径的后几截）在全库找，离这篇近的先（同一个文件夹里的最先），路径短的先。paths 是库里的文件（相对库根目录）
  */
 export function pickEmbed(paths: readonly string[], notePath: string, link: string): string | null {
-  const have = new Set(paths)
-  const rel = resolveLink(notePath, link)
-  if (rel && have.has(rel)) return rel
-  const want = link.replace(/^\.?\//, '')
-  if (have.has(want)) return want
-  const low = want.toLowerCase()
-  const hits = paths.filter((p) => {
-    const l = p.toLowerCase()
-    return l === low || l.endsWith('/' + low)
-  })
-  if (!hits.length) return null
-  const dir = notePath.includes('/') ? notePath.slice(0, notePath.lastIndexOf('/') + 1) : ''
-  return hits.sort((a, b) => Number(!a.startsWith(dir)) - Number(!b.startsWith(dir)) || a.length - b.length || a.localeCompare(b))[0]!
+  return findLinked(paths, notePath, link, { ties: 'first' })
 }

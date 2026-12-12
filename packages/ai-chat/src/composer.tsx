@@ -327,7 +327,7 @@ export interface AiInputProps {
   /** 同一排前面的「记笔记 ·《记进哪篇》▾ · 旁支」（AI 对话记笔记开关，shared/ai-note.ts）；旁支里不放 */
   note?: NoteLineProps | null
   /**
-   * @ 点名文档（@文档胶囊）：打「@几个字」时列哪几篇（最多列 8 篇，已经点了的不再列）；不给就没有 @。
+   * @ 点名文档（@文档胶囊）：打「@几个字」时列哪几篇（最多列 8 篇，已经点了的不再列）；不给用宿主的 ChatHost.atItems（各处同一份），给 null 没有 @。
    * 候选第一条亮着，Tab、↵ 选上，选上的在字里是一颗胶囊；↵ 选的时候不发送。点胶囊打开走 ChatHost.openMention
    */
   at?: ((q: string) => AtItem[]) | null
@@ -340,6 +340,103 @@ export interface AiInputProps {
   images?: boolean
   /** 扩展点：AI 现在用不了（MeetCaption 场次用完）：字打不进去、发不出去 */
   disabled?: boolean
+}
+
+/**
+ * @ 点名文档（@文档胶囊）的一套：候选菜单、胶囊那两层、键盘（↑↓ 选、Tab / ↵ 选上、esc 收起、退格整颗删）、光标走不进胶囊、输入法组字。
+ * AI 输入框（AiInput）和视频问框的输入框都用它。at：不给用宿主的 ChatHost.atItems，null 是没有 @。
+ * 返回的 onKeyDown 接住了就是 true（菜单的键、删胶囊），外面别再处理这一下；onChange 在把字交给 c.setText 以后调；events 铺在 textarea 上。
+ * onText：退格整颗删掉胶囊时字变了（不走 textarea 的 onChange），告诉外面
+ */
+export function useAt(c: Composer, given: ((q: string) => AtItem[]) | null | undefined, root: RefObject<HTMLElement | null>, onText?: (text: string) => void) {
+  const chat = useChat()
+  const at = given === undefined ? (chat.atItems ?? null) : given
+  /** 光标在哪（@ 候选按光标前面那段认）、上一次在哪（光标进了胶囊往哪头挪） */
+  const [caret, setCaret] = useState(0)
+  const prevCaret = useRef(0)
+  /** 输入法开始组字的地方（组着字时 ↵ 和 Tab 是输入法的） */
+  const [ime, setIme] = useState<number | null>(null)
+  const [atOn, setAtOn] = useState(0)
+  /** esc 收起的那一次 @（从哪儿起的）：接着打字也不再弹，换一个 @ 再弹 */
+  const [atShut, setAtShut] = useState<number | null>(null)
+  const query = at ? atQuery(c.text, Math.min(caret, c.text.length)) : null
+  const atItems = query && at ? at(query.q).filter((x) => !c.mentions.some((m) => m.path === x.path)).slice(0, 8) : []
+  const atOpen = !!query && atItems.length > 0 && atShut !== query.from
+  const atAt = Math.min(atOn, Math.max(0, atItems.length - 1))
+  useEffect(() => setAtOn(0), [query?.from, query?.q])
+  // 收起的那一次 @ 不在了（删掉了、发出去清空了、换了一个 @）：下一次 @ 照常弹。
+  // 以前只在打字时看：发出去清空（不走 onChange）以后 atShut 一直留着，开头再打 @ 不弹
+  useEffect(() => {
+    if (atShut !== null && query?.from !== atShut) setAtShut(null)
+  }, [atShut, query?.from])
+  // @ 菜单：点输入框外面（网页里也算）、窗口失焦收起，同 esc：这一次 @ 接着打字也不再弹（公共的 useDismiss；esc 归输入框的键盘处理）
+  useDismiss(atOpen, [root], () => query && setAtShut(query.from), { esc: false })
+  const putCaret = (n: number) => {
+    prevCaret.current = n
+    setCaret(n)
+  }
+  const pickAt = (i: number) => {
+    const n = atItems[i]
+    if (!n || !query) return
+    const { sub, ...m } = n
+    void sub
+    c.mention(m, query.from, query.from + 1 + query.q.length)
+    // 光标落在「@标题 」的空格后面（c.mention 也放在那里）
+    putCaret(query.from + 1 + m.title.length + 1)
+  }
+  const composingKey = (e: React.KeyboardEvent) => e.nativeEvent.isComposing || e.keyCode === 229
+  const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>): boolean => {
+    if (composingKey(e)) return false
+    if (atOpen) {
+      const n = atItems.length
+      if (e.key === 'ArrowDown') return (e.preventDefault(), setAtOn((atAt + 1) % n), true)
+      if (e.key === 'ArrowUp') return (e.preventDefault(), setAtOn((atAt - 1 + n) % n), true)
+      const plain = !e.shiftKey && !e.metaKey && !e.altKey && !e.ctrlKey
+      if ((e.key === 'Enter' || e.key === 'Tab') && plain) return (e.preventDefault(), pickAt(atAt), true)
+      // esc 只收这个菜单，不往下传（不关 AI 那一格、不清字、不停下在答的 AI）
+      if (e.key === 'Escape') return (e.preventDefault(), e.stopPropagation(), setAtShut(query!.from), true)
+    }
+    // 退格、Delete 碰到胶囊：整个删掉
+    const el = e.currentTarget
+    if ((e.key === 'Backspace' || e.key === 'Delete') && c.mentions.length && el.selectionStart === el.selectionEnd && !e.metaKey && !e.altKey) {
+      const r = eraseMention(c.text, c.mentions, el.selectionStart, e.key === 'Backspace' ? 'back' : 'forward')
+      if (r) {
+        e.preventDefault()
+        c.setText(r.text, r.at)
+        putCaret(r.at)
+        onText?.(r.text)
+        return true
+      }
+    }
+    return false
+  }
+  const onSelect = (e: React.SyntheticEvent<HTMLTextAreaElement>) => {
+    const el = e.currentTarget
+    let n = el.selectionStart
+    if (c.mentions.length && el.selectionStart === el.selectionEnd) {
+      const out = snapOut(el.value, c.mentions, n, prevCaret.current)
+      if (out !== n) {
+        el.setSelectionRange(out, out)
+        n = out
+      }
+    }
+    prevCaret.current = n
+    if (n !== caret) setCaret(n)
+  }
+  const ments = c.mentions.length > 0
+  return {
+    /** 菜单开着（esc 归它） */
+    open: atOpen,
+    menu: atOpen ? <AtMenu items={atItems} on={atAt} composing={ime !== null} onPick={pickAt} onHover={setAtOn} /> : null,
+    layers: ments ? <MentionLayers ta={c.ta} text={c.text} mentions={c.mentions} ime={ime === null ? null : { from: ime, to: caret }} /> : null,
+    onKeyDown,
+    onChange: (el: HTMLTextAreaElement) => putCaret(el.selectionStart),
+    events: {
+      onSelect,
+      onCompositionStart: (e: React.CompositionEvent<HTMLTextAreaElement>) => setIme(e.currentTarget.selectionStart),
+      onCompositionEnd: () => setIme(null),
+    },
+  }
 }
 
 /** 开着的 AI 输入框：右键「问 AI 这张图」附进看得见的那个（网页图拖进对话） */
@@ -398,76 +495,12 @@ export function AiInput(p: AiInputProps) {
   }, [p.list, !!p.slim])
   const hint = p.hintNow ?? (c.mats.length ? matsHint(c.mats) : p.hint)
   const row = useTightRow()
-  // ---------- @ 点名文档 ----------
-  /** 光标在哪（@ 候选按光标前面那段认）、上一次在哪（光标进了胶囊往哪头挪） */
-  const [caret, setCaret] = useState(0)
-  const prevCaret = useRef(0)
-  /** 输入法开始组字的地方（组着字时 ↵ 和 Tab 是输入法的） */
-  const [ime, setIme] = useState<number | null>(null)
-  const [atOn, setAtOn] = useState(0)
-  /** esc 收起的那一次 @（从哪儿起的）：接着打字也不再弹，换一个 @ 再弹 */
-  const [atShut, setAtShut] = useState<number | null>(null)
-  const query = p.at ? atQuery(c.text, Math.min(caret, c.text.length)) : null
-  const atItems = query && p.at ? p.at(query.q).filter((x) => !c.mentions.some((m) => m.path === x.path)).slice(0, 8) : []
-  const atOpen = !!query && atItems.length > 0 && atShut !== query.from
-  const atAt = Math.min(atOn, Math.max(0, atItems.length - 1))
-  useEffect(() => setAtOn(0), [query?.from, query?.q])
-  // @ 菜单：点输入框外面（网页里也算）、窗口失焦收起，同 esc：这一次 @ 接着打字也不再弹（公共的 useDismiss；esc 归输入框的键盘处理）
-  useDismiss(atOpen, [root], () => query && setAtShut(query.from), { esc: false })
-  const putCaret = (at: number) => {
-    prevCaret.current = at
-    setCaret(at)
-  }
-  const pickAt = (i: number) => {
-    const n = atItems[i]
-    if (!n || !query) return
-    const { sub, ...m } = n
-    void sub
-    c.mention(m, query.from, query.from + 1 + query.q.length)
-    // 光标落在「@标题 」的空格后面（c.mention 也放在那里）
-    putCaret(query.from + 1 + m.title.length + 1)
-  }
-  const composingKey = (e: React.KeyboardEvent) => e.nativeEvent.isComposing || e.keyCode === 229
+  // ---------- @ 点名文档（useAt：视频问框的输入框也用这一套） ----------
+  const at = useAt(c, p.at, root, p.onChange)
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (!composingKey(e)) {
-      if (atOpen) {
-        const n = atItems.length
-        if (e.key === 'ArrowDown') return (e.preventDefault(), setAtOn((atAt + 1) % n))
-        if (e.key === 'ArrowUp') return (e.preventDefault(), setAtOn((atAt - 1 + n) % n))
-        const plain = !e.shiftKey && !e.metaKey && !e.altKey && !e.ctrlKey
-        if ((e.key === 'Enter' || e.key === 'Tab') && plain) return (e.preventDefault(), pickAt(atAt))
-        // esc 只收这个菜单，不往下传（不关 AI 那一格、不清字）
-        if (e.key === 'Escape') return (e.preventDefault(), e.stopPropagation(), setAtShut(query!.from))
-      }
-      // 退格、Delete 碰到胶囊：整个删掉
-      const el = e.currentTarget
-      if ((e.key === 'Backspace' || e.key === 'Delete') && c.mentions.length && el.selectionStart === el.selectionEnd && !e.metaKey && !e.altKey) {
-        const r = eraseMention(c.text, c.mentions, el.selectionStart, e.key === 'Backspace' ? 'back' : 'forward')
-        if (r) {
-          e.preventDefault()
-          c.setText(r.text, r.at)
-          putCaret(r.at)
-          p.onChange?.(r.text)
-          return
-        }
-      }
-    }
+    if (at.onKeyDown(e)) return
     p.onKeyDown(e)
   }
-  const onSelect = (e: React.SyntheticEvent<HTMLTextAreaElement>) => {
-    const el = e.currentTarget
-    let at = el.selectionStart
-    if (c.mentions.length && el.selectionStart === el.selectionEnd) {
-      const out = snapOut(el.value, c.mentions, at, prevCaret.current)
-      if (out !== at) {
-        el.setSelectionRange(out, out)
-        at = out
-      }
-    }
-    prevCaret.current = at
-    if (at !== caret) setCaret(at)
-  }
-  const ments = c.mentions.length > 0
   if (p.slim) {
     const wake = p.slim.onWake
     const go = () => {
@@ -539,12 +572,12 @@ export function AiInput(p: AiInputProps) {
             {t('松开以附加图片')}
           </div>
         )}
-        {atOpen && <AtMenu items={atItems} on={atAt} composing={ime !== null} onPick={pickAt} onHover={setAtOn} />}
+        {at.menu}
         {p.children}
         {shelf && <Shelf c={c} lead={p.lead ?? null} />}
         {p.above}
-        <div className={'aiin-tx' + (ments ? ' ment' : '')}>
-        {ments && <MentionLayers ta={c.ta} text={c.text} mentions={c.mentions} ime={ime === null ? null : { from: ime, to: caret }} />}
+        <div className={'aiin-tx ment-host' + (at.layers ? ' ment' : '')}>
+        {at.layers}
         <textarea
           ref={c.ta}
           rows={1}
@@ -555,13 +588,10 @@ export function AiInput(p: AiInputProps) {
           data-own={p.own ? '1' : undefined}
           onChange={(e) => {
             c.setText(e.target.value)
-            putCaret(e.target.selectionStart)
-            if (atShut !== null && !atQuery(e.target.value, e.target.selectionStart)) setAtShut(null)
+            at.onChange(e.target)
             p.onChange?.(e.target.value)
           }}
-          onSelect={onSelect}
-          onCompositionStart={(e) => setIme(e.currentTarget.selectionStart)}
-          onCompositionEnd={() => setIme(null)}
+          {...at.events}
           onKeyDown={onKeyDown}
           onPaste={(e) => {
             if (p.images === false) return

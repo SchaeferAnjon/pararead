@@ -11,6 +11,7 @@ const DIRS = ['apps/notes/src/main', 'apps/today/src/main', 'packages/format/src
 
 /** 文件 → 允许的写法和为什么 */
 const ALLOWED: Record<string, { calls: string[]; why: string }> = {
+  'apps/notes/src/main/chrome-ext.ts': { calls: ['cpSync'], why: '把安装包里的 Chrome 扩展程序文件夹拷到设置目录（只读的程序文件，不是库里、设置里的数据；拷坏了下次再拷一遍）' },
   'apps/notes/src/main/crash-log.ts': { calls: ['appendFileSync'], why: '崩溃日志一行行追加（设置目录）' },
   'apps/notes/src/main/test-mode.ts': { calls: ['appendFileSync'], why: '测试模式的 quit.log' },
   'apps/notes/src/main/ai.ts': { calls: ['appendFileSync'], why: '测试用的 CN_FAKE_PICK_LOG' },

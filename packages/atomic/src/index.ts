@@ -85,6 +85,11 @@ export interface AtomicOptions {
    * 实测一个文件 fsync 两次要 12 毫秒（机器忙时），6000 个就是 76 秒
    */
   noSync?: boolean
+  /**
+   * 改名前最后一刻问一次还要不要（异步版才看）：不要了（已经有更新的一份同步写下去了）就丢掉临时文件、不改名，免得旧的盖新的。
+   * 用在 latestWriter：退出时同步写掉最新的一份，还在后台写的那次就不再换上去
+   */
+  stillWanted?: () => boolean
 }
 
 /** 读文件连同读时的样子（同一个打开的文件上 fstat，不会读到这一份、量到下一份）；不在返回 null */
@@ -271,6 +276,10 @@ export async function atomicWrite(path: string, data: string | Uint8Array, o: At
       await fh.close()
     }
     if (cur) await keepBirth(tmp, cur)
+    if (o.stillWanted && !o.stillWanted()) {
+      await unlink(tmp)
+      return
+    }
     await place(tmp, target, o)
   } catch (e) {
     await unlink(tmp).catch((e2: unknown) => {
@@ -429,6 +438,71 @@ export async function atomicAppend(path: string, text: string, o: Omit<AtomicOpt
   const cur = await readStamped(path)
   const next = cur ? Buffer.concat([cur.bytes, Buffer.from(text)]) : Buffer.from(text)
   await atomicWrite(path, next, { ...o, expect: cur ? cur.stamp : null })
+}
+
+/**
+ * 一个文件只要最新那一份（设置这类）：write 在后台原子写，主进程不等磁盘；写的时候又改了，写完接着写最新的那一份（中间几次合成一次）。
+ * flushSync：退出时同步写掉还没落盘的最新一份；之后还在后台写的那次就算写完也不再换上去（stillWanted），不会拿旧的盖新的。
+ * 后台写出错照样留着「没落盘」，下一次 write 或 flushSync 再写；错误交给 onError（不给就 console.error）
+ */
+export interface LatestWriter {
+  write(data: string | Uint8Array): void
+  /** 退出时：同步写掉最新的（已经落盘的不再写）；之后的 write 都同步写 */
+  flushSync(): void
+  /** 后台写都写完了（测试用、读回核对用） */
+  idle(): Promise<void>
+}
+export function latestWriter(path: string, o: AtomicOptions & { onError?(e: unknown): void } = {}): LatestWriter {
+  let last: string | Uint8Array | null = null
+  /** 第几份：最新的、已经开始写的、确定落盘的 */
+  let gen = 0
+  let started = 0
+  let placed = 0
+  let running: Promise<void> | null = null
+  /** 后台那一圈还在转（同步地置回 false：转完的那一刻再来的 write 会重新起一圈） */
+  let looping = false
+  let closed = false
+  const { onError = (e: unknown) => console.error(`[atomic] 后台写 ${path} 没写成`, e), ...opts } = o
+  const loop = async () => {
+    try {
+      while (started < gen && !closed) {
+        const g = gen
+        const data = last!
+        started = g
+        try {
+          await atomicWrite(path, data, { ...opts, stillWanted: () => !closed })
+        } catch (e) {
+          // 这次没写成：退回去，下一次 write、退出时再写
+          started = placed
+          onError(e)
+          return
+        }
+        // 退出时已经同步写过更新的了（这次没换上去）：不算
+        if (!closed) placed = Math.max(placed, g)
+      }
+    } finally {
+      looping = false
+    }
+  }
+  return {
+    write(data) {
+      last = data
+      gen++
+      if (closed) return this.flushSync()
+      if (looping) return
+      looping = true
+      running = loop()
+    },
+    flushSync() {
+      closed = true
+      if (placed >= gen || last === null) return
+      atomicWriteSync(path, last, opts)
+      placed = gen
+    },
+    async idle() {
+      while (looping) await running
+    },
+  }
 }
 
 /** 同一个文件的几次写排队一个个来（点得快时后点的那次最后落盘）；内容和盘上一样就不写，免得 Git 里多出假改动 */

@@ -10,6 +10,8 @@ import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, use
 import { createPortal } from 'react-dom'
 import { AiError } from '../ai-error'
 import { AiInput, MatMsg, type PicksProps, sendText, useComposer } from '../composer'
+import { MentionText } from '../mention'
+import type { Mention } from '../mentions'
 import { Icon, useChat, useUi } from '../context'
 import { useFollow } from '../follow'
 import type { ChatHost, IconName, StepView } from '../host'
@@ -27,6 +29,8 @@ export interface SideMsgView {
   text: string
   error?: string
   mats?: Material[]
+  /** 这一问 @ 点名的文档（画成胶囊） */
+  mentions?: Mention[]
   engine?: string
   steps?: StepView[]
 }
@@ -61,7 +65,8 @@ export interface SideInlineProps {
   place?: string
   /** 插进文档那块的块头链回哪段对话的哪条回答（旁支挂着的那条）；不给不带链接 */
   link?: { key: string; msg: number }
-  onSend(text: string, mats: Material[]): void
+  /** mentions：输入框里 @ 点名的文档（交给 AI，问的那条里画成胶囊） */
+  onSend(text: string, mats: Material[], mentions: Mention[]): void
   onStop(): void
   onClose(): void
   /** 「+」：这句再开一条 */
@@ -182,8 +187,9 @@ export function SideInline(p: SideInlineProps) {
   function send() {
     const mats = c.plain()
     const text = sendText(c.text, mats)
+    const mentions = c.mentions
     c.clear()
-    p.onSend(text, mats)
+    p.onSend(text, mats, mentions)
   }
 
   /** 出错那条（最后一条、没在答）：再问一次 = 同一句重发，换个问法 = 那句放回旁支的输入框；换一家照 AiError 自己的 */
@@ -191,7 +197,7 @@ export function SideInline(p: SideInlineProps) {
     const q = side.msgs[i - 1]
     if (p.running || q?.role !== 'user') return {}
     return {
-      onRetry: () => p.onSend(q.text, q.mats ?? []),
+      onRetry: () => p.onSend(q.text, q.mats ?? [], q.mentions ?? []),
       onRephrase: () => {
         c.setText(q.text)
         requestAnimationFrame(() => c.ta.current?.focus())
@@ -301,7 +307,7 @@ export function SideInline(p: SideInlineProps) {
         {side.msgs.map((m, i) =>
           m.role === 'user' ? (
             <div key={m.id} className="sq">
-              {m.mats?.length ? <MatMsg text={m.text} mats={m.mats} /> : <span>{m.text}</span>}
+              {m.mats?.length ? <MatMsg text={m.text} mats={m.mats} {...(m.mentions ? { mentions: m.mentions } : {})} /> : <span>{m.mentions?.length ? <MentionText text={m.text} mentions={m.mentions} /> : m.text}</span>}
             </div>
           ) : (
             <div key={m.id} className="sa" data-testid="side-msg">
@@ -330,7 +336,7 @@ export function SideInline(p: SideInlineProps) {
               ...(p.place ? { place: p.place } : {}),
               ...(p.link ? { link: p.link } : {}),
               busy: p.running,
-              send: (text) => p.onSend(text, []),
+              send: (text) => p.onSend(text, [], []),
               onPut: () => p.onPut(lastAnswer(side, chat)),
               ...(p.onNote ? { onNote: p.onNote } : {}),
             })

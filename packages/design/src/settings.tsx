@@ -44,6 +44,8 @@ export interface SettingsShellProps {
   onClose(): void
   /** 开成中间的一个标签（画布笔记 A），不是弹窗 */
   asTab?: boolean
+  /** 代替侧栏标题「设置」的那一块（插件的设置整页：彩色图标 + 插件名，点了回到设置 › 插件）；对话框的名字照旧是 text.title */
+  head?: ReactNode
   /** 侧栏标题下面的东西（搜索框） */
   navTop?: ReactNode
   /** 给了就代替分页列表（搜索结果） */
@@ -125,7 +127,7 @@ export function SettingsShell(props: SettingsShellProps) {
       <div className={props.asTab ? 'pane setpane' : 'set-back'} onMouseDown={(e) => !props.asTab && e.target === e.currentTarget && props.onClose()}>
         <div className={'set' + (props.asTab ? ' set-tab' : '')} role={props.asTab ? 'region' : 'dialog'} aria-label={T.title}>
           <nav className="set-nav" aria-label={T.nav}>
-            <h3>{T.title}</h3>
+            {props.head ?? <h3>{T.title}</h3>}
             {props.navTop}
             {props.navBody ?? (
               <div className="sa-navlist">

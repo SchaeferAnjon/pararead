@@ -89,9 +89,12 @@ function measure(p: ToastPlace, lastW: number): ToastRects {
   }
 }
 
+/** 位置连着这么多帧没变就不再每帧量（约半秒到四分之一秒） */
+const IDLE = 30
+
 /**
  * 每个窗口挂一个。place 按先后试：第一组左栏看得见的就用它；都看不见（左栏收起）用最后一组（软件自己的左栏那组）的图标栏、底栏摆在窗口左下角。
- * 有提示的时候每一帧量一次（左栏拖宽、收起展开、底下那一行出现消失都跟着），没提示不量。
+ * 有提示的时候每一帧量一次（左栏拖宽、收起展开、底下那一行出现消失都跟着），位置连着 IDLE 帧没变就歇着、有动静再量；没提示不量。
  */
 export function ToastHost(props: { place: ToastPlace[]; closeLabel: string }) {
   const items = useSyncExternalStore(store.subscribe, store.list, store.list)
@@ -120,8 +123,13 @@ export function ToastHost(props: { place: ToastPlace[]; closeLabel: string }) {
     if (!any) return
     let raf = 0
     let sig = ''
+    // 一直没变的帧数：连着 IDLE 帧位置都没变就不再每帧量，等有动静（点、按键、拖、窗口变大小、栏收起展开的过渡、提示多了少了）再接着量。
+    // 以前有提示时每一帧都量（整页找左栏、量大小），一条不自己消失的提示挂着时 120 Hz 一直在跑（task-3pz4m）
+    let still = 0
     const tick = () => {
+      raf = 0
       const el = host.current
+      let changed = false
       if (el) {
         let rects: ToastRects | null = null
         for (const p of place.current) {
@@ -137,6 +145,7 @@ export function ToastHost(props: { place: ToastPlace[]; closeLabel: string }) {
         const next = `${b.left}|${b.width}|${b.bottom}|${b.top}|${b.folded}`
         if (next !== sig) {
           sig = next
+          changed = true
           el.style.left = `${b.left}px`
           el.style.width = `${b.width}px`
           el.style.bottom = `${innerHeight - b.bottom}px`
@@ -147,13 +156,30 @@ export function ToastHost(props: { place: ToastPlace[]; closeLabel: string }) {
         const top = b.top
         for (const c of el.children as HTMLCollectionOf<HTMLElement>) {
           const out = c.getBoundingClientRect().top < top - 0.5
-          if (c.classList.contains('cut') !== out) c.classList.toggle('cut', out)
+          if (c.classList.contains('cut') !== out) {
+            c.classList.toggle('cut', out)
+            changed = true
+          }
         }
       }
-      raf = requestAnimationFrame(tick)
+      still = changed ? 0 : still + 1
+      if (still < IDLE) raf = requestAnimationFrame(tick)
     }
+    const wake = () => {
+      still = 0
+      if (!raf) raf = requestAnimationFrame(tick)
+    }
+    const kinds = ['pointerdown', 'pointermove', 'pointerup', 'keydown', 'wheel', 'resize', 'transitionrun', 'transitionend', 'animationstart', 'animationend'] as const
+    for (const k of kinds) addEventListener(k, wake, true)
+    // 页面上加了、拿掉了东西，改了 class / style / hidden（左栏底下那一行出来、提示多一条）：接着量
+    const mo = new MutationObserver(wake)
+    mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] })
     tick()
-    return () => cancelAnimationFrame(raf)
+    return () => {
+      cancelAnimationFrame(raf)
+      for (const k of kinds) removeEventListener(k, wake, true)
+      mo.disconnect()
+    }
   }, [any])
   if (!any) return null
   // 新的在下面：flex 是 column-reverse，按新到旧排；同一句话两处都说了（白板和软件都报冲突）只画一条，留按钮多的那条

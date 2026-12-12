@@ -32,6 +32,8 @@ describe('citeOf：[字](链接)', () => {
     expect(citeOf('课程/线代/第3讲.pdf#page=4&rect=0.1,0.2,0.5,0.2', AI)).toEqual({ kind: 'pdf', path: '课程/线代/第3讲.pdf', page: 4, rect: [0.1, 0.2, 0.5, 0.2] })
     expect(citeOf('课程/study%20project%202/J52%20SAGE.pdf', AI)).toEqual({ kind: 'pdf', path: '课程/study project 2/J52 SAGE.pdf' })
     expect(citeOf('可视化/旋转.html', AI)).toEqual({ kind: 'file', path: '可视化/旋转.html' })
+    // HTML 带 # 的：留着那一截（悬停预览、指着中间开着的这篇时按它找那一段，task-rl73y）
+    expect(citeOf('可视化/旋转.html#%E7%AC%AC%203%20%E6%AD%A5', AI)).toEqual({ kind: 'file', path: '可视化/旋转.html', hash: '第 3 步' })
     expect(citeOf('https://zh.d2l.ai/a.html#:~:text=%E6%B3%A8%E6%84%8F%E5%8A%9B', AI)).toEqual({ kind: 'web', url: 'https://zh.d2l.ai/a.html#:~:text=%E6%B3%A8%E6%84%8F%E5%8A%9B' })
     expect(citeOf('canvas-notes://chat?key=note%3Aa.md&msg=3', AI)).toEqual({ kind: 'chat', key: 'note:a.md', msg: 3 })
   })

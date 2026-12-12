@@ -30,6 +30,11 @@ export interface DocSideTurn {
   a: string
   /** 链回 AI 对话里这一轮回答（回答最后那一行链接；没有是 null 或不给） */
   ref?: ChatRef | null
+  /**
+   * 哪家哪个模型答的（「Claude Code · Opus 5.5」）：写在链回对话那一行的链接字后面「[回到 AI 对话 · Claude Code · Opus 5.5](…)」。
+   * 旧「#### 旁支」改成这种写法时（side-migrate.ts）从旧的「旁支回答 · …」头上搬过来，一字不丢；新记的旁支不写
+   */
+  by?: string
 }
 
 /** AI 对话里的一条回答：哪段对话（地方的 key）、回答的编号、读 PDF 等那一处的名字 */
@@ -66,19 +71,21 @@ const SIDE_HEAD = /^\s*>\s*\[!side\][ \t]?(.*)$/i
 const QUOTED = /^\s*>/
 const EMPTY_QUOTE = /^\s*>\s*$/
 const FENCE = /^\s*(```|~~~)/
-/** 回答最后那一段：只有一行链回 AI 对话的链接（字照库语言，只认链接） */
-const REF_LINE = /^——\s*\[[^\]]*\]\((canvas-notes:\/\/chat\?[^)\s]+)\)\s*$/
+/** 回答最后那一段：只有一行链回 AI 对话的链接（字照库语言，只认链接；链接字「 · 」后面是哪家哪个模型） */
+const REF_LINE = /^——\s*\[([^\]]*)\]\((canvas-notes:\/\/chat\?[^)\s]+)\)\s*$/
 
 /** 回答原文最后那一段是链回对话的那一行：拿下来（连同前面的空行），给回 ref */
-function splitRef(a: string[]): { a: string[]; ref: ChatRef | null } {
+function splitRef(a: string[]): { a: string[]; ref: ChatRef | null; by?: string } {
   let end = a.length
   while (end > 0 && !a[end - 1]!.trim()) end--
   const m = end > 0 ? REF_LINE.exec(a[end - 1]!.trim()) : null
-  const ref = m ? parseChatLink(m[1]!) : null
+  const ref = m ? parseChatLink(m[2]!) : null
   if (!ref) return { a, ref: null }
   let k = end - 1
   while (k > 0 && !a[k - 1]!.trim()) k--
-  return { a: a.slice(0, k), ref }
+  const dot = m![1]!.indexOf(' · ')
+  const by = dot < 0 ? '' : m![1]!.slice(dot + 3).trim()
+  return { a: a.slice(0, k), ref, ...(by ? { by } : {}) }
 }
 
 /** 空白并成一个、去掉头尾（存那一句、找那一句都这样比） */
@@ -132,7 +139,7 @@ export function docAiBlocks(text: string): DocAiBlock[] {
         }
       }
       const r = splitRef(a)
-      const turn: DocSideTurn = { q: q.filter(Boolean).join('\n'), a: r.a.join('\n').trim(), ...(r.ref ? { ref: r.ref } : {}) }
+      const turn: DocSideTurn = { q: q.filter(Boolean).join('\n'), a: r.a.join('\n').trim(), ...(r.ref ? { ref: r.ref } : {}), ...(r.by ? { by: r.by } : {}) }
       const prev = sides[sides.length - 1]
       if (quote.length || !prev) sides.push({ quote: foldQuote(quote.join(' ')), turns: [turn], first: k + 1, last: z })
       else {
@@ -155,7 +162,7 @@ export function sideBlockMd(turn: DocSideTurn, quote?: string): string {
   if (quote !== undefined) lines.push(`> > ${foldQuote(quote)}`)
   const a = turn.a.trim()
   if (a) lines.push('>', ...a.split('\n').map((l) => (l.trim() ? `> ${l}` : '>')))
-  if (turn.ref) lines.push('>', `> —— [${calloutWords().backToChat}](${chatLink(turn.ref.key, turn.ref.msg, turn.ref.th)})`)
+  if (turn.ref) lines.push('>', `> —— [${calloutWords().backToChat}${turn.by ? ` · ${turn.by}` : ''}](${chatLink(turn.ref.key, turn.ref.msg, turn.ref.th)})`)
   return lines.join('\n')
 }
 
@@ -166,6 +173,28 @@ export function sideRemove(text: string, side: DocSide): { from: number; to: num
   // 从前面那个空行的上一行行尾删到最后一块的最后一行行尾：上下的空行只剩一个
   const from = starts[side.first - 2]! + lines[side.first - 2]!.length
   return { from, to: starts[side.last]! + lines[side.last]!.length }
+}
+
+/**
+ * 旁支里第 k 轮那一块（第 k 个「> [!side]」开头的块）连同它前面那个空行；第一轮（带被问那一句）是整条旁支（后面接着问的离了它认不出是哪一句）
+ */
+export function sideTurnRemove(text: string, side: DocSide, k: number): { from: number; to: number } {
+  if (k <= 0) return sideRemove(text, side)
+  const lines = text.split('\n')
+  const starts = lineStarts(lines)
+  let n = -1
+  let from = -1
+  for (let i = side.first; i <= side.last; i++) {
+    if (!SIDE_HEAD.test(lines[i]!)) continue
+    if (++n === k) {
+      from = i
+      break
+    }
+  }
+  if (from < 0) return { from: 0, to: 0 }
+  let to = from
+  while (to + 1 <= side.last && !SIDE_HEAD.test(lines[to + 1]!)) to++
+  return { from: starts[from - 2]! + lines[from - 2]!.length, to: starts[to]! + lines[to]!.length }
 }
 
 /** 每一行的行首在全文里的字符位置 */

@@ -31,6 +31,7 @@
  */
 import { askColumns, askUnits as noteAsks, type AskUnit } from './ai-note'
 import { contentBlocks, type MdBlock } from './blocks'
+import { docAiBlocks } from './doc-side'
 import { findMath } from './math'
 import { type TextChange, textChanges } from './merge'
 
@@ -632,10 +633,16 @@ function trimEnd(text: string, x: number): number {
 function askGroups(text: string, asks: AskUnit[], from: number, to: number, h2: string): Map<number, DocUnit> {
   const out = new Map<number, DocUnit>()
   let last: DocUnit | null = null
+  let blocks: ReturnType<typeof docAiBlocks> | null = null
   for (const u of asks) {
     if (u.from < from || u.from >= to) continue
     const head = `${h2}\n\n${text.slice(u.from, u.end)}`
-    const end = Math.min(trimEnd(text, u.end), to)
+    // 挂在回答下面的旁支（[!side] 块，task-f4tbd）跟着这块回答：算进这一组
+    blocks ??= docAiBlocks(text)
+    const line = text.slice(0, u.ai).split('\n').length - 1
+    const tail = blocks.find((b) => b.head === line)?.tail
+    const tailEnd = tail ? text.split('\n').slice(0, tail.to + 1).join('\n').length : u.end
+    const end = Math.min(trimEnd(text, Math.max(u.end, tailEnd)), to)
     const qTo = trimEnd(text, u.ai)
     const a: DocUnit = { kind: 'callout', from: u.ai, to: end, text: text.slice(u.ai, end), ask: { part: 'qa', head } }
     if (u.ask.side) {

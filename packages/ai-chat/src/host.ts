@@ -9,7 +9,7 @@
  */
 import type { AiPick, EngineInfo } from '@cn/ai-engines/shared'
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react'
-import type { Mention } from './mentions'
+import type { AtItem, Mention } from './mentions'
 
 /**
  * 共用组件只许用的 CSS 变量：画布笔记（@cn/design 的 tokens.css、themes.css）和 ParaRead（src/renderer/src/styles/tokens.css）都定义了的 73 个。
@@ -170,6 +170,11 @@ export interface ChatHost {
   openQuoteSource?(url: string, text: string): void
   /** 点 @ 点名的那颗胶囊（输入框里、发出去的那条里）：打开那篇；不给点了没反应 */
   openMention?(m: Mention): void
+  /**
+   * @ 候选的来源：打「@几个字」时库里能点名的那几篇（名字里有这几个字，名字打头的在前）。
+   * 宿主给了，每个 AI 输入框（右栏 AI、旁支、读 PDF / HTML、视频问框）都弹同一份列表；输入框自己给了 at 的用自己的，at 给 null 的没有 @
+   */
+  atItems?(q: string): AtItem[]
 }
 
 /** 旁支答完那排要的：最后一条回答原文、问它的那句、挂在哪一处、块头链回哪条回答、在不在答、发一句、插进主对话、在笔记里看 */

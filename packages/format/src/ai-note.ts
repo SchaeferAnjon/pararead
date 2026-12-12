@@ -12,7 +12,8 @@
  *   > [!ai] AI 回答 · Claude Code · Opus 5.5 · [回到 AI 对话](canvas-notes://chat?key=…&msg=12&th=Lecture05-p28-1)
  *   > 这一页讲 LIF……
  *
- *   #### 旁支：为什么减掉门槛，而不是清零？   ← 旁支：接在它那一问后面
+ *   #### 旁支：为什么减掉门槛，而不是清零？   ← 旧写法的旁支（0.5.21 以前）：接在它那一问后面；新记的写成回答下面的 [!side] 块
+ *                                              （sideUnderAsk），旧的打开时问一次再改（side-migrate.ts）
  *
  *   > 把水位减掉一个门槛的量
  *   > —— 在「给我讲解一下」的回答里
@@ -32,7 +33,7 @@
  */
 import { chatLink, parseChatLink } from './ai-block'
 import { aiCallout, calloutWords, EN_CALLOUT_WORDS, parseAiCalloutHead, ZH_CALLOUT_WORDS } from './ai-callout'
-import { type DocAiBlock, docAiBlocks, foldQuote, mdPlain, rawQuoteOf, sideInsert } from './doc-side'
+import { type DocAiBlock, docAiBlocks, foldQuote, mdPlain, rawQuoteOf, sideInsert, sideTurnRemove } from './doc-side'
 import { encodePath, formatPdfAnchor, parsePdfAnchor, type Rect } from './pdf-link'
 import { type AskMat, type AskQa, type AskSection, cleanQuestion, linkFrom, linkTo, parseSection, threadId, withDerived } from './reading-note'
 
@@ -488,7 +489,17 @@ export function pastAsk(md: string, pos: number): number {
 export function removeAsk(md: string, key: string, msg: number): string {
   const units = askUnits(md, '')
   const k = units.findIndex((u) => u.ask.key === key && u.ask.msg === msg)
-  if (k < 0) return md
+  if (k < 0) {
+    // 挂在回答下面的旁支（[!side] 块，回答末尾那一行链回这一轮）：只拿掉这一轮那一块；第一轮是整条旁支
+    for (const b of docAiBlocks(md))
+      for (const s of b.sides) {
+        const t = s.turns.findIndex((x) => x.ref?.key === key && x.ref.msg === msg)
+        if (t < 0) continue
+        const r = sideTurnRemove(md, s, t)
+        return r.to > r.from ? md.slice(0, r.from) + md.slice(r.to) : md
+      }
+    return md
+  }
   const gone = [units[k]!]
   if (!units[k]!.ask.side) for (let j = k + 1; j < units.length && units[j]!.ask.side && units[j]!.chunk === units[k]!.chunk; j++) gone.push(units[j]!)
   let out = md
@@ -537,6 +548,8 @@ export function insertAfterAsk(md: string, note: string, th: string, line: strin
 export function askSectionsOf(chunk: string, note: string): AskSection[] {
   const head = /^##\s+(?:第\s*(\d+)\s*页\s*(?:·\s*)?)?(.*)$/.exec(chunk.split('\n')[0] ?? '')
   const units = askUnits(chunk, note).filter((u) => u.chunk === 0)
+  let cache: DocAiBlock[] | null = null
+  const blocks = () => (cache ??= docAiBlocks(chunk))
   const out: AskSection[] = []
   const by = new Map<string, AskSection>()
   let last: AskQa | null = null
@@ -569,6 +582,10 @@ export function askSectionsOf(chunk: string, note: string): AskSection[] {
     if (!s.quote && a.quote) s.quote = a.quote
     if (!s.by && a.by) s.by = a.by
     last = { q: a.q, a: a.a, sides: [], ...(a.mats ? { mats: a.mats } : {}), ref: { key: a.key, msg: a.msg }, ...(a.pre ? { pre: true as const } : {}) }
+    // 挂在这块回答下面的旁支（[!side] 块，task-f4tbd 起新旁支都这样写；以前的「#### 旁支」在上面那一支认）
+    const line = chunk.slice(0, u.ai).split('\n').length - 1
+    for (const d of blocks().find((x) => x.head === line)?.sides ?? [])
+      last.sides.push({ quote: d.quote, turns: d.turns.map((t) => ({ q: t.q, a: t.a, ...(t.ref ? { ref: { key: t.ref.key, msg: t.ref.msg } } : {}) })) })
     s.qas!.push(last)
   }
   return out.map(withDerived)
