@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell, screen, type BrowserWindowConstructorOptions, type MenuItemConstructorOptions, type WebContents } from 'electron'
+import { stopProbes } from '@cn/ai-engines'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, appendFileSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
@@ -1292,6 +1293,8 @@ app.on('will-quit', () => {
   connector?.stop()
   cnLink.closeAll()
   for (const c of aborts.values()) c.abort()
+  // 还没跑完的命令行查询（--version、拉模型、登录 shell 的 PATH）连子进程一起杀掉（@cn/ai-engines 的 probe.ts）
+  stopProbes()
   db.close()
   // 到这里要存的都存好了（数据库已关，设置、会员、窗口位置是同步写的文件；界面不用 localStorage、Cookie）。
   // 剩下的是 Chromium 自己的收尾：等网络服务进程落盘（最多 10 秒）、等线程池里的后台任务。系统正忙时

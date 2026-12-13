@@ -15,6 +15,7 @@ export * from './ai-error'
 export * from './chat-toc'
 export * from './steps'
 export * from './turns'
+export * from './used'
 // 回答下面那排、收不收改动
 export * from './answer-bar'
 // 旁支：选中一句的小框、就地展开的那一块、挂在哪、名字、问过那句的虚线和小标

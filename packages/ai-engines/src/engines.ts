@@ -215,7 +215,7 @@ const CLAUDE_QUIET = new Set(['ToolSearch'])
  * 只拿掉问人的 AskUserQuestion；不限轮数（和终端里一样，用户随时能停）；系统提示附在 Claude Code 自己的后面（它自己那份教它用好
  * Bash、Write 这些）。设置：AI 对话一个都不读（--setting-sources=）：用户的 CLAUDE.md 是写给终端里干活的 Agent 的（任务看板、
  * 派子 Agent、交付页），有了 Bash 它会真去建任务、派子 Agent；hooks 每问一次都会跑；用户的 MCP（邮件、日历、交易账户）在不问人的
- * 模式下会直接动手。读 PDF 照 CN-89 读用户设置（讲解偏好），hooks 照样关掉。两种都 --strict-mcp-config：MCP 只接我们的。
+ * 模式下会直接动手。读 PDF 以前照 CN-89 读用户设置，2026-12-12 起也不读（task-9pkxa 已定 8），hooks 照样关掉。两种都 --strict-mcp-config：MCP 只接我们的。
  */
 export function claudeArgs(r: Pick<EngineRun, 'system' | 'appendSystem' | 'mcp' | 'model' | 'effort' | 'images' | 'keepSession' | 'readOnly' | 'fork' | 'omni'>, resume?: string, mcpConfig?: string, gate?: string): string[] {
   const omni = !!r.omni && (!r.mcp || !!mcpConfig)
@@ -226,8 +226,9 @@ export function claudeArgs(r: Pick<EngineRun, 'system' | 'appendSystem' | 'mcp' 
     '--include-partial-messages',
     '--model', r.model ?? CLAUDE_MODEL,
     ...(r.appendSystem
-      ? // 读 PDF 讲解：留 Claude Code 自己的系统提示，读 PDF 那几条附在后面；读用户的设置（CLAUDE.md），hooks 关掉
-        ['--append-system-prompt', r.system, '--setting-sources', 'user', '--settings', JSON.stringify({ disableAllHooks: true })]
+      ? // 读 PDF 讲解：留 Claude Code 自己的系统提示，读 PDF 那几条附在后面；一个用户设置都不读（task-9pkxa 已定 8：终端里的 CLAUDE.md
+        // 是写给写代码的 AI 的，用户写给画布笔记 AI 的话走设置 › 个性化的自定义指令），hooks 关掉
+        ['--append-system-prompt', r.system, '--setting-sources=', '--settings', JSON.stringify({ disableAllHooks: true })]
       : omni
         ? // 全能模式的 AI 对话：留 Claude Code 自己的系统提示，我们的附在后面；一个用户设置都不读
           ['--append-system-prompt', r.system, '--setting-sources=', ...(gate ? ['--settings', gate] : [])]

@@ -39,6 +39,8 @@ export const ICON_NAMES = [
   'add', 'ai', 'arrow-down', 'arrow-swap', 'arrow-up', 'check', 'chevron-down', 'chevron-right', 'chip', 'circle-slash', 'close', 'comment', 'comment-discussion',
   'copy', 'discard', 'edit', 'ellipsis', 'error', 'eye', 'file-code', 'file-media', 'file-pdf', 'file-text', 'git-compare', 'globe', 'history', 'layout', 'loading', 'note', 'play',
   'primitive-square', 'question', 'quote', 'refresh', 'reply', 'settings', 'settings-gear', 'terminal',
+  // 回答头「指令 4 · 记忆 2」和点开那张小卡、回答下面「已记住」（used.tsx）
+  'account', 'book', 'folder', 'lightbulb', 'pass-filled',
 ] as const
 export type IconName = (typeof ICON_NAMES)[number]
 
@@ -204,4 +206,36 @@ export interface WebImg {
   head?: string
   url: string
   title: string
+}
+
+/**
+ * 这次回答用了什么（回答头「指令 4 · 记忆 2」，点开一张小卡，used.tsx；task-9pkxa 设计页 A5）：宿主算好交进来，组件只画。
+ * rows：一样一行，kind 定图标和名字（custom 自定义指令、folder 文件夹指令、prompt 一段提示词、memory 用到的记忆），lines 是开头一句（记忆是每一条）；
+ * rules 是「指令」数（自定义指令 + 文件夹指令 + 用到的提示词），memories 是「记忆」数，formats 是另有几段软件需要的格式
+ */
+export interface UsedRow {
+  kind: 'custom' | 'folder' | 'prompt' | 'memory'
+  /** 点了跳到设置里的哪一段（宿主认：custom、folder:<路径>、prompt:<id>、memory） */
+  key: string
+  /** folder：文件夹（「课程 / 机器学习」）；prompt：提示词的名字（宿主翻好的） */
+  name?: string
+  /** 改过的提示词：名字后面标「已修改」 */
+  mod?: boolean
+  /** 记忆：这次带了几条（lines 只列最近几条） */
+  count?: number
+  lines: string[]
+}
+export interface AnswerUsed {
+  rules: number
+  memories: number
+  formats: number
+  rows: UsedRow[]
+}
+
+/** AI 这一轮记下的一条（回答下面「已记住：……  撤销 · 管理」） */
+export interface Remembered {
+  id: string
+  text: string
+  /** 撤销过了 */
+  undone?: boolean
 }

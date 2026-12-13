@@ -15,6 +15,13 @@ import { type ChildProcess, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import type { EngineAgent, EngineLater, EngineLaterReply, EngineOutcome, EngineRun, EngineStep } from './engines'
 import { cliEnv } from './cli'
+
+/**
+ * 起 Claude Code 时多给的环境变量（task-9pkxa 核过）：Claude Code 自己的「自动记忆」默认开着（code.claude.com/docs/en/memory：
+ * 本机会话默认开，记在 ~/.claude/projects/<目录>/memory/，开工时读 MEMORY.md 进上下文），--setting-sources= 不读用户设置，
+ * 用户在设置里关的 autoMemoryEnabled 也读不到。关掉它：记忆只走软件自己那一套（库里的 .canvas-notes/AI/记忆.md，设置 › 个性化能看能删）
+ */
+export const CLAUDE_ENV: Record<string, string> = { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }
 import { t } from './shared/i18n'
 
 /** 我们 MCP 服务在命令行里的名字（工具叫 mcp__canvas__…） */
@@ -134,7 +141,7 @@ export class ClaudeProc {
     this.hooks = o.hooks
     this.sig = o.sig
     if (o.mcpToken) this.mcpToken = o.mcpToken
-    this.child = spawn(o.exe, o.args, { cwd: o.cwd, env: cliEnv(), stdio: ['pipe', 'pipe', 'pipe'] })
+    this.child = spawn(o.exe, o.args, { cwd: o.cwd, env: cliEnv(CLAUDE_ENV), stdio: ['pipe', 'pipe', 'pipe'] })
     this.child.stdout!.setEncoding('utf8')
     this.child.stdout!.on('data', (d: string) => {
       this.buf += d
