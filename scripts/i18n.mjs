@@ -22,7 +22,10 @@ const only = process.argv.includes('--lang') ? process.argv[process.argv.indexOf
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : /\.(ts|tsx)$/.test(e.name) ? [path.join(d, e.name)] : []))
 const keys = new Set()
 // 和画布笔记共用的 AI 包里的字（它们用 t，组件里要「说的那一刻」的语言时叫 tNow）也进 ParaRead 的表
-const SHARED = ['ai-engines', 'ai-chat'].map((p) => path.join(ROOT, '..', '..', 'packages', p, 'src'))
+// 私有仓库里共用包在 ../../packages，公开仓库里在 ./packages（导出时照路径带上）
+const PK = [path.join(ROOT, 'packages'), path.join(ROOT, '..', '..', 'packages')].find((d) => fs.existsSync(path.join(d, 'ai-chat')))
+if (!PK) throw new Error('找不到共用包 ai-chat（./packages 或 ../../packages）')
+const SHARED = ['ai-engines', 'ai-chat'].map((p) => path.join(PK, p, 'src'))
 for (const f of [path.join(ROOT, 'src'), ...SHARED].flatMap(walk)) {
   const ast = parse(fs.readFileSync(f, 'utf8'), { sourceType: 'module', plugins: ['typescript', 'jsx'] })
   traverse(ast, {
