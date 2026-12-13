@@ -7,13 +7,14 @@
 // 键是简体中文原文（前后空白不算）。{0} {1} 是占位，译文里要原样保留。
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
 const { parse } = require('@babel/parser')
 const traverse = require('@babel/traverse').default
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const LANGS = { 'zh-Hant': '繁體中文（台灣用語）', en: 'English', ja: '日本語', ko: '한국어', de: 'Deutsch', fr: 'Français', es: 'Español', it: 'Italiano' }
 const check = process.argv.includes('--check')
 const only = process.argv.includes('--lang') ? process.argv[process.argv.indexOf('--lang') + 1] : null

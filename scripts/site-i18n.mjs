@@ -6,13 +6,14 @@
 // 文案里常带 HTML 标签、{0} 占位和 {{名}}（产品名）：译文的标签序列、占位、{{名}} 的个数要和原文一样，对不上的不收。
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
 const { parse } = require('@babel/parser')
 const traverse = require('@babel/traverse').default
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const SITE = path.join(ROOT, 'website')
 const LANGS = { 'zh-Hant': '繁體中文（台灣用語）', en: 'English', ja: '日本語', ko: '한국어', de: 'Deutsch', fr: 'Français', es: 'Español', it: 'Italiano' }
 const check = process.argv.includes('--check')
