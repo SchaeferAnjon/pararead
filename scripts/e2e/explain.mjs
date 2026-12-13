@@ -4,7 +4,9 @@
 // DEEPSEEK_API_KEY=… node scripts/e2e/explain.mjs <新的数据目录>；E2E_PAPER=<一篇论文的 PDF>
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { close, launch, PAPER, shot, sleep } from './drive.mjs'
+import { close, launch, needDeepseek, PAPER, shot, sleep } from './drive.mjs'
+
+needDeepseek('讲解真问 DeepSeek')
 
 const dir = resolve(process.argv[2] ?? `${process.cwd()}/tmp/data-explain`)
 const fails = []
@@ -146,6 +148,9 @@ try {
 
   // 有质疑
   ok('有质疑：AI 的看法讲出来', await until(() => win.locator('.q-walk .ex-lean').count(), 150000))
+  // 等这一版存好（漏了「可以问作者」时软件补问一次再存），再看界面上的几节
+  await until(async () => (await anns(id)).some((a) => a.label === 'doubt' && a.explain?.versions?.length), 90000)
+  await until(async () => (await win.locator('.q-walk .ex-sh', { hasText: '可以问作者' }).count()) > 0, 5000)
   const dsecs = await win.locator('.q-walk .ex-sh').allTextContents()
   ok('有质疑讲全：它在说、论文自己的依据、没说出来的前提、别的文献（学术检索）、可以问作者', ['它在说', '论文自己的依据', '没说出来的前提', '别的文献', '可以问作者'].every((k) => dsecs.some((s) => s.startsWith(k))), dsecs.join(' / '))
   const lit = await win.locator('.q-walk .ex-lit, .q-walk .ex-note').count()
@@ -179,7 +184,8 @@ try {
   ok('再打开：接着问的两轮都在', (await win.locator('.ex-chat .ex-turn').count()) === 2)
   await win.locator('.ex-tochat').click()
   await sleep(800)
-  const att = await win.locator('.col-right .attach-quote').innerText().catch(() => '')
+  // 引用的那一处在共用对话框输入框顶上那排（@cn/ai-chat 的 ai-shelf，2026-11-25 换成共用对话框以前是 .attach-quote）
+  const att = await win.locator('.col-right [data-testid=ai-shelf]').innerText().catch(() => '')
   ok('放到 AI 问答：右栏换到问答，引用着这一处', att.length > 10 && (await win.locator('.ex-inbox').count()) === 0, att.slice(0, 50))
   console.log(await shot(win, 'explain-tochat'))
   await win.locator('.r-tabs .seg-item', { hasText: '疑问' }).click()
@@ -209,7 +215,8 @@ try {
   await win.locator('.notes-page .np-bar .seg-item', { hasText: '看不懂' }).click()
   await sleep(300)
   const subs = await win.locator('.np-sub .seg-item').allTextContents()
-  ok('看不懂下面再分：还没懂 2 / 懂了 2 / 全部', subs.join('|').replace(/\s/g, '') === '还没懂2|懂了2|全部', subs.join('|'))
+  // 「还没懂」2026-12 家族词表改叫「未懂」（task-7p6yu）
+  ok('看不懂下面再分：未懂 2 / 懂了 2 / 全部', subs.join('|').replace(/\s/g, '') === '未懂2|懂了2|全部', subs.join('|'))
   ok('只勾一条时「一起讲」点不了', await win.locator('.np-bar .btn.primary', { hasText: '一起讲' }).isDisabled())
   for (const cb of await win.locator('.np-item .np-cb:not(.off)').all()) await cb.click()
   ok('勾两条以后「一起讲（2）」', ((await win.locator('.np-bar .btn.primary').textContent()) ?? '').includes('一起讲（2）'))

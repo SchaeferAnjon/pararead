@@ -1,7 +1,9 @@
 // AI 重点：左栏「重点」每条按类别铺 Notion 那样的浅底色；点一条跳到正文，那一句（和译文里对应的那句）用同一类别色标出来；
 // 开着「AI 重点高亮」时全文的重点句按类别上色，原文、译文两边都有；关掉以后只剩点过的那一条。
 // DEEPSEEK_API_KEY=… node scripts/e2e/marks.mjs <新的数据目录>；E2E_PAPER=<一篇论文的 PDF>
-import { close, launch, PAPER, shot, sleep } from './drive.mjs'
+import { close, launch, needDeepseek, PAPER, shot, sleep } from './drive.mjs'
+
+needDeepseek('AI 重点真问 DeepSeek')
 
 const { app, win } = await launch(process.argv[2] ?? `${process.cwd()}/tmp/data-marks`, { DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY })
 const ev = (fn, ...a) => win.evaluate(fn, ...a)

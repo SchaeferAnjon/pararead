@@ -13,12 +13,10 @@
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
-import { close, launch, PAPER, shot, sleep } from './drive.mjs'
+import { close, launch, PAPER, PAPER2, shot, sleep } from './drive.mjs'
 
 const data = resolve(process.argv[2] ?? `${process.cwd()}/tmp/data-cn-link`)
 const vault = resolve(process.argv[3] ?? `${data}-vault`)
-const PAPER2 = process.env.E2E_PAPER2 ?? ''
-if (!PAPER || !PAPER2) throw new Error('要 E2E_PAPER 和 E2E_PAPER2')
 const rel = `课程/ecp/${basename(PAPER)}`
 const noteRel = rel.replace(/\.pdf$/i, ' 笔记.md')
 mkdirSync(resolve(vault, '课程/ecp'), { recursive: true })
@@ -256,7 +254,9 @@ try {
     return r && r.by === 'pararead' && r.page >= 3 ? r : null
   }, 10000)
   ok('读到哪.json 里是 ParaRead 记的、第 3 页以后', !!ra, JSON.stringify(ra))
-  ok('读到哪.json 不进 Git', readFileSync(resolve(vault, '.git/info/exclude'), 'utf8').includes('/.canvas-notes/读到哪.json'))
+  // 2026-12-10 起读到哪.json 跟着同步（画布笔记同步规则第十一节，task-urq7b）：不再写进 .git/info/exclude，以前写的那行也去掉
+  const exclude = resolve(vault, '.git/info/exclude')
+  ok('读到哪.json 不写进 .git/info/exclude（跟着同步）', !existsSync(exclude) || !readFileSync(exclude, 'utf8').includes('读到哪.json'))
   await win.locator('.mid-bar button[title^="回文献库"]').click()
   const readProp = await until(() => /^读到: .+$/m.exec(note() ?? '')?.[0], 8000)
   ok('关论文时笔记属性「读到」跟上', !!readProp, readProp ?? '')
@@ -308,7 +308,9 @@ try {
   await win.locator(`[data-paper="${id}"]`).waitFor({ timeout: 5000 })
   ok('设置里放回来，又列出来了', true)
   await ev(() => window.api.cnSettled())
-  ok('库里没有没提交的改动（读到哪.json 除外）', git('status', '--porcelain').trim() === '', git('status', '--porcelain'))
+  // 读到哪.json 跟着下一次提交带上，不单独提交，不算没提交的（同画布笔记 e2e，8079825fa）
+  const dirty = git('status', '--porcelain', '--untracked-files=all').split('\n').filter((l) => l && !l.includes('读到哪.json')).join('\n')
+  ok('库里没有没提交的改动（读到哪.json 除外）', dirty === '', dirty)
   console.log(`库：${vault}\n笔记：${noteRel}`)
 } finally {
   await close(app)

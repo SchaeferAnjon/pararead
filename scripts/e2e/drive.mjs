@@ -3,9 +3,11 @@
 // 用法见 scripts/e2e/smoke.mjs。原生右键菜单 playwright 点不到：菜单栏命令用 app.evaluate 调菜单项的 click()，
 // 右键菜单里的动作直接调 window.api 的同一个接口。
 import { createRequire } from 'node:module'
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { FAKE_MINERU, SAMPLE_A, SAMPLE_B } from './sample/index.mjs'
 
 // playwright 用工作区里装的那份（devDependencies，和画布笔记的 @playwright/test 同一版）；PLAYWRIGHT_ROOT 能指到别处的
 const require = createRequire(process.env.PLAYWRIGHT_ROOT ?? import.meta.url)
@@ -14,15 +16,63 @@ const { _electron } = require('playwright')
 // fileURLToPath：Windows 上 URL 的 pathname 是 /D:/…，当不了工作目录
 export const ROOT = fileURLToPath(new URL('../..', import.meta.url)).replace(/[\\/]$/, '')
 export const SHOTS = process.env.E2E_SHOTS ?? `${ROOT}/tmp/shots`
-// 测试论文：E2E_PAPER=<一篇双栏英文论文的 PDF>。smoke、onboarding、packaged 这几个脚本要它
-export const PAPER = process.env.E2E_PAPER ?? ''
+// 测试论文：E2E_PAPER=<一篇双栏英文论文的 PDF>、E2E_PAPER2=<另一篇>；没给就用仓库自带的样本（scripts/e2e/sample，虚构的两篇）
+export const PAPER = process.env.E2E_PAPER || SAMPLE_A
+export const PAPER2 = process.env.E2E_PAPER2 || SAMPLE_B
+/** 用的是仓库自带的样本 A（脚本里按样本里的字找东西的那几步只在这时做） */
+export const IS_SAMPLE = PAPER === SAMPLE_A
 mkdirSync(SHOTS, { recursive: true })
+
+/**
+ * MinerU 用哪个：E2E_MINERU=real 用设置里默认的那个（~/.mineru-venv，没装就是没装）；E2E_MINERU=<mineru-kit 的路径> 用那个；
+ * 不给时样本论文用假 MinerU（sample/fake-mineru.sh，输出是真 MinerU 录下来的，几百毫秒出结果），别的论文用默认的。
+ * 只在新数据目录（还没有 settings.json）时写进设置，脚本自己后面再改 mineruPath 的照它改的。
+ */
+export const MINERU = process.env.E2E_MINERU === 'real' ? null : process.env.E2E_MINERU || (IS_SAMPLE ? FAKE_MINERU : null)
+
+/** 跳过：打一行原因，退出码 77（all.mjs 记成「跳过」，不算过） */
+export const SKIP_CODE = 77
+export function skip(reason) {
+  console.log(`跳过：${reason}`)
+  process.exit(SKIP_CODE)
+}
+/**
+ * 起 Playwright 自己的浏览器（connector、word、writing、inspiration）：E2E_CHROME 给一个 Chrome / Chromium 的可执行文件就用它；
+ * 不给用 Playwright 装的那份（PLAYWRIGHT_BROWSERS_PATH 能指别处），没装就跳过并说怎么装。persistent 给数据目录时起带插件的持久会话。
+ */
+export async function launchBrowser(opts = {}, persistent = null) {
+  const { chromium } = require('playwright')
+  const o = { ...opts, ...(process.env.E2E_CHROME ? { executablePath: process.env.E2E_CHROME } : {}) }
+  try {
+    return persistent ? await chromium.launchPersistentContext(persistent, o) : await chromium.launch(o)
+  } catch (e) {
+    if (/Executable doesn't exist/.test(e.message)) skip(`没装 Playwright 的浏览器：在 apps/pararead 下 pnpm exec playwright install ${persistent ? 'chromium' : 'chromium-headless-shell'}，或给 E2E_CHROME=<可执行文件>`)
+    throw e
+  }
+}
+/** 要用固定端口的脚本（Word 插件 27484、浏览器插件 27485）：那个口已经有程序在听（多半是正在用的 ParaRead）就跳过，免得测到它身上 */
+export async function needFreePort(port, what) {
+  const busy = await new Promise((res) => {
+    const s = createServer()
+    s.once('error', () => res(true))
+    s.listen(port, '127.0.0.1', () => s.close(() => res(false)))
+  })
+  if (busy) skip(`${port} 端口已经有程序在听（多半是正在用的 ParaRead）：${what}要用这个口，先退出它再跑`)
+}
+/** 真问 DeepSeek 的脚本：没有 Key 就跳过 */
+export function needDeepseek(what = '这个脚本真问 DeepSeek') {
+  if (!process.env.DEEPSEEK_API_KEY) skip(`没有 DEEPSEEK_API_KEY（${what}）`)
+}
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-export async function launch(dir, env = {}) {
+/** opts.mineru：这个数据目录用的 MinerU，默认 MINERU；null 表示不写（导入的不是样本论文、想让软件照它自己的找法来） */
+export async function launch(dir, env = {}, opts = {}) {
+  const mineru = 'mineru' in opts ? opts.mineru : MINERU
   const dataDir = resolve(dir) // --data-dir 要绝对路径
   mkdirSync(dataDir, { recursive: true })
+  // 新数据目录：onboarded 写明 false（设置文件里没有这一项时软件当成老用户、不出引导）
+  if (mineru && !existsSync(`${dataDir}/settings.json`)) writeFileSync(`${dataDir}/settings.json`, JSON.stringify({ onboarded: false, mineruPath: mineru }), { mode: 0o600 })
   // E2E_APP=装好的 .app 里的可执行文件（/Applications/ParaRead.app/Contents/MacOS/ParaRead）时测打包后的正式版
   const packaged = process.env.E2E_APP
   const app = await _electron.launch({

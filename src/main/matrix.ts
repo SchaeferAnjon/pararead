@@ -31,6 +31,7 @@ import {
   type Metric,
   type MetricGroup,
   type NoteItem,
+  type OutlineItem,
   type Org,
   type Relation,
   type RelKind,
@@ -513,39 +514,50 @@ export function registerMatrix(c: Ctx, o: { word: () => WordAddin; bib: () => Bi
     if (!st.selected.length) throw new Error(t('先在表里勾几格'))
     const m = materials(sid, st.selected)
     const how = { evo: '按时间演进（谁先谁后、后来的怎么改进前面的）', method: '按方法分类', problem: '按要解决的问题分类' }[org]
-    const out = await ai.once(
-      [
-        {
-          role: 'system',
-          content: `用户要用这些素材写一段文献综述。先排一个提纲：${how}，2 到 5 条，每条是一句短的要点（${langName(l)}，不超过 30 个字，用简称点出讲的是哪几篇，比如「SIMPLER 把整个函数放进一行」，不写作者和年份），cells 列出这条要用的素材编号（方括号里的那个，比如 2m、R1），每条只放和它有关的素材。每个素材至少用一次，只能用给的编号。只输出 JSON：{"items": [{"h": "", "cells": ["2m"]}]}`
-        },
-        { role: 'user', content: m.text }
-      ],
-      { json: true, timeoutMs: 90_000 }
-    )
-    const raw = parseJsonLoose<{ items?: { h?: string; cells?: string[] }[] }>(out).items ?? []
-    const lost = raw.flatMap((x) => x.cells ?? []).filter((a) => !unalias(m.back, a))
-    if (lost.length) c.log(`对比表提纲里有对不上的素材编号：${JSON.stringify(lost)}；有的是 ${[...m.back.keys()].join(' ')}`)
-    const ps = papersOf(sid)
-    const st2 = load(sid)
-    const papersOfCell = (id: string): string[] => {
-      if (isIdea(id)) {
-        const i = getIdea(db, id.slice(5))
-        return i ? [i.paperId] : []
+    // 问一次 AI 排提纲（again：再要一次时补在素材后面的一句）
+    const draft = async (again: string): Promise<OutlineItem[]> => {
+      const out = await ai.once(
+        [
+          {
+            role: 'system',
+            content: `用户要用这些素材写一段文献综述。先排一个提纲：${how}，2 到 5 条，每条是一句短的要点（${langName(l)}，不超过 30 个字，用简称点出讲的是哪几篇，比如「SIMPLER 把整个函数放进一行」，不写作者和年份），cells 列出这条要用的素材编号（方括号里的那个，比如 2m、R1），每条只放和它有关的素材。每个素材至少用一次，只能用给的编号。只输出 JSON：{"items": [{"h": "", "cells": ["2m"]}]}`
+          },
+          { role: 'user', content: m.text + again }
+        ],
+        { json: true, timeoutMs: 90_000 }
+      )
+      const raw = parseJsonLoose<{ items?: { h?: string; cells?: string[] }[] }>(out).items ?? []
+      const lost = raw.flatMap((x) => x.cells ?? []).filter((a) => !unalias(m.back, a))
+      if (lost.length) c.log(`对比表提纲里有对不上的素材编号：${JSON.stringify(lost)}；有的是 ${[...m.back.keys()].join(' ')}`)
+      const ps = papersOf(sid)
+      const st2 = load(sid)
+      const papersOfCell = (id: string): string[] => {
+        if (isIdea(id)) {
+          const i = getIdea(db, id.slice(5))
+          return i ? [i.paperId] : []
+        }
+        if (!isRel(id)) return [splitCell(id).paperId]
+        const r = st2.relations?.find((x) => relCellId(x.id) === id)
+        return r ? [r.from, r.to] : []
       }
-      if (!isRel(id)) return [splitCell(id).paperId]
-      const r = st2.relations?.find((x) => relCellId(x.id) === id)
-      return r ? [r.from, r.to] : []
+      return fillOutline(
+        cleanOutline(
+          raw.map((x) => ({ h: x.h, cells: (x.cells ?? []).map((a) => unalias(m.back, a)).filter(Boolean) })),
+          new Set(st.selected)
+        ),
+        st.selected,
+        (id) => papersOfCell(id).map((pid) => { const p = ps.find((x) => x.id === pid); return p ? nameOf(p) : '' }),
+        papersOfCell
+      )
     }
-    const outline = fillOutline(
-      cleanOutline(
-        raw.map((x) => ({ h: x.h, cells: (x.cells ?? []).map((a) => unalias(m.back, a)).filter(Boolean) })),
-        new Set(st.selected)
-      ),
-      st.selected,
-      (id) => papersOfCell(id).map((pid) => { const p = ps.find((x) => x.id === pid); return p ? nameOf(p) : '' }),
-      papersOfCell
-    )
+    let outline = await draft('')
+    // 要的是 2 到 5 条：模型偶尔把几篇的格子全塞进一条（写论文那条端到端 7 次里 1 次），勾的格子来自两篇以上时照实说明再要一次
+    const papersSel = new Set(st.selected.filter((id) => !isRel(id) && !isIdea(id)).map((id) => splitCell(id).paperId))
+    if (outline.length === 1 && papersSel.size > 1) {
+      c.log(`对比表提纲只有 1 条（素材来自 ${papersSel.size} 篇），再要一次`)
+      const again = await draft(`\n\n（上一次只排了 1 条：「${outline[0].h}」。这些素材来自 ${papersSel.size} 篇，请按要求排 2 到 5 条。）`)
+      if (again.length > 1) outline = again
+    }
     if (!outline.length) throw new Error(t('AI 没排出提纲，再试一次'))
     const cur = load(sid)
     cur.draft = { org, lang: l, outline, sentences: null, checks: null }

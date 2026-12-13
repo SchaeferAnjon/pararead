@@ -201,7 +201,10 @@ export function makeChatAi(c: Ctx, deps: ChatAiDeps) {
       kind,
       think,
       onFinish: (full, info) => {
-        addChat(db, { id: newId(), paperId, role: 'assistant', content: full, quote: null, image: null, createdAt: Date.now(), reasoning: info.reasoning || null, thinkMs: info.thinkMs, meta: { pick: { engine: PARAREAD_ENGINE, ...(think ? { effort: think } : {}) }, label: think ? `${label} · ${levelName(think)}` : label } })
+        // 选了「开」但模型这次没想（DeepSeek 开着思考时简单的题会直接答：同一个请求原样发 20 次，3 次一个字思考都没有，参数是带上了的）：
+        // 回答头不写「· 开」，照实只写哪家哪个模型，下面也没有「已思考」。分档的模型照旧写档（档管的不只是给不给看思考）
+        const shown = think === 'on' && !info.reasoning ? undefined : think
+        addChat(db, { id: newId(), paperId, role: 'assistant', content: full, quote: null, image: null, createdAt: Date.now(), reasoning: info.reasoning || null, thinkMs: info.thinkMs, meta: { pick: { engine: PARAREAD_ENGINE, ...(think ? { effort: think } : {}) }, label: shown ? `${label} · ${levelName(shown)}` : label } })
         // 答完写进连着的画布笔记库的配对笔记（0.2.0 换成共用对话框后漏了这一句，问答没写进去）
         c.cn.chatChanged(paperId)
       },

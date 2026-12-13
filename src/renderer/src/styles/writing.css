@@ -43,15 +43,16 @@
 .mx-rel .node .n1 { font: 500 14px var(--font-sans); fill: var(--text); }
 .mx-rel .node .n2 { font: 12px var(--font-sans); fill: var(--text-2); }
 .mx-rel .node .n3 { font: 12px var(--font-sans); fill: #e5484d; }
-.mx-rel .edge { cursor: pointer; }
+.mx-rel .edge, .mx-rel .edge-tag { cursor: pointer; }
 .mx-rel .edge path.l { fill: none; stroke: var(--text-2); stroke-width: 1.5; }
 .mx-rel .edge path.hit { fill: none; stroke: transparent; stroke-width: 14; }
 .mx-rel .edge.cmp path.l { stroke-dasharray: 5 4; }
-.mx-rel .edge rect { fill: var(--bg); stroke: var(--stroke-strong); }
-.mx-rel .edge text { font: 12px var(--font-sans); fill: var(--text); }
-.mx-rel .edge:hover rect, .mx-rel .edge.on rect { fill: var(--fill-3); }
+.mx-rel .edge-tag rect { fill: var(--bg); stroke: var(--stroke-strong); }
+.mx-rel .edge-tag text { font: 12px var(--font-sans); fill: var(--text); }
+/* 线和标签分开画（标签在最上面），鼠标停在哪一个上两个一起亮：.hov */
+.mx-rel .edge-tag.hov rect, .mx-rel .edge-tag.on rect { fill: var(--fill-3); }
 .mx-rel .edge.on path.l { stroke: var(--text); stroke-width: 2; }
-.mx-rel .edge circle { fill: var(--red); }
+.mx-rel .edge-tag circle { fill: var(--red); }
 .mx-rel .yr { font: 12px var(--font-sans); fill: var(--text-3); font-variant-numeric: tabular-nums; }
 .mx-relp { margin-top: 8px; padding: 14px 16px; border-radius: var(--r-lg); box-shadow: inset 0 0 0 1px var(--stroke); }
 .mx-relp .two { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }

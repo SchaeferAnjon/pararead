@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronUp, CodeXml, FolderOpen, Lightbulb, Plus, RefreshCw, Send, ShieldCheck, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { splitPunct } from '@shared/draft'
 import { t } from '@shared/i18n'
 import { ideaCellId, isIdea, isRel, splitCell, type Draft, type Org } from '@shared/matrix'
@@ -9,6 +9,9 @@ import { Segmented, Skeleton, useToast } from '../../lib/ui'
 type Busy = 'outline' | 'write' | 'check' | null
 
 // 「写一段」抽屉：用到的素材 → 怎么组织 → 提纲（能挪）→ 语言 → 写成段落 → 查证 → 送进 Word 或复制成 LaTeX
+/** 鼠标不在哪一句上：同一个空数组，挪动时不重复通知表格 */
+const NO_SRC: string[] = []
+
 export function WriteDrawer(props: { v: MatrixView; sel: string[]; label: (id: string) => string; num: (paperId: string) => number; onLit: (ids: string[]) => void; onToggle: (id: string, on: boolean) => void; onClose: () => void }) {
   const { v } = props
   const sid = v.sessionId
@@ -85,6 +88,21 @@ export function WriteDrawer(props: { v: MatrixView; sel: string[]; label: (id: s
     } catch (e) {
       toast.error(errText(e))
     }
+  }
+
+  // 鼠标停在一句上，表里亮出它的出处：每次鼠标在段落里动都按鼠标下面那一句重算，换了句子才通知表格。
+  // 以前每句自己接进出事件，段落刚写好出现在不动的鼠标下面时，第一下挪动常常进出事件对不上，句子底色亮了、表里没亮（task-gnbb0）
+  const litSrc = useRef<string[] | null>(null)
+  const litAt = (e: React.MouseEvent): void => {
+    const i = Number((e.target as Element).closest<HTMLElement>('.mx-para .s')?.dataset.i ?? -1)
+    const src = (i >= 0 && d?.sentences?.[i]?.src) || NO_SRC
+    if (src === litSrc.current) return
+    litSrc.current = src
+    props.onLit(src)
+  }
+  const unlit = (): void => {
+    litSrc.current = null
+    props.onLit([])
   }
 
   const n = v.state.rows.length
@@ -232,12 +250,12 @@ export function WriteDrawer(props: { v: MatrixView; sel: string[]; label: (id: s
       )}
       {d?.sentences && (
         <div className="mx-pbox" data-part="paragraph">
-          <div className={'mx-para' + (showCheck ? ' checked' : '')} lang={d.lang === 'en' ? 'en' : 'zh-Hans'} style={{ opacity: busy === 'write' ? 0.35 : 1 }}>
+          <div className={'mx-para' + (showCheck ? ' checked' : '')} lang={d.lang === 'en' ? 'en' : 'zh-Hans'} style={{ opacity: busy === 'write' ? 0.35 : 1 }} onMouseMove={litAt} onMouseLeave={unlit}>
             {d.sentences.map((s, i) => {
               const [body, punct] = splitPunct(s.t)
               const ok = checks?.[i]?.ok
               return (
-                <span key={i} className={'s' + (checks ? (ok ? ' ok' : ' warn') : '')} data-i={i} onMouseEnter={() => props.onLit(s.src)} onMouseLeave={() => props.onLit([])}>
+                <span key={i} className={'s' + (checks ? (ok ? ' ok' : ' warn') : '')} data-i={i}>
                   {i > 0 && d.lang === 'en' ? ' ' : ''}
                   {body}
                   {s.cites.length > 0 && (

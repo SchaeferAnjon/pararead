@@ -1,7 +1,9 @@
 // 截图翻译走一遍：对照模式里点工具栏的截图按钮，拖框框住一张图（快速重排里公式也是图），点「翻译」出译文；
 // Esc、点一下不拖都能取消；原文（PDF）模式的截图翻译也再走一遍。
 // DEEPSEEK_API_KEY=… node scripts/e2e/shot.mjs <新的数据目录>；E2E_PAPER=<一篇带图的论文 PDF>
-import { close, launch, PAPER, shot, sleep } from './drive.mjs'
+import { close, launch, needDeepseek, PAPER, shot, sleep } from './drive.mjs'
+
+needDeepseek('截图翻译真问 DeepSeek')
 
 const { app, win } = await launch(process.argv[2] ?? `${process.cwd()}/tmp/data-shot`, { DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY })
 const ev = (fn, ...a) => win.evaluate(fn, ...a)
@@ -44,9 +46,11 @@ try {
   ok('Esc 取消', (await win.locator('.shot-layer').count()) === 0)
 
   // 2. 框住一张图，点翻译
-  await ev(() => document.querySelector('.blk.img').scrollIntoView({ block: 'center' }))
+  // 框最大的那张图（一般是插图）：快速重排里公式也是图，框一个公式译出来是 LaTeX、没有中文
+  await ev(() => [...document.querySelectorAll('.blk.img img')].sort((x, y) => y.naturalWidth * y.naturalHeight - x.naturalWidth * x.naturalHeight)[0].setAttribute('data-e2e-big', ''))
+  await ev(() => document.querySelector('[data-e2e-big]').scrollIntoView({ block: 'center' }))
   await sleep(1500)
-  const img = await ev(() => { const q = document.querySelector('.blk.img img').getBoundingClientRect(); return { x: q.x - 4, y: q.y - 4, w: q.width + 8, h: Math.min(q.height + 8, 400) } })
+  const img = await ev(() => { const q = document.querySelector('[data-e2e-big]').getBoundingClientRect(); return { x: q.x - 4, y: q.y - 4, w: q.width + 8, h: Math.min(q.height + 8, 400) } })
   await btn.click()
   await sleep(300)
   await drag(img)

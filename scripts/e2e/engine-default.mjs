@@ -1,7 +1,7 @@
 // 设置 › 重排：选默认用快速还是精细。默认快速 → 新导入的论文只跑快速、精细不自动跑，打开显示快速的；
 // 改回精细 → 没有精细结果的论文排队补上，做完自动换成精细。卡片里的「检测」按钮照常能点、不会误选。
 // E2E_PAPER=<一篇 PDF> node scripts/e2e/engine-default.mjs <新的数据目录>
-import { close, launch, PAPER, shot, sleep } from './drive.mjs'
+import { close, launch, PAPER, PAPER2, shot, sleep } from './drive.mjs'
 
 const { app, win } = await launch(process.argv[2] ?? `${process.cwd()}/tmp/data-engine`, { DEEPSEEK_API_KEY: '' })
 const ev = (fn, ...a) => win.evaluate(fn, ...a)
@@ -59,7 +59,7 @@ try {
   await sw.close()
 
   // 阅读页里手动选精细：默认快速时再导一篇（只有快速），选精细后标签写「精细」带进度，不再显示成「快速」；排好自动换上
-  const [r2] = await ev((p) => window.api.importPdfs([p]), process.env.E2E_PAPER2 ?? PAPER)
+  const [r2] = await ev((p) => window.api.importPdfs([p]), PAPER2)
   const id2 = r2.paper.id
   for (let i = 0; i < 180 && (await ev((x) => window.api.getPaper(x), id2)).reflow.flash !== 'done'; i++) await sleep(1000)
   await sleep(1500)

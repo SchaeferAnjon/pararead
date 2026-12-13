@@ -1,7 +1,9 @@
 // 右栏 AI 问答照画布笔记（2026-11-23）真点一遍：输入框底下的「谁来答」、真问（DeepSeek）、接着问、贴一张图问、换一家（画布笔记那套的
 // DeepSeek API）、回答下面那排（拷贝、存为笔记、⋯）、全能模式那一行、「用画布笔记那把？」（测试 Key 由 PR_TEST_NOTES_KEYS 交，真问一句 Claude Haiku）。
 // DEEPSEEK_API_KEY=… [CN_TEST_ANTHROPIC_API_KEY=…] E2E_PAPER=<论文 PDF> node scripts/e2e/ai-chat.mjs <数据目录> [截图目录]
-import { close, launch, PAPER, SHOTS, sleep } from './drive.mjs'
+import { close, launch, needDeepseek, PAPER, SHOTS, sleep } from './drive.mjs'
+
+needDeepseek('真问 DeepSeek')
 
 const dir = process.argv[2] ?? `${process.cwd()}/tmp/data-aichat`
 const OUT = process.argv[3] ?? SHOTS
@@ -160,8 +162,12 @@ try {
     const n6 = await answers.count()
     await col.getByTestId('borrow').getByRole('button', { name: '用它' }).click()
     const d6 = await waitAnswer(n6, 120_000)
-    const head6 = d6 ? await answers.last().locator('.read .by').innerText() : ''
-    ok('借来以后接着发出去，Claude API 答了', d6 && head6.includes('Claude API'), `${head6}｜${d6 ? (await answers.last().locator('.txt').innerText()).slice(0, 30) : ''}`)
+    const head6 = d6 ? await answers.last().locator('.read .by').innerText().catch(() => '') : ''
+    // 没答出来时回答里是出错卡、没有正文：把出错卡的字带出来
+    const body6 = d6 ? await answers.last().locator('.txt, [data-testid=ai-error]').first().innerText({ timeout: 5000 }).catch(() => '') : ''
+    // 测试用的 Anthropic Key 没钱了是外面的事：照实记成没验，不算没过（「用它」借 Key、接着发出去这两步上面已经走过）
+    if (/余额不足|credit balance/i.test(body6)) console.log(`没验 Claude API 答没答：测试用的 Anthropic Key 余额不足（${body6.slice(0, 60)}）`)
+    else ok('借来以后接着发出去，Claude API 答了', d6 && head6.includes('Claude API') && (await answers.last().locator('.txt').count()) > 0, `${head6}｜${body6.slice(0, 160)}`)
     const s = await ev(() => window.api.getSettings())
     ok('Key 存进了 ParaRead 自己的设置（claude 那家）', s.borrowAsked.includes('anthropic'))
   } else console.log('跳过 借 Key：没给 CN_TEST_ANTHROPIC_API_KEY')

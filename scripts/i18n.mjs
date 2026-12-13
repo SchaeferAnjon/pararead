@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 界面文案的翻译表：收集源码里所有 t('…') 的键，补齐 src/i18n/<语言>.json 里缺的（用 DeepSeek 翻），删掉不再用的。
-//   node scripts/i18n.mjs --check     只列出每种语言缺多少、多出多少，不联网
+//   node scripts/i18n.mjs --check     只列出每种语言缺多少、多出多少，不联网；有缺的、多的退出码 1（tests/i18n.test.ts 查）
 //   DEEPSEEK_API_KEY=… node scripts/i18n.mjs            补齐缺的
 //   … node scripts/i18n.mjs --lang de --redo '键'        重翻某一条（--redo 可以写多次）
 //   … node scripts/i18n.mjs --renote                    重翻 NOTES 里有说明的那些条
@@ -194,7 +194,10 @@ for (const lang of Object.keys(LANGS)) {
   const missing = all.filter((k) => dict[k] === undefined)
   const extra = Object.keys(dict).filter((k) => !keys.has(k))
   console.log(`${lang}：缺 ${missing.length}，多 ${extra.length}`)
-  if (check) continue
+  if (check) {
+    if (missing.length || extra.length) process.exitCode = 1
+    continue
+  }
   if (missing.length && !process.env.DEEPSEEK_API_KEY) throw new Error('要 DEEPSEEK_API_KEY')
   const batches = []
   for (let i = 0; i < missing.length; i += 40) batches.push(missing.slice(i, i + 40))

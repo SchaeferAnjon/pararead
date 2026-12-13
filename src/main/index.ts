@@ -42,7 +42,7 @@ import { pageOfText, plain as plainMd } from '../shared/refs'
 import { SenseQueue } from './senses'
 import { claudeStatus, findClaude } from './claudeCode'
 import { Connector, CONNECTOR_PORT } from './connector'
-import { listModels, parseJsonLoose, type ChatMsg, type ContentPart } from './glm'
+import { listModels, parseJsonLoose, setChatLog, type ChatMsg, type ContentPart } from './glm'
 import { Library, newId } from './library'
 import { envFailure, MineruQueue, type MineruProgress, type QueueStatus } from './mineru'
 import { chatSystem, explainMessages, FOLLOWUP_HINT, glanceMessages, selectionTranslateMessages } from './prompts'
@@ -104,6 +104,7 @@ function log(msg: string): void {
   }
 }
 
+setChatLog(log)
 const settings = new SettingsStore(join(dataDir, 'settings.json'))
 // 会员：选了会员通道（provider = member）时，AI 走我们的服务器，Key 是设备令牌
 const member = new Member(join(dataDir, 'member.json'), app.getVersion(), (st) => broadcast('member:status', st))

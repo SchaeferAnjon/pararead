@@ -1,27 +1,21 @@
 // 浏览器插件走一遍：真的 Chromium 里装上插件，打开真的论文页，点「存进 ParaRead」，看应用的文献库里有没有这篇、PDF 和信息在不在。
 // 也查接收口不让普通网页往里发。要联网（arXiv、Nature、PubMed、Google Scholar）。
 // node scripts/e2e/connector.mjs <新的数据目录>
-import { createRequire } from 'node:module'
 import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir, homedir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { close, launch, ROOT, shot, sleep } from './drive.mjs'
+import { close, launch, launchBrowser, ROOT, shot, skip, sleep } from './drive.mjs'
 
-const require = createRequire(process.env.PLAYWRIGHT_ROOT ?? import.meta.url)
-const { chromium } = require('playwright')
-const CHROMIUM = process.env.E2E_CHROMIUM ?? `${homedir()}/Library/Caches/ms-playwright/chromium-1228/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing`
+// 浏览器用 Playwright 装的完整 Chromium（插件要它，headless shell 装不了插件），E2E_CHROME 能换别的；以前写死 ~/Library/Caches 里的 chromium-1228
 const EXT = `${ROOT}/out/renderer/extension`
 // 插件写死发到 27485：那个口已经被正在用的 ParaRead 占着时，抓到的论文会进真实文献库，不跑
 const busy = await fetch('http://127.0.0.1:27485/ping', { headers: { 'X-ParaRead-Connector': '1' }, signal: AbortSignal.timeout(1500) }).then(() => true, () => false)
-if (busy) {
-  console.log('27485 已经有一个 ParaRead 在听（多半是正在用的那个）：先退出它再跑，免得测试的论文进真实文献库')
-  process.exit(2)
-}
+if (busy) skip('27485 已经有一个 ParaRead 在听（多半是正在用的那个）：先退出它再跑，免得测试的论文进真实文献库')
 const fails = []
 const ok = (name, pass, info = '') => (console.log(pass ? '通过' : '没过', name, info), pass || fails.push(name))
 
 const profile = mkdtempSync(join(tmpdir(), 'pr-ext-'))
-const ctx = await chromium.launchPersistentContext(profile, { executablePath: CHROMIUM, headless: true, locale: 'zh-CN', args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] })
+const ctx = await launchBrowser({ headless: true, channel: 'chromium', locale: 'zh-CN', args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`] }, profile)
 const { app, win } = await launch(process.argv[2] ?? `${process.cwd()}/tmp/data-connector`, { DEEPSEEK_API_KEY: '' })
 try {
   await sleep(1200)

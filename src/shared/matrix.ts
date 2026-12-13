@@ -278,3 +278,162 @@ export function edgeLine(a: [number, number], b: [number, number], w: number, h:
   const q = clip(cb, ca)
   return [p[0], p[1], q[0], q[1]]
 }
+
+/** 关系图里一条关系怎么画：线（SVG path）、写着关系的标签的中心（标签画在线和论文框上面） */
+export interface RelDraw {
+  id: string
+  d: string
+  /** 线上取的点（查有没有穿过别的论文框、算整张图多大用） */
+  pts: [number, number][]
+  mx: number
+  my: number
+}
+
+/**
+ * 关系图的线和标签（2026-12-13 task-gnbb0：同一年三篇上下排一栏时，隔一篇的线直穿中间那篇、标签压在它的框底下点不到，
+ * 看着像是中间那篇连过去的；两篇互相提到时两个标签叠在一处，下面那个点不到）：
+ * - 不同栏、隔壁：从两个框相对的那条边的中点连直线（不会经过同一栏别的框）。
+ * - 不同栏、隔了一栏以上：从上面绕过去，一条比一条高；框是那一栏最上面的从框顶出发，不是的从朝对方那条边的中点出发。
+ * - 同一栏：上下挨着的连竖线；隔了一篇以上的从框右边绕过去，不穿过中间那篇。
+ * - 同一对论文两条（两个方向都有）：隔壁两栏画成上下两条平行线；同一栏一条从框左边绕、一条从框右边绕。
+ * - 标签压在自己那条线上：先放线的正中，压到论文框、框下面那行「有质疑」、别的标签或别的线时，沿着这条线挪到线上别的空处
+ *   （贴着框时线可以穿过标签靠边的那一头）；整条线上都没有空处才离开线（tw：每个标签的宽）。
+ */
+export function relLayout(
+  rels: { id: string; from: string; to: string; tw: number }[],
+  g: { pos: Record<string, [number, number]> },
+  w: number,
+  h: number,
+  noted: (paperId: string) => boolean = () => false
+): RelDraw[] {
+  const ids = Object.keys(g.pos)
+  const colOf = (id: string): number => g.pos[id][0]
+  const above = (id: string): boolean => ids.some((o) => o !== id && colOf(o) === colOf(id) && g.pos[o][1] < g.pos[id][1])
+  const between = (a: string, b: string): boolean => {
+    const [lo, hi] = [g.pos[a][1], g.pos[b][1]].sort((x, y) => x - y)
+    return ids.some((o) => colOf(o) === colOf(a) && g.pos[o][1] > lo && g.pos[o][1] < hi)
+  }
+  // 线上取 41 个点：标签沿线挪、查别的线压没压都用它
+  const N = 40
+  const quad = (x1: number, y1: number, cx: number, cy: number, x2: number, y2: number): Omit<RelDraw, 'id'> => {
+    const pts = Array.from({ length: N + 1 }, (_, i): [number, number] => {
+      const t = i / N
+      return [(1 - t) ** 2 * x1 + 2 * (1 - t) * t * cx + t * t * x2, (1 - t) ** 2 * y1 + 2 * (1 - t) * t * cy + t * t * y2]
+    })
+    return { d: `M${x1} ${y1}Q${cx} ${cy} ${x2} ${y2}`, pts, mx: (x1 + 2 * cx + x2) / 4, my: (y1 + 2 * cy + y2) / 4 }
+  }
+  const straight = (x1: number, y1: number, x2: number, y2: number): Omit<RelDraw, 'id'> => ({
+    d: `M${x1} ${y1}L${x2} ${y2}`,
+    pts: Array.from({ length: N + 1 }, (_, i): [number, number] => [x1 + ((x2 - x1) * i) / N, y1 + ((y2 - y1) * i) / N]),
+    mx: (x1 + x2) / 2,
+    my: (y1 + y2) / 2
+  })
+  // 同一栏从框的一边绕过去（side 1 右、-1 左），一条比一条往外
+  const sides = { 1: 0, [-1]: 0 } as Record<number, number>
+  // 绕出去的弧记下怎么重画：标签在弧上找不到空处时换一个弧度再找（bulge：比原来多绕或少绕几像素）
+  const redo = new Map<string, (bulge: number) => Omit<RelDraw, 'id'>>()
+  const around = (id: string, a: [number, number], b: [number, number], side: 1 | -1): Omit<RelDraw, 'id'> => {
+    const x = side > 0 ? a[0] + w : a[0]
+    const out = 150 + 40 * sides[side]++
+    const make = (bulge: number): Omit<RelDraw, 'id'> => quad(x, a[1] + h / 2, x + side * (out + bulge), (a[1] + b[1]) / 2 + h / 2, x, b[1] + h / 2)
+    redo.set(id, make)
+    return make(0)
+  }
+  const key = (r: { from: string; to: string }): string => [r.from, r.to].sort().join(' ')
+  const count = new Map<string, number>()
+  for (const r of rels) count.set(key(r), (count.get(key(r)) ?? 0) + 1)
+  const seen = new Set<string>()
+  let arc = 0
+  const draws = rels.map((r): RelDraw => {
+    const [ax, ay] = g.pos[r.from]
+    const [bx, by] = g.pos[r.to]
+    const pair = key(r)
+    // 两篇互相提到：-1 / 1 各占一边；只有一条是 0
+    const bend = (count.get(pair) ?? 1) > 1 ? (seen.has(pair) ? 1 : -1) : 0
+    seen.add(pair)
+    if (ax === bx) {
+      if (bend) {
+        // 一条从左边、一条从右边绕；哪边已经挤（这两篇上下这一段里有连到隔壁那栏的线、或已经有绕出去的弧）就让给另一边，两边一样挤时左右各一条
+        const cols = [...new Set(ids.map(colOf))].sort((x, y) => x - y)
+        const ci = cols.indexOf(ax)
+        const [top, bottom] = [Math.min(ay, by), Math.max(ay, by) + h]
+        const inSpan = (e: string): boolean => colOf(e) === ax && g.pos[e][1] + h > top && g.pos[e][1] < bottom
+        const load = (sd: number): number =>
+          sides[sd] + (cols[ci + sd] === undefined ? 0 : rels.filter((o) => [o.from, o.to].some(inSpan) && [o.from, o.to].some((e) => colOf(e) === cols[ci + sd])).length)
+        const [l, rr] = [load(-1), load(1)]
+        const sd: 1 | -1 = l === rr ? (bend as 1 | -1) : l < rr ? -1 : 1
+        return { id: r.id, ...around(r.id, g.pos[r.from], g.pos[r.to], sd) }
+      }
+      if (between(r.from, r.to)) return { id: r.id, ...around(r.id, g.pos[r.from], g.pos[r.to], 1) }
+      const [x1, y1, x2, y2] = edgeLine(g.pos[r.from], g.pos[r.to], w, h)
+      return { id: r.id, ...straight(x1, y1, x2, y2) }
+    }
+    const right = bx > ax
+    // 朝对方那条边的中点
+    const facing = (x: number, y: number, toRight: boolean): [number, number] => [toRight ? x + w : x, y + h / 2]
+    const lo = Math.min(ax, bx)
+    const hi = Math.max(ax, bx)
+    const midCols = [...new Set(ids.map(colOf))].filter((x) => x > lo && x < hi)
+    if (!midCols.length) {
+      const [x1, y1] = facing(ax, ay, right)
+      const [x2, y2] = facing(bx, by, !right)
+      // 互相提到：两条平行线，一条往上挪 14、一条往下挪 14（都还在框的边里）
+      const off = bend * 14
+      return { id: r.id, ...straight(x1, y1 + off, x2, y2 + off) }
+    }
+    // 从上面绕：顶比两头和中间几栏所有框都高
+    const top = Math.min(...ids.filter((o) => colOf(o) >= lo && colOf(o) <= hi).map((o) => g.pos[o][1]))
+    const k = arc++
+    const from: [number, number] = above(r.from) ? facing(ax, ay, right) : [ax + w / 2 + (right ? 20 : -20) + (right ? 14 : -14) * k, ay]
+    const to: [number, number] = above(r.to) ? facing(bx, by, !right) : [bx + w / 2 + (right ? -20 : 20) + (right ? -14 : 14) * k, by]
+    // 两头的框比中间几栏低时，弧的两肩也要高过中间那几栏的框顶
+    let cy = top - 70 - 56 * k
+    const overMid = (q: Omit<RelDraw, 'id'>): boolean => q.pts.some(([x, y]) => midCols.some((c) => x > c - 6 && x < c + w + 6) && y > top - 16)
+    let q = quad(from[0], from[1], (from[0] + to[0]) / 2, cy, to[0], to[1])
+    for (let i = 0; i < 20 && overMid(q); i++) q = quad(from[0], from[1], (from[0] + to[0]) / 2, (cy -= 30), to[0], to[1])
+    return { id: r.id, ...q }
+  })
+  // 标签放哪：别压到论文框（连同框下面那行「有质疑」）、前面的标签；最好也不压别的线
+  const boxes = ids.map((id) => [g.pos[id][0], g.pos[id][1], w, h + (noted(id) ? 30 : 0)])
+  const placed: number[][] = []
+  const hit = (x: number, y: number, bw: number): boolean =>
+    [...boxes, ...placed].some(([bx, by, ww, hh]) => x - bw / 2 < bx + ww + 3 && x + bw / 2 > bx - 3 && y - 13 < by + hh + 3 && y + 13 > by - 3)
+  // 短的线先放：它上面能放标签的地方少，长的弧线让着它
+  const len = (d: RelDraw): number => d.pts.reduce((n, p, k) => (k ? n + Math.hypot(p[0] - d.pts[k - 1][0], p[1] - d.pts[k - 1][1]) : 0), 0)
+  const order = draws.map((_, i) => i).sort((a, b) => len(draws[a]) - len(draws[b]))
+  const out: RelDraw[] = [...draws]
+  for (const i of order) out[i] = place(draws[i], i)
+  return out
+  function place(d0: RelDraw, i: number): RelDraw {
+    // 绕出去的弧：这一弧度上没有空处，换几个弧度再找；都不行用原来的
+    for (const bulge of redo.has(d0.id) ? [0, -40, 40, -70, 80, 120] : [0]) {
+      const d = bulge ? { ...d0, ...redo.get(d0.id)!(bulge) } : d0
+      const got = spot(d, i, true)
+      if (got) return got
+    }
+    return spot(d0, i, false)!
+  }
+  function spot(d: RelDraw, i: number, strict: boolean): RelDraw | null {
+    const bw = rels[i].tw
+    const others = draws.filter((_, j) => j !== i).flatMap((o) => o.pts)
+    const onLine = (x: number, y: number): boolean => others.some(([px, py]) => Math.abs(px - x) < bw / 2 + 2 && Math.abs(py - y) < 15)
+    // 沿着自己这条线：从正中往两头，挪到线上最近的空处。标签始终压在自己的线上：线穿过标签的正中，
+    // 或者（贴着框、边上挤的时候）穿过标签靠左、靠右、靠上、靠下的那一头
+    const slide: [number, number][] = [[0, 0], [bw / 2 - 10, 0], [-(bw / 2 - 10), 0], [0, 8], [0, -8]]
+    const along = d.pts
+      .map((p, k): [[number, number], number] => [p, Math.abs(k - N / 2)])
+      .filter(([, far]) => far < N / 2 - 1) // 两头贴着论文框的那一小段不放
+      .sort((a, b) => a[1] - b[1])
+      .flatMap(([p]) => slide.map(([sx, sy]): [number, number] => [p[0] + sx, p[1] + sy]))
+    const free = (p: [number, number]): boolean => !hit(p[0], p[1], bw)
+    // 线上没有空处（比如上下挨着的两篇中间那一小段）才离开线，上下、左右找近的
+    const near = [30, -30, 60, -60, 90, -90, 120, -120]
+      .flatMap((sy) => [0, bw / 2 + 12, -(bw / 2 + 12)].map((sx): [number, number] => [d.mx + sx, d.my + sy]))
+      .sort((a, b) => Math.abs(a[0] - d.mx) + Math.abs(a[1] - d.my) - Math.abs(b[0] - d.mx) - Math.abs(b[1] - d.my))
+    const onOwn = along.find((p) => free(p) && !onLine(p[0], p[1])) ?? along.find(free)
+    if (strict && !onOwn) return null
+    const [x, y] = onOwn ?? near.find(free) ?? [d.mx, d.my]
+    placed.push([x - bw / 2, y - 13, bw, 26])
+    return { ...d, mx: x, my: y }
+  }
+}

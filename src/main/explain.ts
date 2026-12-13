@@ -154,6 +154,20 @@ export function registerExplain(c: Ctx, syncTouch: () => void): { saved: (a: Ann
     return saved
   }
 
+  // 有质疑的讲解漏了「可以问作者」（<asks>，问作者清单从这里攒）：模型偶尔整段不写（2026-12-13 端到端 36 个脚本一轮里碰到一次），
+  // 照同一段对话补问一次只要这一段，补上再存；补不出来照原样存
+  async function withAsks(a: Annotation, messages: ChatMsg[], full: string): Promise<string> {
+    if (a.label !== 'doubt' || sections(full).has('asks')) return full
+    c.log(`讲解：有质疑那一版没写 <asks>，补问一次`)
+    try {
+      const more = await ai.once([...messages, { role: 'assistant', content: full }, { role: 'user', content: '上面漏了 <asks>：只输出 <asks>…</asks> 这一段，可以问作者的问题 1 到 3 个，每行一个，具体、作者能回答。' }], { timeoutMs: 60_000 })
+      return sections(more).has('asks') ? `${full.trimEnd()}\n${more.slice(more.indexOf('<asks>'), more.indexOf('</asks>') + 7)}` : full
+    } catch (err) {
+      c.log(`讲解：补问 <asks> 出错：${(err as Error).message}`)
+      return full
+    }
+  }
+
   ipcMain.handle('explain:start', async (e, reqId: string, annId: string, o: { focus?: string; again?: boolean } = {}) => {
     const a = getAnnotation(db, annId)
     if (!a?.label) throw new Error(t('这条标注没有标签'))
@@ -165,8 +179,10 @@ export function registerExplain(c: Ctx, syncTouch: () => void): { saved: (a: Ann
       const { messages, extra } = await prepare(a, o)
       c.streamer.streamTo(e.sender, reqId, messages, {
         onFinish: (full) => {
-          if (sections(full).size >= 2) addVersion(annId, { focus: o.focus ?? '', raw: full, at: Date.now(), ...extra }, o)
-          mark(annId, false)
+          if (sections(full).size < 2) return mark(annId, false)
+          void withAsks(a, messages, full)
+            .then((raw) => addVersion(annId, { focus: o.focus ?? '', raw, at: Date.now(), ...extra }, o))
+            .finally(() => mark(annId, false))
         },
         onError: () => mark(annId, false)
       })

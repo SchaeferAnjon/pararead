@@ -505,16 +505,22 @@ export function latestWriter(path: string, o: AtomicOptions & { onError?(e: unkn
   }
 }
 
-/** 同一个文件的几次写排队一个个来（点得快时后点的那次最后落盘）；内容和盘上一样就不写，免得 Git 里多出假改动 */
+/**
+ * 同一个文件的几次写排队一个个来（点得快时后点的那次最后落盘）；内容和盘上一样就不写，免得 Git 里多出假改动。
+ * data 是函数时是「读、改、写」：在队里拿到盘上现在的内容（没有文件是 null）再算新内容，返回 null 不写；
+ * 前一个写完才读，两处同时改同一个文件（界面交来的整份、改名时跟着换路径）不会一处读到旧的、写回去盖掉另一处
+ */
 const queues = new Map<string, Promise<unknown>>()
-export function writeQueued(path: string, data: string | Uint8Array, o: AtomicOptions = {}): Promise<void> {
+export function writeQueued(path: string, data: string | Uint8Array | ((cur: Buffer | null) => string | Uint8Array | null | Promise<string | Uint8Array | null>), o: AtomicOptions = {}): Promise<void> {
   const run = async () => {
     const cur = await readFile(path).catch((e: unknown) => {
       if (isENOENT(e)) return null
       throw e
     })
-    if (cur && Buffer.compare(cur, typeof data === 'string' ? Buffer.from(data) : Buffer.from(data.buffer, data.byteOffset, data.byteLength)) === 0) return
-    await atomicWrite(path, data, o)
+    const next = typeof data === 'function' ? await data(cur) : data
+    if (next === null) return
+    if (cur && Buffer.compare(cur, typeof next === 'string' ? Buffer.from(next) : Buffer.from(next.buffer, next.byteOffset, next.byteLength)) === 0) return
+    await atomicWrite(path, next, o)
   }
   const next = (queues.get(path) ?? Promise.resolve()).then(run, run)
   queues.set(path, next)

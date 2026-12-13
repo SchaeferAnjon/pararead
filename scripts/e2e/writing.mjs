@@ -5,17 +5,16 @@
 //   npx electron-vite build
 //   E2E_PAPER=<一篇论文的 PDF> DEEPSEEK_API_KEY=… node scripts/e2e/writing.mjs <新的数据目录（绝对路径）>
 // 截图放 E2E_SHOTS（默认 tmp/shots）。验证不了的：真 Word 里的插入（这台电脑没装 Word）。
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
-import { createRequire } from 'node:module'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { close, launch, PAPER, ROOT, shot, sleep } from './drive.mjs'
+import { close, launch, launchBrowser, needDeepseek, needFreePort, PAPER, ROOT, shot, sleep } from './drive.mjs'
 
-const require = createRequire(process.env.PLAYWRIGHT_ROOT ?? import.meta.url)
-const { chromium } = require('playwright')
 const ARXIV = ['https://arxiv.org/abs/2108.13378', 'https://arxiv.org/abs/2206.04218', 'https://arxiv.org/abs/2206.15165']
 const LATE = 'https://arxiv.org/abs/2206.04200' // 新加的一篇：.bib 要自动跟上
 const dir = process.argv[2]
-if (!dir || !PAPER || !process.env.DEEPSEEK_API_KEY) throw new Error('用法：E2E_PAPER=… DEEPSEEK_API_KEY=… node scripts/e2e/writing.mjs <数据目录>')
+if (!dir) throw new Error('用法：[E2E_PAPER=…] DEEPSEEK_API_KEY=… node scripts/e2e/writing.mjs <数据目录>')
+needDeepseek('对比表、写一段真问 DeepSeek')
+await needFreePort(27484, 'Word 插件服务')
 const exportDir = join(dir, 'export')
 const home = join(dir, 'home')
 mkdirSync(exportDir, { recursive: true })
@@ -23,9 +22,12 @@ mkdirSync(home, { recursive: true })
 
 const fails = []
 const ok = (name, pass, info = '') => (console.log(pass ? '通过' : '没过', name, info ? `：${info}` : ''), pass || fails.push(name))
-const browser = await chromium.launch(process.env.E2E_CHROME ? { executablePath: process.env.E2E_CHROME } : {})
+const browser = await launchBrowser()
 // 临时 HOME：MinerU 找不到就用简单重排，不碰真实的文件夹
-const { app, win } = await launch(dir, { PARAREAD_WORD_SERVE: '1', PARAREAD_EXPORT_DIR: exportDir, HOME: home })
+// 还从 arXiv 导入三篇，假 MinerU 不认得：不写 MinerU，临时 HOME 里也没有，四篇都走简单重排（照以前）
+// 设置里先写明看过引导：没看过引导、又没有 MinerU 时软件一开就在后台下载约 2.2 GB 的 MinerU（以前每跑一次都下一遍，跑的时候整台机器都忙）
+if (!existsSync(join(dir, 'settings.json'))) writeFileSync(join(dir, 'settings.json'), JSON.stringify({ onboarded: true }), { mode: 0o600 })
+const { app, win } = await launch(dir, { PARAREAD_WORD_SERVE: '1', PARAREAD_EXPORT_DIR: exportDir, HOME: home }, { mineru: null })
 const ev = (fn, ...a) => win.evaluate(fn, ...a)
 const until = async (what, fn, secs = 300) => {
   for (let i = 0; i < secs; i++) {
@@ -114,7 +116,9 @@ try {
   await win.locator('.mid-bar').waitFor({ timeout: 15000 })
   await sleep(2500)
   const where = await ev(() => ({ mode: document.querySelector('.mid-bar .seg-item.on')?.textContent, y: document.querySelector('.reflow-scroller')?.scrollTop ?? document.querySelector('.pdf-scroller, .pdf-scroll')?.scrollTop ?? -1 }))
-  ok('打开了那篇论文并跳到那一处（不在开头）', where.y > 100, JSON.stringify(where))
+  // 出处在第 1 页开头附近时滚动距离本来就小（样本论文的格子常引摘要）：只在第 2 页以后的出处上要求滚下去
+  const srcPage = Number(/第 (\d+) 页/.exec(meta)?.[1] ?? 0)
+  ok('打开了那篇论文并跳到那一处（第 2 页以后的出处不在开头）', where.y >= 0 && (srcPage <= 1 || where.y > 100), JSON.stringify({ ...where, srcPage }))
   await snap('writing-05-open-source')
   await win.locator('.mid-bar button[title^="回文献库"]').click()
   await win.locator('.mx-grid').waitFor({ timeout: 10000 })
@@ -127,7 +131,8 @@ try {
   await sleep(600)
   if (v.state.relations?.length) {
     ok('每条关系的原句都是正文里真有的句子', v.state.relations.every((r) => r.a.quote.length > 20 && r.a.page))
-    await win.locator('.mx-rel .edge').first().click()
+    // 像用户一样点写着关系的那块标签（以前点整组线的外框正中：第一条是从上面绕的弧时，正中是弧里面的空白，点不到）
+    await win.locator('.mx-rel .edge-tag').first().click()
     await win.locator('.mx-relp').waitFor()
     ok('点一条线，下面并排出两篇的原文', (await win.locator('.mx-relp .mx-q').count()) >= 1)
     await win.locator('.mx-relp .btn', { hasText: '勾进段落' }).click()
@@ -166,12 +171,16 @@ try {
   const sents = v.state.draft.sentences
   const tablePapers = new Set(v.state.rows.map((r) => r.paperId))
   ok('写成一段，每句带出处，只引用表里这几篇', sents.length >= 3 && sents.every((s) => s.cites.every((c) => tablePapers.has(c))) && sents.filter((s) => s.src.length).length >= sents.length / 2, `${sents.length} 句，${sents.filter((s) => s.cites.length).length} 句带引用`)
-  const withSrc = sents.findIndex((s) => s.src.some((x) => !x.startsWith('rel:')))
+  // 挑一句出处里有表格格子的（出处也可能只是关系、指标那几页的条目，表里没有格子可亮；以前只排除 rel:，AI 只引指标时这一项就挂）
+  const cellIds = await win.locator('.mx-cell[data-cell]').evaluateAll((els) => els.map((e) => e.getAttribute('data-cell')))
+  const withSrc = sents.findIndex((s) => s.src.some((x) => cellIds.includes(x)))
   // 一句可能折成几行：鼠标放到它第一行的中间
   const r1 = await win.locator(`.mx-para .s[data-i="${withSrc}"]`).evaluate((el) => { el.scrollIntoView({ block: 'center' }); const r = el.getClientRects()[0]; return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })
   await win.mouse.move(r1.x, r1.y)
-  await sleep(300)
-  ok('鼠标停在一句上，表里亮出它的出处格子', (await win.locator('.mx-cell.lit').count()) >= 1)
+  // 等表里真亮起来（最多 3 秒），不按固定时间
+  const lit = await win.locator('.mx-cell.lit').first().waitFor({ timeout: 3000 }).then(() => true, () => false)
+  const under = await ev((p) => { const e = document.elementFromPoint(p.x, p.y); return `${e?.tagName}.${e?.className}|${e?.closest('[data-i]')?.getAttribute('data-i')}`.slice(0, 80) }, r1)
+  ok('鼠标停在一句上，表里亮出它的出处格子', lit, `鼠标下面是 ${under}，要的是第 ${withSrc} 句`)
   await win.locator('.mx-tools .btn', { hasText: '查证' }).click()
   await win.locator('.mx-checks').waitFor({ timeout: 120000 })
   v = await mx()
@@ -235,7 +244,8 @@ try {
   await sleep(6500)
   await win.locator('.mx-out .btn.primary', { hasText: '送进 Word' }).click()
   await sleep(400)
-  ok('窗格关着时说排在 Word 窗格里', (await win.locator('.toast').innerText().catch(() => '')).includes('点「插入」'))
+  // 提示 2026-12 家族词表改成「在 Word 中打开 ParaRead 窗格，点击「插入」」（task-7p6yu）
+  ok('窗格关着时说排在 Word 窗格里', (await win.locator('.toast').innerText().catch(() => '')).includes('「插入」'))
   const pane2 = await ctx.newPage()
   await pane2.goto('https://localhost:27484/word.html?tab=cite&lang=zh')
   await pane2.locator('[data-part="inbox"]').waitFor({ timeout: 15000 })

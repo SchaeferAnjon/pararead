@@ -1,7 +1,7 @@
 import { ChartBar, Check, RefreshCw, Waypoints, X } from 'lucide-react'
 import { useState } from 'react'
 import { t } from '@shared/i18n'
-import { cellId, edgeLine, layoutGraph, NOTE_COL, relCellId, type Relation } from '@shared/matrix'
+import { cellId, layoutGraph, NOTE_COL, relCellId, relLayout, type Relation } from '@shared/matrix'
 import type { MatrixView } from '../../api'
 import { Empty, Skeleton } from '../../lib/ui'
 import { Quote, type Src } from './SourceDrawer'
@@ -138,6 +138,7 @@ export function RelationsView(props: { v: MatrixView; sel: string[]; done: boole
   const { v } = props
   const st = v.state
   const [on, setOn] = useState<string | null>(null)
+  const [hov, setHov] = useState<string | null>(null)
   if (!props.done || st.relStatus === 'running' || st.relStatus === 'none')
     return (
       <div className="mx-lead" style={{ marginTop: 40, justifyContent: 'center' }}>
@@ -158,27 +159,13 @@ export function RelationsView(props: { v: MatrixView; sel: string[]; done: boole
   const rels = st.relations ?? []
   const nodes = st.rows.map((r) => ({ id: r.paperId, year: v.papers.find((p) => p.id === r.paperId)?.year ?? null }))
   const g = layoutGraph(nodes, { w: W, h: H, gapX: 170, gapY: 64 })
-  const colOf = (id: string): number => g.years.findIndex((y) => y.x === g.pos[id][0])
-  // 相邻两栏：框边到框边的直线；隔了一栏以上：从两个框的顶边中间往上拱，一条比一条高，别穿过中间那篇
-  let arc = 0
-  const geo = rels.map((r) => {
-    const span = Math.abs(colOf(r.from) - colOf(r.to))
-    if (span <= 1) {
-      const [x1, y1, x2, y2] = edgeLine(g.pos[r.from], g.pos[r.to], W, H)
-      return { d: `M${x1} ${y1}L${x2} ${y2}`, mx: (x1 + x2) / 2, my: (y1 + y2) / 2 }
-    }
-    const [ax, ay] = g.pos[r.from]
-    const [bx, by] = g.pos[r.to]
-    // 几条拱线落在同一篇上时错开一点
-    const x1 = ax + W / 2 - 20 - 14 * arc
-    const x2 = bx + W / 2 + 20 + 14 * arc
-    const top = Math.min(ay, by)
-    const cy = top - 70 - 56 * arc++
-    const cx = (x1 + x2) / 2
-    return { d: `M${x1} ${ay}Q${cx} ${cy} ${x2} ${by}`, mx: cx, my: (ay + 2 * cy + by) / 4 }
-  })
-  const minY = Math.min(-10, ...geo.map((e) => e.my - 20))
+  const tw = (r: Relation): number => textW(r.label) + (r.kind === 'bad' ? 34 : 20)
   const doubts = (pid: string): number => (v.notes[pid] ?? []).filter((n) => n.label === 'doubt').length
+  const geo = relLayout(rels.map((r) => ({ id: r.id, from: r.from, to: r.to, tw: tw(r) })), g, W, H, (pid) => doubts(pid) > 0)
+  // 整张图多大：论文框、线、标签都放得下
+  const xs = [-10, g.width + 10, ...geo.flatMap((e, k) => [...e.pts.map((p) => p[0]), e.mx - tw(rels[k]) / 2 - 10, e.mx + tw(rels[k]) / 2 + 10])]
+  const ys = [-10, g.height + 90, ...geo.flatMap((e) => [...e.pts.map((p) => p[1]), e.my - 20])]
+  const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
   const cur = rels.find((r) => r.id === on)
   const paper = (id: string) => v.papers.find((p) => p.id === id)!
   return (
@@ -211,27 +198,19 @@ export function RelationsView(props: { v: MatrixView; sel: string[]; done: boole
           <Empty icon={<Waypoints size={32} strokeWidth={1.5} />} title={t('未找到这几篇之间的关系')} text={t('它们的正文里没有互相引用或提到对方。关系只从正文里引用对方的那句话判断，不靠猜。')} />
         </div>
       ) : (
-        <svg className="mx-rel" viewBox={`-10 ${minY} ${g.width + 20} ${g.height + 90 - minY}`} style={{ maxWidth: g.width + 20 }} role="img" aria-label={t('关系图')}>
+        <svg className="mx-rel" viewBox={`${minX} ${minY} ${maxX - minX} ${maxY - minY}`} style={{ maxWidth: maxX - minX }} role="img" aria-label={t('关系图')}>
           <defs>
             <marker id="mx-ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path d="M0 0 10 5 0 10z" style={{ fill: 'var(--text-2)' }} />
             </marker>
           </defs>
-          {rels.map((r, k) => {
-            const { d, mx, my } = geo[k]
-            const tw = textW(r.label) + (r.kind === 'bad' ? 34 : 20)
-            return (
-              <g key={r.id} className={'edge ' + r.kind + (on === r.id ? ' on' : '')} data-rel={r.id} onClick={() => setOn(on === r.id ? null : r.id)}>
-                <path className="hit" d={d} />
-                <path className="l" d={d} markerEnd={r.kind === 'cmp' ? undefined : 'url(#mx-ar)'} />
-                <rect x={mx - tw / 2} y={my - 13} width={tw} height={26} rx={6} />
-                {r.kind === 'bad' && <circle cx={mx - tw / 2 + 13} cy={my} r={3.5} />}
-                <text x={mx + (r.kind === 'bad' ? 8 : 0)} y={my + 4} textAnchor="middle">
-                  {r.label}
-                </text>
-              </g>
-            )
-          })}
+          {/* 先画线，再画论文框，最后画标签：标签不会被框或别的线的点击区盖住 */}
+          {rels.map((r, k) => (
+            <g key={r.id} className={'edge ' + r.kind + (on === r.id ? ' on' : '') + (hov === r.id ? ' hov' : '')} data-rel={r.id} onClick={() => setOn(on === r.id ? null : r.id)} onMouseEnter={() => setHov(r.id)} onMouseLeave={() => setHov(null)}>
+              <path className="hit" d={geo[k].d} />
+              <path className="l" d={geo[k].d} markerEnd={r.kind === 'cmp' ? undefined : 'url(#mx-ar)'} />
+            </g>
+          ))}
           {st.rows.map((r) => {
             const p = paper(r.paperId)
             const [x, y] = g.pos[r.paperId]
@@ -259,6 +238,19 @@ export function RelationsView(props: { v: MatrixView; sel: string[]; done: boole
               {y.year ?? t('年份不明')}
             </text>
           ))}
+          {rels.map((r, k) => {
+            const { mx, my } = geo[k]
+            const w = tw(r)
+            return (
+              <g key={r.id} className={'edge-tag ' + r.kind + (on === r.id ? ' on' : '') + (hov === r.id ? ' hov' : '')} data-rel={r.id} onClick={() => setOn(on === r.id ? null : r.id)} onMouseEnter={() => setHov(r.id)} onMouseLeave={() => setHov(null)}>
+                <rect x={mx - w / 2} y={my - 13} width={w} height={26} rx={6} />
+                {r.kind === 'bad' && <circle cx={mx - w / 2 + 13} cy={my} r={3.5} />}
+                <text x={mx + (r.kind === 'bad' ? 8 : 0)} y={my + 4} textAnchor="middle">
+                  {r.label}
+                </text>
+              </g>
+            )
+          })}
         </svg>
       )}
       {cur && <RelPanel r={cur} v={v} picked={props.sel.includes(relCellId(cur.id))} onPick={() => props.onToggle(relCellId(cur.id), true)} onClose={() => setOn(null)} />}

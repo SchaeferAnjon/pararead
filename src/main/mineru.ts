@@ -274,16 +274,34 @@ export class MineruQueue {
     const sp = this.o.spawnImpl ?? spawn
     const open = job.paperId === this.openPaper
     const args = ['parse', job.pdf, '-o', tmp, '--tier', job.tier, ...(job.args ?? []), '-v']
-    // macOS 一律用 nice 10 起，后台那篇再由 boost 放进后台 QoS（taskpolicy -b -p）：用 taskpolicy -b 直接起的进程，
-    // 之后 taskpolicy -B -p 拉不出来（返回 0、优先级还是 4），刚导入就打开的那篇会一直按后台的速度跑
-    const [bin, argv] = IS_MAC ? ['/usr/bin/nice', ['-n', '10', cmd, ...args]] : [cmd, args]
+    // macOS 一律用 nice 10 起。后台那篇要从第一条指令起就在后台 QoS（2026-12-13 task-gnbb0）：
+    // - 以前起好以后再 taskpolicy -b -p，正赶上 nice 自己设优先级、换成 mineru 的那一下时设不上（本机 40 次 4 次还是 31，照常速度跑完整篇）；
+    // - 用 taskpolicy -b <命令> 当启动器能一开始就在后台、子进程也跟着，但那是进程自己设的后台，之后 taskpolicy -B -p 拉不出来
+    //   （实测返回 0、优先级还是 4），刚导入就打开的那篇会一直按后台的速度跑。
+    // 所以先起一个等着的 zsh（read 卡住，什么都不干），从外面把它放进后台 QoS，设好再放行，它才 exec 成 nice → mineru：
+    // 后台 QoS 跨 exec 留着、子进程继承，又是外面设的，打开这篇时 -B -p 拉得出来。
+    // 不用 /bin/sh：macOS 的 /bin/sh 是个转手的小程序，起来以后还要 exec 一次真正的 shell，-b -p 正落在那一下时同样丢（实测 60 次 13 次）；
+    // /bin/zsh 起来就是它自己，60 次 0 次。-f：不读用户的 zsh 配置
+    const gate = IS_MAC && !open && this.o.background !== false
+    const [bin, argv] = !IS_MAC ? [cmd, args] : gate ? ['/bin/zsh', ['-f', '-c', 'read _ && exec "$@" </dev/null', 'mineru', '/usr/bin/nice', '-n', '10', cmd, ...args]] : ['/usr/bin/nice', ['-n', '10', cmd, ...args]]
     const child = sp(bin, argv, {
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: [gate ? 'pipe' : 'ignore', 'pipe', 'pipe'],
       env: { ...process.env, PYTHONUNBUFFERED: '1' },
       detached: true, // 自成一个进程组，停的时候整组杀
       windowsHide: true
     })
-    if (!IS_MAC || !open) this.boost(child, open)
+    if (gate) {
+      // 设好（或者 taskpolicy 起不来）都放行：最坏照 nice 10 跑，不会卡住不动。进程没等到放行就没了（被停掉）时写不进去，由退出那边收尾
+      child.stdin?.on('error', () => undefined)
+      const release = (): void => void child.stdin?.end('\n')
+      // 等着的这一会儿用户打开了这篇：设完后台再拉出来，免得和打开时的 -B 先后颠倒
+      const go = (): void => {
+        if (this.openPaper === job.paperId && child.pid) spawn('/usr/sbin/taskpolicy', ['-B', '-p', String(child.pid)], { stdio: 'ignore' }).on('exit', release).on('error', release)
+        else release()
+      }
+      if (child.pid) spawn('/usr/sbin/taskpolicy', ['-b', '-p', String(child.pid)], { stdio: 'ignore' }).on('exit', go).on('error', go)
+      else release()
+    } else if (!IS_MAC) this.boost(child, open)
     const me = { job, child, startedAt, preempted: false }
     this.current = me
     this.held = false

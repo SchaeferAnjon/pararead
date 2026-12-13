@@ -1,7 +1,9 @@
 // 对照模式的两种排法：上下（译文跟在每段原文下面）和左右（原文在左、译文在右，按段对齐）。
 // 在标题栏的模式切换里切（「上下对照」「左右对照」两格，2026-11-15 从显示设置挪出来）、量每段的位置、左右排时划词高亮、换排法后还停在原来那段、窄窗口、重开还记得。
 // DEEPSEEK_API_KEY=… node scripts/e2e/bilingual.mjs <新的数据目录>；E2E_PAPER=<一篇带公式和图的论文 PDF>
-import { close, launch, PAPER, shot, sleep } from './drive.mjs'
+import { close, launch, needDeepseek, PAPER, shot, sleep } from './drive.mjs'
+
+needDeepseek('对照要真翻译（DeepSeek）')
 
 const { app, win } = await launch(process.argv[2] ?? `${process.cwd()}/tmp/data-bilingual`, { DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY })
 const ev = (fn, ...a) => win.evaluate(fn, ...a)

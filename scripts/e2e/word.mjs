@@ -1,14 +1,11 @@
 // Word 引用插件：起本机 HTTPS 服务（不装进 Word、不动钥匙串），查接口，再用假 Office.js 在浏览器里把任务窗格走一遍：
 // 搜索 → 插入引用 → 再插一处 → 参考文献表 → 换成 APA → 手改编号后格式检查 → 更新全文。还看设置里的「Word 插件」分区。
 // 验证不了的：真 Word 里的侧载、系统信任证书、内容控件的真实行为（这台电脑没装 Word）。
-//   node scripts/e2e/word.mjs <有两篇以上论文的数据目录>
-import { readFileSync } from 'node:fs'
+//   node scripts/e2e/word.mjs <数据目录>（文献库里不到两篇时先导入 sample/ 的两篇）
+import { mkdirSync, readFileSync } from 'node:fs'
 import { request } from 'node:https'
-import { createRequire } from 'node:module'
-import { close, launch, ROOT, shot, sleep } from './drive.mjs'
+import { close, launch, launchBrowser, needFreePort, PAPER, PAPER2, ROOT, shot, sleep } from './drive.mjs'
 
-const require = createRequire(process.env.PLAYWRIGHT_ROOT ?? import.meta.url)
-const { chromium } = require('playwright')
 const ORIGIN = 'https://localhost:27484'
 const ok = (name, cond, extra = '') => (console.log(`${cond ? '✓' : '✗'} ${name}${extra ? `：${extra}` : ''}`), cond || (process.exitCode = 1))
 const get = (path, opts = {}) =>
@@ -21,11 +18,19 @@ const get = (path, opts = {}) =>
   })
 
 // 浏览器先起（起不来就别留一个应用在后台）。全局装的 playwright 和缓存里的浏览器版本对不上时，用 E2E_CHROME 指定可执行文件
-const browser = await chromium.launch(process.env.E2E_CHROME ? { executablePath: process.env.E2E_CHROME } : {})
-const { app, win } = await launch(process.argv[2], { PARAREAD_WORD_SERVE: '1' })
+await needFreePort(27484, 'Word 插件服务')
+const browser = await launchBrowser()
+// 临时 HOME：Word 插件的清单在 ~/Library/Containers/com.microsoft.Word 里，这台电脑装了 Word、也装过插件时「装没装」照的是真的那份；
+// 测试只看软件自己的状态，不读也不碰真 Word 里的东西
+const dataDir = process.argv[2] ?? `${process.cwd()}/tmp/data-word`
+const home = `${dataDir}-home`
+mkdirSync(home, { recursive: true })
+const { app, win } = await launch(dataDir, { PARAREAD_WORD_SERVE: '1', HOME: home })
 try {
   await sleep(2500)
   await win.evaluate(() => window.api.setSettings({ onboarded: true, wordStyle: 'gbt', wordCheck: true }))
+  // 以前要一个已经有两篇以上论文的数据目录；all.mjs 给的是新的：不够两篇就导入样本两篇
+  if ((await win.evaluate(() => window.api.listPapers())).length < 2) await win.evaluate((ps) => window.api.importPdfs(ps), [PAPER, PAPER2])
 
   // 接口
   const state = await get('/api/state')
@@ -119,7 +124,7 @@ try {
   await sw.waitForLoadState('domcontentloaded')
   await sleep(1200)
   const st = await win.evaluate(() => window.api.wordStatus())
-  ok('设置里的状态', st.running && !st.installed, JSON.stringify(st))
+  ok('设置里的状态：服务开着，（临时 HOME 里）没装进 Word', st.running && !st.installed, JSON.stringify(st))
   console.log(await shot(sw, 'word-settings'))
 } finally {
   await browser.close()

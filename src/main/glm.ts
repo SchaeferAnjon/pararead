@@ -1,4 +1,4 @@
-import { thinkParams, type ThinkLevel } from '../shared/thinking'
+import { showsThinking, thinkParams, type ThinkLevel } from '../shared/thinking'
 import { t } from '../shared/i18n'
 // OpenAI 兼容的 chat/completions 客户端，支持 SSE 流式。默认端点是智谱 Coding Plan（/api/coding/paas/v4）；
 // 别家服务（DeepSeek、通义、OpenAI 等，见 shared/providers.ts）传 baseUrl。各家的特殊参数在 buildRequest 里按模型加。
@@ -160,10 +160,27 @@ function linkSignals(outer: AbortSignal | undefined, inner: AbortController): vo
   else outer.addEventListener('abort', () => inner.abort(outer.reason), { once: true })
 }
 
+// 给了思考档的流式请求（问答、讲解卡）在 main.log 记一行实际发出去的参数（不含 Key 和对话内容）和收到多少思考、多少正文；
+// 要了思考却一个字思考都没收到时，再把返回的头几块记下来：分得清是参数没带上，还是模型那次没想
+let chatLog: ((m: string) => void) | null = null
+export function setChatLog(fn: (m: string) => void): void {
+  chatLog = fn
+}
+const HEAD_CHUNKS = 4
+
+function traceStream(o: ChatOptions, url: string, body: Record<string, unknown>, got: { reasoning: number; content: number; head: string[] }): void {
+  if (!chatLog || o.think === undefined) return
+  const { messages, tools, ...params } = body
+  const sent = JSON.stringify({ ...params, messages: (messages as unknown[]).length, ...(tools ? { tools: (tools as unknown[]).length } : {}) })
+  chatLog(`AI 流式请求 ${new URL(url).host} ${sent} → 思考 ${got.reasoning} 字、正文 ${got.content} 字`)
+  if (showsThinking(o.think) && !got.reasoning) chatLog(`要了思考（${o.think}）没收到思考内容，返回的头 ${got.head.length} 块：${got.head.join(' ｜ ')}`)
+}
+
 async function chatStreamOnce(o: ChatOptions, onDelta: (text: string) => void): Promise<string> {
   if (!o.apiKey) throw new GlmError(t('没有 API Key：在设置里填写'))
   const f = o.fetchImpl ?? fetch
-  const { url, init } = buildRequest({ ...o, stream: true })
+  const { url, init, body } = buildRequest({ ...o, stream: true })
+  const got = { reasoning: 0, content: 0, head: [] as string[] }
   const ctl = new AbortController()
   linkSignals(o.signal, ctl)
   const total = setTimeout(() => ctl.abort(new GlmError(t('请求超时（总时长）'))), o.timeoutMs ?? 180_000)
@@ -187,8 +204,14 @@ async function chatStreamOnce(o: ChatOptions, onDelta: (text: string) => void): 
       if (done) break
       armIdle()
       for (const data of parser.feed(dec.decode(value, { stream: true }))) {
+        if (got.head.length < HEAD_CHUNKS) got.head.push(data.slice(0, 300))
         const d = partsOf(data)
-        if (d === null) return full
+        if (d === null) {
+          traceStream(o, url, body, got)
+          return full
+        }
+        got.reasoning += d.reasoning.length
+        got.content += d.content.length
         if (d.reasoning) o.onReasoning?.(d.reasoning)
         if (d.content) {
           full += d.content
@@ -198,12 +221,15 @@ async function chatStreamOnce(o: ChatOptions, onDelta: (text: string) => void): 
     }
     for (const data of parser.flush()) {
       const d = partsOf(data)
+      got.reasoning += d?.reasoning.length ?? 0
+      got.content += d?.content.length ?? 0
       if (d?.reasoning) o.onReasoning?.(d.reasoning)
       if (d?.content) {
         full += d.content
         onDelta(d.content)
       }
     }
+    traceStream(o, url, body, got)
     return full
   } catch (e) {
     throw normalizeError(e, ctl.signal)

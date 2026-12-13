@@ -7,36 +7,51 @@ import { kbd } from '@shared/kbd'
 
 export type BackHandle = MutableRefObject<(() => boolean) | null>
 
-export function useJumpBack(scroller: RefObject<HTMLElement | null>, handle?: BackHandle) {
-  const [saved, setSaved] = useState<{ top: number; label: string } | null>(null)
+/**
+ * anchor：按内容记位置（重排看法记「哪一段、离顶多少」）。跳走以后页面的高度会变（精细重排做完换了文档、换排法），
+ * 只记滚动像素回来就到了别处（2026-12-13 task-gnbb0：样本论文跳到参考文献时精细重排正好做完，⌘[ 回到了上面 265 像素）。
+ * 没给或找不回那一段时照旧按像素回去。
+ */
+export function useJumpBack<A>(scroller: RefObject<HTMLElement | null>, handle?: BackHandle, anchor?: { save: () => A | null; restore: (a: A) => boolean }) {
+  const [saved, setSavedState] = useState<{ top: number; label: string; at: A | null } | null>(null)
+  // ⌘[ 经菜单调 handle.current：读的是 ref，不等这一轮渲染和 effect 跑完（机器忙时刚跳走就按，拿到的还是上一轮的「没有可回的」）
+  const savedRef = useRef(saved)
+  const setSaved = useCallback((v: typeof saved) => {
+    savedRef.current = v
+    setSavedState(v)
+  }, [])
   const left = useRef(false) // 跳走以后真的离开过那里（滚回附近才算「自己回去了」）
+  const anchorRef = useRef(anchor)
+  anchorRef.current = anchor
 
   const remember = useCallback(
     (label: string) => {
       const el = scroller.current
       if (!el) return
       left.current = false
-      setSaved({ top: el.scrollTop, label })
+      setSaved({ top: el.scrollTop, label, at: anchorRef.current?.save() ?? null })
     },
-    [scroller]
+    [scroller, setSaved]
   )
 
   const goBack = useCallback((): boolean => {
     const el = scroller.current
-    if (!el || !saved) return false
-    el.scrollTop = saved.top
+    const s = savedRef.current
+    if (!el || !s) return false
+    if (!(s.at !== null && anchorRef.current?.restore(s.at))) el.scrollTop = s.top
     setSaved(null)
     return true
-  }, [scroller, saved])
+  }, [scroller, setSaved])
 
   // 滚动时：离开过再回到原处附近，就不用再提示了
   const onScroll = useCallback(() => {
     const el = scroller.current
-    if (!el || !saved) return
-    const near = Math.abs(el.scrollTop - saved.top) < el.clientHeight * 0.4
+    const s = savedRef.current
+    if (!el || !s) return
+    const near = Math.abs(el.scrollTop - s.top) < el.clientHeight * 0.4
     if (!near) left.current = true
     else if (left.current) setSaved(null)
-  }, [scroller, saved])
+  }, [scroller, setSaved])
 
   useEffect(() => {
     if (!handle) return

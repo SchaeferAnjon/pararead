@@ -37,6 +37,7 @@ sleep 0.1
 printf 'Layout Predict: 100%%|##########| 2/2 [00:00<00:00]\\n' 1>&2
 case "$2" in *fail*) rm -f "${dir}/running"; echo "boom: model missing" 1>&2; exit 3;; esac
 case "$2" in *slow*) sleep 5;; esac
+case "$2" in *long*) sleep 60;; esac
 case "$2" in *mid*) sleep 1.2;; esac
 echo "# Out $tier" > "$out"
 echo "Parsed 1 input(s)." 1>&2
@@ -186,29 +187,41 @@ rm -f "${dir}/running"
     expect(r.failed).toEqual([])
   })
 
-  // 以前后台那篇用 taskpolicy -b 起：之后 taskpolicy -B -p 拉不出后台 QoS（返回 0、优先级还是 4），刚导入就打开的那篇一直慢 5 倍
-  it.skipIf(process.platform !== 'darwin')('在后台解析的那篇被打开：进程真离开后台 QoS；回文献库再回后台', async () => {
+  // 后台那篇从第一条指令起就在后台 QoS：以前起好再 taskpolicy -b -p，机器忙时 40 次有 4 次没设上（优先级还是 31）；
+  // 以前用 taskpolicy -b 起的又拉不出来（打开这篇时 -B -p 返回 0、优先级还是 4）。现在先起一个等着的 sh，从外面设好再放行
+  it.skipIf(process.platform !== 'darwin')('后台解析一开始干活就已在后台 QoS（连起 N 篇，每篇干活的第一刻就查）；打开这篇真离开后台，回文献库再回去', async () => {
     const pri = (pid: number): number => Number(execFileSync('ps', ['-o', 'pri=', '-p', String(pid)], { encoding: 'utf8' }).trim())
     const until = async (f: () => boolean): Promise<void> => {
-      for (let i = 0; i < 100 && !f(); i++) await sleep(50)
+      for (let i = 0; i < 200 && !f(); i++) await sleep(25)
     }
-    const r = run([], 20_000, { background: true }, 1)
-    r.q.enqueue(job('lift', 'flash', 'slow.pdf'))
-    const q = r.q as unknown as { current: { child: { pid: number } } | null }
-    await until(() => !!q.current?.child.pid)
-    const pid = q.current!.child.pid
-    // 后台 QoS 的优先级是 4（测试本身用 nice 跑时更低）；离开后台 QoS 就回到 nice 10 那一档，比它高
-    await until(() => pri(pid) <= 4)
-    const bg = pri(pid)
-    expect(bg).toBeLessThanOrEqual(4)
-    r.q.setOpen('lift')
-    await until(() => pri(pid) > bg)
-    expect(pri(pid)).toBeGreaterThan(bg)
-    r.q.setOpen(null)
-    await until(() => pri(pid) === bg)
-    expect(pri(pid)).toBe(bg)
-    r.q.stopAll()
-  })
+    const calls = (): number => (existsSync(join(dir, 'calls.log')) ? readFileSync(join(dir, 'calls.log'), 'utf8').split('\n').length : 0)
+    const N = Number(process.env.QOS_RUNS ?? 5)
+    const seen: number[] = []
+    for (let k = 0; k < N; k++) {
+      const r = run([], 20_000, { background: true }, 1)
+      const n = calls()
+      // 一直跑着的假解析（测完停掉）：脚本第一行就往 calls.log 记一笔，记上了就是已经在干活了
+      r.q.enqueue(job(`qos${k}`, 'flash', 'long.pdf'))
+      try {
+        await until(() => calls() > n)
+        const q = r.q as unknown as { current: { child: { pid: number } } | null }
+        seen.push(pri(q.current!.child.pid))
+        if (k === N - 1) {
+          const pid = q.current!.child.pid
+          r.q.setOpen(`qos${k}`)
+          await until(() => pri(pid) > 4)
+          expect(pri(pid)).toBeGreaterThan(4)
+          r.q.setOpen(null)
+          await until(() => pri(pid) <= 4)
+          expect(pri(pid)).toBeLessThanOrEqual(4)
+        }
+      } finally {
+        r.q.stopAll()
+      }
+    }
+    // 后台 QoS 的优先级是 4
+    expect(seen.filter((p) => p > 4)).toEqual([])
+  }, 60_000)
 
   it('手动暂停：不起新的，继续后跑完；状态条数这一批几篇、完了几篇，跑完清零', async () => {
     const r = run([], 10_000, {}, 2)

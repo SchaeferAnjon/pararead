@@ -8,10 +8,9 @@
 // DEEPSEEK_API_KEY=… E2E_PAPER=<Lecture05.pdf> E2E_PAPER2=<BST-GATNet.pdf> BABELDOC_DIR=<组件放哪，装过的能重用> node scripts/e2e/layout-tr.mjs <新的数据目录>
 import { mkdirSync, readFileSync, readdirSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { close, launch, PAPER, ROOT, shot, SHOTS, sleep } from './drive.mjs'
+import { close, launch, PAPER, PAPER2, ROOT, shot, SHOTS, sleep } from './drive.mjs'
 
 const dir = process.argv[2] ?? `${process.cwd()}/tmp/data-layout-tr`
-const PAPER2 = process.env.E2E_PAPER2 ?? ''
 const BABEL = process.env.BABELDOC_DIR ?? `${ROOT}/tmp/babeldoc`
 const env = { DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY, PARAREAD_BABELDOC_DIR: BABEL, PARAREAD_TR_RETRY_MS: '500' }
 let { app, win } = await launch(dir, env)

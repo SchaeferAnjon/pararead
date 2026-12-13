@@ -1,7 +1,12 @@
 // 对照模式里选中一边、另一边跟着亮：真的用鼠标拖选原文的一截，看译文里亮起来的是不是对应的那一截；反过来也查。
 // 对应关系来自意群对齐（一段问一次 AI，缓存），意群开关关着也要能用。
 // DEEPSEEK_API_KEY=… node scripts/e2e/link.mjs <新的数据目录>；E2E_PAPER=<一篇论文的 PDF>
-import { close, launch, PAPER, shot, sleep } from './drive.mjs'
+import { close, IS_SAMPLE, launch, needDeepseek, PAPER, shot, skip, sleep } from './drive.mjs'
+import { LINK } from './sample/index.mjs'
+
+needDeepseek('对应关系来自意群对齐，真问 DeepSeek')
+// 拖哪几个字按样本 A 引言第一段写（sample/index.mjs 的 LINK）；以前写死作者那篇的「data is processed by the processor」
+if (!IS_SAMPLE) skip('给了别的论文：这条按样本 A 引言第一段的句子拖选')
 
 const { app, win } = await launch(process.argv[2] ?? `${process.cwd()}/tmp/data-link`, { DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY })
 const ev = (fn, ...a) => win.evaluate(fn, ...a)
@@ -70,7 +75,7 @@ try {
   console.log('译文前三句：', zhSent.slice(0, 3).map((x) => x.slice(0, 16) + '…').join(' ｜ '))
 
   // 1. 选原文第二句的一截 → 译文亮的在第二句里，不碰第一、第三句
-  await drag('en', 'data is processed by the processor')
+  await drag('en', LINK.second)
   let t = await linked()
   console.log(await shot(win, 'link-en-to-zh'))
   ok('选中原文的一截，译文里对应的亮了', t.length >= 1 && t.join('').length >= 4, t.join(' + '))
@@ -86,11 +91,11 @@ try {
   await drag('zh', zh3)
   t = await linked()
   console.log(await shot(win, 'link-zh-to-en'))
-  ok('选中译文的一截，原文里对应的亮了', t.length >= 1 && /Over the last few decades|computer architects/.test(t.join(' ')), `选了「${zh3}」→ ${t.join(' + ')}`)
+  ok('选中译文的一截，原文里对应的亮了', t.length >= 1 && LINK.third.test(t.join(' ')), `选了「${zh3}」→ ${t.join(' + ')}`)
   await unselect()
 
   // 4. 跨两句选原文 → 译文亮的跨第二、第三句
-  await drag('en', 'stored inside the memory. Over the last few decades')
+  await drag('en', LINK.cross)
   t = await linked()
   ok('跨两句选：译文里两句各亮一截', t.join('').length > 6 && zhSent[1].includes(t.join('').slice(0, 3)) && zhSent[2].slice(0, 12).split('').some((ch) => t.join('').includes(ch)), t.join(' + '))
   await unselect()
@@ -100,14 +105,14 @@ try {
   for (let i = 0; i < 40 && (await win.locator('.blk.senses').count()) < 2; i++) await sleep(700)
   await sleep(800)
   await toIntro()
-  await drag('en', 'data is processed by the processor')
+  await drag('en', LINK.second)
   t = await linked(10)
   console.log(await shot(win, 'link-senses-side'))
   ok('意群开着、左右排法：照样亮对应的', t.length >= 1 && t.every((x) => zhSent[1].includes(x)), t.join(' + '))
   await unselect()
   await drag('zh', zh3)
   t = await linked(10)
-  ok('意群开着、左右排法：选译文也亮原文', t.length >= 1 && /Over the last few decades|computer architects/.test(t.join(' ')), t.join(' + '))
+  ok('意群开着、左右排法：选译文也亮原文', t.length >= 1 && LINK.third.test(t.join(' ')), t.join(' + '))
   await unselect()
 } finally {
   await close(app)

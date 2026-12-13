@@ -3,9 +3,12 @@
 // 地址指到本机一个假的 OpenAI 兼容接口（按字慢慢吐一段固定的回答；问「假装出错」回 500）。顺带真点：拷贝、接着问、核心概念速查那排。
 // 用法（先 pnpm run build）：E2E_PAPER=<PDF> node scripts/e2e/chat-shots.mjs <新的数据目录> <截图目录>；E2E_DARK=1 截深色。退出码 0 = 全过。
 import http from 'node:http'
-import { close, launch, PAPER, sleep } from './drive.mjs'
+import { close, IS_SAMPLE, launch, PAPER, skip, sleep } from './drive.mjs'
+import { PAGE1_PHRASE } from './sample/index.mjs'
 
-if (!PAPER) throw new Error('要 E2E_PAPER：一篇 PDF')
+// 在原文里选一行用样本第 1 页里的一句；别的论文用 E2E_PHRASE 指一句（第 1 页里一行之内的几个词）
+const PHRASE = process.env.E2E_PHRASE || (IS_SAMPLE ? PAGE1_PHRASE : '')
+if (!PHRASE) skip('给了别的论文、没给 E2E_PHRASE：不知道在原文里选哪一行')
 const dir = process.argv[2] ?? `${process.cwd()}/tmp/data-chat-shots`
 const OUT = process.argv[3] ?? `${process.cwd()}/tmp/shots`
 const DARK = !!process.env.E2E_DARK
@@ -112,7 +115,7 @@ try {
   // 正文里选一段 ⌘L：输入框顶上是这一段
   // 换到「原文」看法（不等重排：机器忙时 MinerU 还在跑），在 PDF 的文字层上选那一行
   await win.locator('button', { hasText: '原文' }).first().click()
-  const para = win.locator('.textLayer span', { hasText: 'for every scalar c' }).first()
+  const para = win.locator('.textLayer span', { hasText: PHRASE }).first()
   await para.waitFor({ state: 'attached', timeout: 30_000 })
   await para.scrollIntoViewIfNeeded()
   const pb = await para.boundingBox()
@@ -120,7 +123,7 @@ try {
   await win.mouse.down()
   await win.mouse.move(pb.x + pb.width - 2, pb.y + pb.height / 2, { steps: 8 })
   await win.mouse.up()
-  ok('选中了那一段', (await ev(() => getSelection().toString())).includes('scalar'))
+  ok('选中了那一段', (await ev(() => getSelection().toString())).includes(PHRASE))
   // ⌘L 是菜单栏的快捷键，playwright 按键到不了菜单：直接点那个菜单项（同 drive.mjs 的说明）
   await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('ask-ai').click())
   await sleep(400)
@@ -139,7 +142,7 @@ try {
     await answers.last().locator('.pr-think').click()
   }
   ok('发出去那条带着引用的那段', (await chat.locator('.um-wrap .uq').count()) === 1)
-  ok('问到 AI 的那一问带着引用的那段', asks.some((a) => a.includes('scalar')), asks.at(-1)?.slice(0, 80))
+  ok('问到 AI 的那一问带着引用的那段', asks.some((a) => a.includes(PHRASE)), asks.at(-1)?.slice(0, 80))
   await sleep(500)
   await shot('3-answer')
   const bar = answers.last().getByTestId('pr-answer-bar')

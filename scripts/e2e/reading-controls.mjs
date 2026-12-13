@@ -4,7 +4,10 @@
 // 3. 「显示」弹层的十二种译文样式：鼠标停上去正文先换（不存），点了才存，逐个量画出来的样子；意群下划线开着时三种下划线和马克笔不画；
 // 4. 问答输入框底行「想多久」那一颗：deepseek / glm-5.3 / kimi-k3 / 本机 Claude Code 档位各不同，每个模型记一份，设置里同一个值；真发一次 DeepSeek 看「开」生效。
 // DEEPSEEK_API_KEY=… E2E_PAPER=<一篇论文的 PDF> node scripts/e2e/reading-controls.mjs <新的数据目录>
-import { close, launch, PAPER, shot, sleep } from './drive.mjs'
+import { readFileSync } from 'node:fs'
+import { close, launch, needDeepseek, PAPER, shot, sleep } from './drive.mjs'
+
+needDeepseek('最后一步真发一次 DeepSeek')
 
 const dir = process.argv[2] ?? `${process.cwd()}/tmp/data-reading-controls`
 const { app, win } = await launch(dir, { DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY })
@@ -236,8 +239,16 @@ try {
   for (let i = 0; i < 240 && !st.done && !st.err; i++) await sleep(500)
   await sleep(800)
   const last = win.locator('.col-right [data-testid=pr-answer]').last()
-  const thinkLine = `${await last.locator('.read .by').innerText().catch(() => '')}｜${await last.locator('.think-row').innerText().catch(() => '')}`
-  ok('DeepSeek「开」真发一次：先想再答，回答头写「· 开」，下面有「已思考」', !st.err && st.reasoning.length > 50 && st.text.length > 5 && /· 开/.test(thinkLine) && /已思考/.test(thinkLine), `${st.err}思考 ${st.reasoning.length} 字｜${thinkLine}｜${st.text.slice(0, 40)}`)
+  const thinkLine = `${await last.locator('.read .by').innerText().catch(() => '')}｜${await last.locator('.pr-think').innerText().catch(() => '')}`
+  // 软件在 main.log 记下真发出去的参数（glm.ts 的 traceStream）
+  const sent = readFileSync(`${dir}/main.log`, 'utf8').split('\n').filter((l) => l.includes('AI 流式请求')).at(-1) ?? ''
+  ok('DeepSeek「开」真发一次：请求带上了 thinking enabled', sent.includes('"thinking":{"type":"enabled"}'), sent.replace(/^\S+ /, '').slice(0, 200))
+  if (st.reasoning.length) ok('DeepSeek「开」真发一次：先想再答，回答头写「· 开」，下面有「已思考」', !st.err && st.text.length > 5 && /· 开/.test(thinkLine) && /已思考/.test(thinkLine), `${st.err}思考 ${st.reasoning.length} 字｜${thinkLine}｜${st.text.slice(0, 40)}`)
+  else {
+    // 开着思考，模型遇到简单的题偶尔直接答：回答头照实不写「· 开」、没有「已思考」
+    ok('DeepSeek「开」真发一次：模型这次没想，回答头不写「· 开」、没有「已思考」', !st.err && st.text.length > 5 && !/· 开/.test(thinkLine) && !/已思考/.test(thinkLine), `${st.err}${thinkLine}｜${st.text.slice(0, 40)}`)
+    console.log('没验 DeepSeek「开」先想再答：模型这次没想（参数带上了，见上一行）')
+  }
   console.log(await shot(win, 'rc-10-think-sent'))
 
   await ev(() => window.api.setSettings({ provider: 'zhipu', textModel: 'glm-5.3-flash', visionModel: 'glm-4.6v' }))

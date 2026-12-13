@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cleanOutline, cleanSentences, fillOutline, plainText, ruleCheck, splitPunct, texEscape, toLatex, wordSegments } from '../src/shared/draft'
-import { citeNums, edgeLine, findQuote, layoutGraph, mentions, refNumber, splitCell, squash, titleMarks } from '../src/shared/matrix'
+import { citeNums, edgeLine, findQuote, layoutGraph, mentions, refNumber, relLayout, splitCell, squash, titleMarks } from '../src/shared/matrix'
 
 // 一篇假论文：三页正文，最后一页是参考文献表
 const pages = [
@@ -142,4 +142,53 @@ describe('段落', () => {
   it('格子编号拆开：论文 id 里可能有冒号以外的任何字符', () => {
     expect(splitCell('0X-K_dl:m')).toEqual({ paperId: '0X-K_dl', col: 'm' })
   })
+})
+
+describe('关系图的线和标签（relLayout）', () => {
+  // 写论文用的几种年份：各占一栏；同一年两篇；同一年三篇（隔一篇的线以前直穿中间那篇、标签压在它的框底下）；年份不明的排最后
+  const SETS: Record<string, (number | null)[]> = {
+    各占一栏: [2021, 2022, 2023, null],
+    同一年两篇: [2021, 2022, 2022, 2023, null],
+    同一年三篇: [2022, 2022, 2022, 2021],
+    两栏各两篇: [2021, 2021, 2023, 2023]
+  }
+  const W = 190
+  const H = 58
+  const inBox = (x: number, y: number, b: number[], pad: number): boolean => x > b[0] + pad && x < b[0] + b[2] - pad && y > b[1] + pad && y < b[1] + b[3] - pad
+  const overlap = (a: number[], b: number[]): boolean => a[0] < b[0] + b[2] && a[0] + a[2] > b[0] && a[1] < b[1] + b[3] && a[1] + a[3] > b[1]
+  for (const [name, years] of Object.entries(SETS)) {
+    it(`${name}：每种 1 到 4 条关系的组合，标签压在自己那条线上、不压论文框、不互相压，线不穿过别的论文框`, () => {
+      const nodes = years.map((year, i) => ({ id: `p${i}`, year }))
+      const g = layoutGraph(nodes, { w: W, h: H, gapX: 170, gapY: 64 })
+      // 和 main/matrix.ts 一样：后一篇说前一篇，同一年两个方向都有
+      const cand = nodes.flatMap((a) => nodes.filter((b) => a.id !== b.id && !((a.year ?? 0) < (b.year ?? 0))).map((b) => ({ from: a.id, to: b.id })))
+      const bad: string[] = []
+      let n = 0
+      for (let mask = 1; mask < 1 << cand.length; mask++) {
+        const rels = cand.filter((_, i) => mask & (1 << i)).map((r, i) => ({ ...r, id: `r${i}`, tw: i % 2 ? 150 : 96 }))
+        if (rels.length > 4) continue
+        n++
+        const noted = (id: string): boolean => id === 'p1'
+        const geo = relLayout(rels, g, W, H, noted)
+        const boxes = nodes.map((p) => [g.pos[p.id][0], g.pos[p.id][1], W, H + (noted(p.id) ? 30 : 0)])
+        const tags = geo.map((e, k) => [e.mx - rels[k].tw / 2, e.my - 13, rels[k].tw, 26])
+        const what = rels.map((r) => `${r.from}→${r.to}`).join(' ')
+        tags.forEach((t, k) => {
+          // 标签压在自己那条线上：线从标签里穿过（线上取的点有落在标签框里的）
+          const d = Math.min(...geo[k].pts.map(([x, y]) => Math.hypot(Math.max(0, Math.abs(x - geo[k].mx) - t[2] / 2), Math.max(0, Math.abs(y - geo[k].my) - 13))))
+          if (d > 0) bad.push(`${what}：第 ${k + 1} 个标签离自己那条线 ${Math.round(d)} 像素`)
+          if (boxes.some((b) => overlap(t, b))) bad.push(`${what}：第 ${k + 1} 个标签压着论文框`)
+          if (tags.slice(0, k).some((o) => overlap(t, o))) bad.push(`${what}：第 ${k + 1} 个标签压着前面的标签`)
+        })
+        geo.forEach((e, k) => {
+          const ends = [rels[k].from, rels[k].to]
+          // 线上取的点之间再插几个点
+          const pts = e.pts.flatMap((p, i) => (i ? Array.from({ length: 10 }, (_, j) => [e.pts[i - 1][0] + ((p[0] - e.pts[i - 1][0]) * j) / 10, e.pts[i - 1][1] + ((p[1] - e.pts[i - 1][1]) * j) / 10]) : [p]))
+          for (const p of nodes) if (!ends.includes(p.id) && pts.some(([x, y]) => inBox(x, y, [g.pos[p.id][0], g.pos[p.id][1], W, H], 2))) bad.push(`${what}：第 ${k + 1} 条线穿过 ${p.id} 的框`)
+        })
+      }
+      expect(n).toBeGreaterThan(10)
+      expect(bad.slice(0, 5)).toEqual([])
+    })
+  }
 })

@@ -2,7 +2,9 @@
 // 重点查：开关前后 .src / .tr-text 的文字一个字不变（高亮按字符偏移存）、之前画的高亮还在原来那几个字上、
 // 上下和左右两种排法、鼠标停在一块上两边一起亮、关掉回到原样。
 // DEEPSEEK_API_KEY=… node scripts/e2e/senses.mjs <新的数据目录>；E2E_PAPER=<一篇论文的 PDF>
-import { close, launch, PAPER, shot, sleep } from './drive.mjs'
+import { close, launch, needDeepseek, PAPER, shot, sleep } from './drive.mjs'
+
+needDeepseek('意群对齐真问 DeepSeek')
 
 const { app, win } = await launch(process.argv[2] ?? `${process.cwd()}/tmp/data-senses`, { DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY })
 const ev = (fn, ...a) => win.evaluate(fn, ...a)

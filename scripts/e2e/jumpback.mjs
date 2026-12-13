@@ -8,6 +8,13 @@ const ev = (fn, ...a) => win.evaluate(fn, ...a)
 const fails = []
 const ok = (name, pass, info = '') => (console.log(pass ? '通过' : '没过', name, info), pass || fails.push(name))
 const top = (sel) => ev((s) => document.querySelector(s)?.scrollTop ?? -1, sel)
+// 用户看到的位置：视口最上面那一段的头几个字和它离视口顶多少（精细重排做完换了文档时段的编号会变、上面的高度也会变，比滚动像素准）
+const anchor = () => ev(() => { const sc = document.querySelector('.reflow-scroller'); const b = sc.getBoundingClientRect(); const e = [...sc.querySelectorAll('[data-block]')].find((n) => n.getBoundingClientRect().bottom > b.top + 8); return e ? { text: e.textContent.replace(/\s+/g, ' ').trim().slice(0, 40), off: Math.round(e.getBoundingClientRect().top - b.top) } : null })
+const same = (a, b) => !!a && !!b && a.text === b.text && Math.abs(a.off - b.off) < 4
+// 等真到了那一处（最多 5 秒），不按固定时间
+const settle = async (f) => {
+  for (let i = 0; i < 50 && !(await f()); i++) await sleep(100)
+}
 try {
   await sleep(1000)
   await ev(() => window.api.setSettings({ onboarded: true }))
@@ -41,6 +48,7 @@ try {
   ok('对照：正文里找到引用角标', !!at, at ? `[${at.n}]` : '')
   await sleep(300)
   const before = await top('.reflow-scroller')
+  const anc0 = await anchor()
   await win.mouse.click(at.x, at.y)
   await win.locator('.citepop').waitFor({ timeout: 5000 })
   await win.locator('.citepop button[title="跳到参考文献表里这一条"]').click()
@@ -50,18 +58,19 @@ try {
   ok('跳到参考文献表，底部出「回到刚才读的地方」', after - before > 500 && (await pill.count()) === 1, `${before} → ${after}｜${await pill.innerText().catch(() => '')}`)
   console.log(await shot(win, 'jumpback-reflow-refs'))
   await pill.locator('.bp-go').click()
-  await sleep(600)
-  const back1 = await top('.reflow-scroller')
-  ok('点它回到原处，提示收起', Math.abs(back1 - before) < 4 && (await pill.count()) === 0, `${back1}`)
+  await settle(async () => same(await anchor(), anc0))
+  const anc1 = await anchor()
+  ok('点它回到原处，提示收起', same(anc1, anc0) && (await pill.count()) === 0, `${JSON.stringify(anc0)} → ${JSON.stringify(anc1)}`)
 
   // 再跳一次，用菜单「返回」（⌘[）回来；没有可回的时候 ⌘[ 才回文献库
   await win.mouse.click(at.x, at.y)
   await win.locator('.citepop').waitFor({ timeout: 5000 })
   await win.locator('.citepop button[title="跳到参考文献表里这一条"]').click()
-  await sleep(1000)
+  await settle(async () => (await top('.reflow-scroller')) - before > 500 && (await win.locator('.back-pill').count()) === 1)
   await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('back').click())
-  await sleep(600)
-  ok('⌘[ 也回到原处，还在阅读页', Math.abs((await top('.reflow-scroller')) - before) < 4 && (await win.locator('.reflow').count()) === 1)
+  await settle(async () => same(await anchor(), anc0))
+  const anc2 = await anchor()
+  ok('⌘[ 也回到原处，还在阅读页', same(anc2, anc0) && (await win.locator('.reflow').count()) === 1, `${JSON.stringify(anc0)} → ${JSON.stringify(anc2)}`)
 
   // —— 原文模式：点 PDF 里的引用链接
   await ev(() => [...document.querySelectorAll('.mid-bar .mode-seg .seg-item')][0]?.click())

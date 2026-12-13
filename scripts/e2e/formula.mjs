@@ -2,15 +2,18 @@
 // 以前给 AI 的全文里公式 (1)(2) 只剩「[图]」，AI 说「公式在原文中是图片看不到」，拿通常写法冒充原文、漏了 LeakyReLU 和拼接；
 // 现在第一次问时公式图先交给看图模型（设置里那家，DeepSeek）转成 LaTeX，回答里要有原文的 LeakyReLU 和 [W_i h_i ‖ W_j h_j] 拼接。
 // 再换「Claude API」（画布笔记那家，借画布笔记的 Key）开新会话问一次公式 (1)（有 CN_TEST_ANTHROPIC_API_KEY 时）。
-// DEEPSEEK_API_KEY=… MINERU_PATH=<mineru-kit> E2E_PAPER=<BST-GATNet.pdf> [CN_TEST_ANTHROPIC_API_KEY=…] node scripts/e2e/formula.mjs <数据目录> [截图目录]
+// DEEPSEEK_API_KEY=… [MINERU_PATH=<mineru-kit>] [E2E_PAPER=<带编号公式的论文>] [CN_TEST_ANTHROPIC_API_KEY=…] node scripts/e2e/formula.mjs <数据目录> [截图目录]
+// 不给 E2E_PAPER 用样本 A（公式 (1) 是 GAT 的 LeakyReLU 和拼接），MinerU 用 drive.mjs 定的那个（样本是假 MinerU 放真 MinerU 录下的输出）。
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { close, launch, PAPER, SHOTS, sleep } from './drive.mjs'
+import { close, launch, MINERU, needDeepseek, PAPER, SHOTS, skip, sleep } from './drive.mjs'
 
 const dir = process.argv[2] ?? `${process.cwd()}/tmp/data-formula`
 const OUT = process.argv[3] ?? SHOTS
-const mineru = process.env.MINERU_PATH ?? ''
-if (!existsSync(mineru)) throw new Error('要 MINERU_PATH=<装好的 mineru-kit>（公式图来自 MinerU 快速解析）')
+needDeepseek('公式图交给 DeepSeek 看图转 LaTeX、真问公式')
+const mineru = process.env.MINERU_PATH || MINERU || join(homedir(), '.mineru-venv/bin/mineru-kit')
+if (!existsSync(mineru)) skip(`没有 MinerU（${mineru}）：公式图来自 MinerU 快速解析；装好或给 MINERU_PATH`)
 const anth = process.env.CN_TEST_ANTHROPIC_API_KEY ?? ''
 const { app, win } = await launch(dir, {
   DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY,
@@ -52,7 +55,8 @@ async function showFormula() {
 function hasEq1(t) {
   const flat = t.replace(/\s+/g, '')
   const concat = /(\\parallel|\\\|)/.test(flat) || /[∥‖]/.test(flat)
-  const wh = /W_?\{?i\}?.{0,12}h_?\{?i\}?/.test(flat) || /Wi.{0,4}hi/.test(flat)
+  // W_i h_i（BST-GATNet）或 W h_i（样本 A、GAT 原文）
+  const wh = /W(_?\{?i\}?)?.{0,12}h_?\{?i\}?/.test(flat) || /Wi?.{0,4}hi/.test(flat)
   return { leaky: /LeakyReLU/i.test(t), concat, wh, all: /LeakyReLU/i.test(t) && concat && wh }
 }
 
@@ -107,9 +111,12 @@ try {
     await sleep(1500)
     if (await col.getByTestId('borrow').count()) await col.getByTestId('borrow').getByRole('button', { name: '用它' }).click()
     for (let i = 0; i < 360 && !((await answers.count()) > n2 && (await col.locator('[data-testid=pr-answer-live]').count()) === 0); i++) await sleep(500)
-    const a2 = { text: await answers.last().locator('.txt').innerText(), head: await answers.last().locator('.read .by').innerText().catch(() => ''), done: (await answers.count()) > n2 }
+    // 没答出来时回答里是出错卡、没有正文：把出错卡的字带出来
+    const a2 = { text: await answers.last().locator('.txt, [data-testid=ai-error]').first().innerText({ timeout: 5000 }).catch(() => ''), head: await answers.last().locator('.read .by').innerText().catch(() => ''), done: (await answers.count()) > n2 && (await answers.last().locator('.txt').count()) > 0 }
     const e2 = hasEq1(a2.text)
-    ok('Claude 答公式 (1)：有 LeakyReLU 和拼接', a2.done && e2.all, `${a2.head}｜${JSON.stringify(e2)}`)
+    // 测试用的 Anthropic Key 没钱了是外面的事：照实记成没验，不算没过
+    if (!a2.done && /余额不足|credit balance/i.test(a2.text)) console.log(`没验 Claude 答公式 (1)：测试用的 Anthropic Key 余额不足（${a2.text.slice(0, 60)}）`)
+    else ok('Claude 答公式 (1)：有 LeakyReLU 和拼接', a2.done && e2.all, `${a2.head}｜${JSON.stringify(e2)}｜${a2.done ? '' : a2.text.slice(0, 160)}`)
     writeFileSync(`${OUT}/pr-formula-claude.txt`, `${a2.head}\n\n${a2.text}`)
     await showFormula()
     await col.screenshot({ path: `${OUT}/pr-formula-claude.png` })

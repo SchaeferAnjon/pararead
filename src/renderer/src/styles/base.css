@@ -207,6 +207,8 @@ svg.lucide { flex: none; }
 
 /* 后台解析的状态条（BgParse.tsx）：一行小字，暂停 / 继续一颗小按钮 */
 .bg-parse { display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 24px; padding: 0 2px 0 8px; border-radius: var(--r-sm); background: var(--fill-1); color: var(--text-2); font-size: var(--fs-sm); white-space: nowrap; flex: 0 1 auto; overflow: hidden; -webkit-app-region: no-drag; }
+/* 阅读页标题栏里它在 .bar-tools 里：放不下时整个换到第二行被裁掉，不缩成没字的小框 */
+.bar-tools .bg-parse { flex: none; }
 .bg-parse .bp-btn.icon { width: 20px; padding: 0; }
 .bg-parse .bp-l { overflow: hidden; text-overflow: ellipsis; }
 .bg-parse .bp-btn { height: 20px; padding: 0 6px; color: var(--text); }

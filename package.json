@@ -1,7 +1,7 @@
 {
   "name": "pararead",
   "productName": "ParaRead",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "private": true,
   "description": "读英文论文：重排成好读的版面、逐段对照翻译、划词解释、AI 问答",
   "main": "./out/main/index.js",
@@ -10,6 +10,7 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "typecheck": "tsc --noEmit -p tsconfig.json",
+    "e2e": "electron-vite build && node scripts/e2e/all.mjs",
     "test": "ELECTRON_RUN_AS_NODE=1 electron node_modules/vitest/vitest.mjs run",
     "rebuild": "electron-builder install-app-deps",
     "dist": "electron-vite build && electron-builder --mac --arm64 --publish never -c.forceCodeSigning=true",

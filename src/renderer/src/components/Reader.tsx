@@ -476,8 +476,11 @@ export function Reader(props: {
   useEffect(() => {
     const i = cameIdea.current && paper && mode ? ideas.find((x) => x.id === cameIdea.current) : undefined
     if (!i) return
-    cameIdea.current = undefined
-    const t_ = setTimeout(() => goIdea(i), 400)
+    // 跳过去以后才算用掉：这 400 毫秒里论文信息、看法、灵感一变（比如正好重排做完），这次的定时取消、下一次接着排，不能就此丢了
+    const t_ = setTimeout(() => {
+      cameIdea.current = undefined
+      goIdea(i)
+    }, 400)
     return () => clearTimeout(t_)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ideas, paper, mode])
@@ -542,10 +545,13 @@ export function Reader(props: {
   useEffect(() => {
     const a = cameFor.current && paper && mode ? anns.find((x) => x.id === cameFor.current) : undefined
     if (!a) return
-    cameFor.current = undefined
-    // 从笔记页点进来的是打了标签的：右栏换到「疑问」，摆好这一条（讲过的直接看，没讲过的点一下再讲）
-    if (a.label) openQuestions({ ids: [a.id], start: a.id, auto: false })
-    const t_ = setTimeout(() => goTo(a), 400)
+    // 同上：跳过去以后才算用掉
+    const t_ = setTimeout(() => {
+      cameFor.current = undefined
+      // 从笔记页点进来的是打了标签的：右栏换到「疑问」，摆好这一条（讲过的直接看，没讲过的点一下再讲）
+      if (a.label) openQuestions({ ids: [a.id], start: a.id, auto: false })
+      goTo(a)
+    }, 400)
     return () => clearTimeout(t_)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [anns, paper, mode])
@@ -554,8 +560,9 @@ export function Reader(props: {
   useEffect(() => {
     const at = cameAt.current
     if (!at || !paper || !mode) return
-    cameAt.current = undefined
+    // 同上：跳过去以后才算用掉
     const t_ = setTimeout(() => {
+      cameAt.current = undefined
       if (mode === 'reflow' && at.blockId) setJump({ nonce: jumpSeq++, kind: 'block', blockId: at.blockId })
       else if (at.page) {
         if (!pdfLike(mode)) switchMode('pdf')
@@ -1097,7 +1104,6 @@ export function Reader(props: {
           {mode === 'reflow' && doc && settings.display === 'both' && <SenseButton settings={settings} compact={compact} />}
           {findOpen && <FindBar scroller={midRef} onClose={() => setFindOpen(false)} />}
           <div className="spacer" />
-          <BgParse compact />
           <div className="bar-tools">
           {cnLink && (
             <button className="icon-btn cn-open" title={t('在画布笔记中查看这篇的笔记（{0}）', cnLink.note)} onClick={() => void api.cnOpenInCn(paperId, 'note').catch((e) => toast.error(errText(e)))}>
@@ -1211,6 +1217,8 @@ export function Reader(props: {
               )}
             </>
           )}
+          {/* 后台解析的状态放在工具里最后一个：窄时它先整个收掉，不挤成一个空的小框、也不把搜索和显示设置挤出标题栏 */}
+          <BgParse compact />
           </div>
           <button className="icon-btn" title={t('文献信息 ⌘I')} onClick={() => setDialog('info')}>
             <Info size={16} />

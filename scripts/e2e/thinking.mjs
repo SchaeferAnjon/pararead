@@ -2,7 +2,10 @@
 // 有 ZHIPU_API_KEY 时智谱 Coding Plan 也发：「低」实测不想，「高」先想；
 // 总会先想的模型（Kimi K3、Claude）问答框写「总会先想」，菜单里没有可选的档，设置里写明。
 // DEEPSEEK_API_KEY=… [ZHIPU_API_KEY=…] E2E_PAPER=<一篇论文的 PDF> node scripts/e2e/thinking.mjs <数据目录>
-import { close, launch, PAPER, shot, sleep } from './drive.mjs'
+import { readFileSync } from 'node:fs'
+import { close, launch, needDeepseek, PAPER, shot, sleep } from './drive.mjs'
+
+needDeepseek('思考强度真发 DeepSeek')
 
 const dir = process.argv[2] ?? `${process.cwd()}/tmp/data-think`
 const { app, win } = await launch(dir, { DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY, ZHIPU_API_KEY: process.env.ZHIPU_API_KEY ?? '' })
@@ -53,12 +56,27 @@ try {
     await sleep(800)
     await setLevel(low)
     const off = await ask()
+    // 智谱 Coding Plan 是包周 / 包月的额度，用完了回 429：那两项照实记成没验，不算没过（DeepSeek 那家照常要过）
+    if (prov !== 'deepseek' && /429|使用上限|quota|rate limit/i.test(off.err)) {
+      console.log(`没验 ${prov} 那两项：额度用完了（${off.err.slice(0, 80)}）`)
+      continue
+    }
     // GLM-5.3 关不掉思考，最省的「低」实测不想
     ok(`${prov}「${low}」：界面上没有思考`, !off.err && off.text.length > 5 && off.reasoning === 0 && !off.badge, `${off.err}思考 ${off.reasoning} 字｜${off.text.slice(0, 40)}`)
     await setLevel(high)
     const on = await ask()
     const line = await win.locator('.col-right [data-testid=pr-answer]').last().locator('.read .by').innerText().catch(() => '')
-    ok(`${prov}「${high}」：先思考再答，回答头写「· ${high}」、下面有「已思考」`, !on.err && on.text.length > 5 && on.reasoning > 50 && on.badge && line.includes(`· ${high}`), `${on.err}思考 ${on.reasoning} 字｜${line}｜${on.text.slice(0, 40)}`)
+    // 软件在 main.log 记下真发出去的参数（glm.ts 的 traceStream）：先确认「开」这一档的参数带上了
+    const sent = readFileSync(`${dir}/main.log`, 'utf8').split('\n').filter((l) => l.includes('AI 流式请求')).at(-1) ?? ''
+    const want = prov === 'deepseek' ? '"thinking":{"type":"enabled"}' : '"reasoning_effort":"high"'
+    ok(`${prov}「${high}」：请求真带上了开思考的参数`, sent.includes(want), sent.replace(/^\S+ /, '').slice(0, 200))
+    if (on.reasoning > 0) {
+      ok(`${prov}「${high}」：先思考再答，回答头写「· ${high}」、下面有「已思考」`, !on.err && on.text.length > 5 && on.badge && line.includes(`· ${high}`), `${on.err}思考 ${on.reasoning} 字｜${line}｜${on.text.slice(0, 40)}`)
+    } else {
+      // 开着思考，模型遇到简单的题偶尔直接答（同一个请求原样发 20 次有 3 次）：回答头照实不写档、没有「已思考」
+      ok(`${prov}「${high}」：模型这次没想，回答头不写「· ${high}」、没有「已思考」`, !on.err && on.text.length > 5 && !on.badge && !line.includes(`· ${high}`), `${on.err}${line}｜${on.text.slice(0, 40)}`)
+      console.log(`没验 ${prov}「${high}」先想再答：模型这次没想（参数带上了，见上一行）`)
+    }
     console.log(await shot(win, `think-${prov}`))
   }
   if (!process.env.ZHIPU_API_KEY) console.log('跳过 智谱：没给 ZHIPU_API_KEY')

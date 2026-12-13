@@ -60,7 +60,8 @@ export function ReflowView(props: {
   const { doc, tr, settings } = props
   const toast = useToast()
   const scroller = useRef<HTMLDivElement>(null)
-  const back = useJumpBack(scroller, props.backHandle)
+  // 跳走前记下的是「哪一段、离顶多少」，不是滚动的像素：跳走以后精细重排做完换了文档、或换了排法，回来还是同一处
+  const back = useJumpBack(scroller, props.backHandle, { save: () => readPos(), restore: (p) => scrollToPos(p) })
   // 整块（公式、图、表）的标记：段 id → 那条标注
   const boxOf = useMemo(() => new Map(props.anns.filter((a) => a.style === 'box' && a.blockId).map((a) => [a.blockId!, a])), [props.anns])
   const article = useRef<HTMLElement>(null)
@@ -235,11 +236,10 @@ export function ReflowView(props: {
     hot.current = { key: '', nodes: [] }
   }
 
-  // 位置：顶部那块的哈希、文字前缀、所在标题
-  const onScroll = (): void => {
-    back.onScroll()
+  // 位置：顶部那块的哈希、文字前缀、所在标题（换成精细重排、换排法以后靠它找回同一处）
+  const readPos = (): { blockId: string; blockHash: string; textPrefix: string; heading: string; offset: number } | null => {
     const el = scroller.current
-    if (!el || !doc) return
+    if (!el || !doc) return null
     const top = el.getBoundingClientRect().top
     let found: HTMLElement | null = null
     for (const n of el.querySelectorAll<HTMLElement>('[data-block]')) {
@@ -249,17 +249,28 @@ export function ReflowView(props: {
         break
       }
     }
-    if (!found) return
+    if (!found) return null
     const b = doc.blocks.find((x) => x.id === found!.dataset.block)
-    if (!b) return
-    const p = {
-      blockHash: b.hash,
-      textPrefix: b.md.slice(0, 120),
-      heading: props.sections.get(b.id) ?? '',
-      offset: Math.round(top - found.getBoundingClientRect().top)
-    }
-    posRef.current = p
-    props.onPosition({ blockId: b.id, ...p }, Math.min(1, (el.scrollTop + el.clientHeight) / el.scrollHeight))
+    if (!b) return null
+    return { blockId: b.id, blockHash: b.hash, textPrefix: b.md.slice(0, 120), heading: props.sections.get(b.id) ?? '', offset: Math.round(top - found.getBoundingClientRect().top) }
+  }
+  const onScroll = (): void => {
+    back.onScroll()
+    const el = scroller.current
+    const p = readPos()
+    if (!el || !p) return
+    const { blockId, ...pos } = p
+    posRef.current = pos
+    props.onPosition({ blockId, ...pos }, Math.min(1, (el.scrollTop + el.clientHeight) / el.scrollHeight))
+  }
+  // 按记下的位置（段的哈希、文字、标题 + 离顶多少）滚回去；这一篇里找不到那一段返回 false
+  const scrollToPos = (pos: { blockHash: string; textPrefix: string; heading: string; offset: number }): boolean => {
+    const el = scroller.current
+    const id = doc && el ? alignPosition(doc.blocks, pos) : null
+    const n = id ? el!.querySelector<HTMLElement>(`[data-block="${CSS.escape(id)}"]`) : null
+    if (!n) return false
+    el!.scrollTop += n.getBoundingClientRect().top - el!.getBoundingClientRect().top + pos.offset
+    return true
   }
 
   // 首次打开恢复位置；flash 换成 basic 时按标题和段落文字对齐，保持阅读位置

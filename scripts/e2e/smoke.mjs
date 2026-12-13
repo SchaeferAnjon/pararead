@@ -1,6 +1,8 @@
 // 冒烟：导入测试论文 → 等快速重排 → 打开 → 对照模式出译文 → 问 AI → 退出。
 // node scripts/e2e/smoke.mjs <数据目录>；AI 用 DeepSeek：DEEPSEEK_API_KEY=$(dispatch env get DEEPSEEK_API_KEY)
-import { close, launch, PAPER, shot, sleep } from './drive.mjs'
+import { close, launch, needDeepseek, PAPER, shot, sleep } from './drive.mjs'
+
+needDeepseek('对照翻译和问 AI 真问 DeepSeek')
 
 const { app, win } = await launch(process.argv[2] ?? `${process.cwd()}/tmp/data-smoke`, { DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY })
 const ev = (fn, ...a) => win.evaluate(fn, ...a)

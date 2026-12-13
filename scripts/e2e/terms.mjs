@@ -1,7 +1,9 @@
 // 术语：左栏点「术语」，AI 列出术语（译名、解释、次数）；正文里术语画虚线、悬停看解释；点一条跳到它出现的段，
 // 再点跳下一处；关掉「正文里标出来」虚线没了；重开走缓存。
 // DEEPSEEK_API_KEY=… node scripts/e2e/terms.mjs <新的数据目录>；E2E_PAPER=<一篇论文的 PDF>
-import { close, launch, PAPER, shot, sleep } from './drive.mjs'
+import { close, launch, needDeepseek, PAPER, shot, sleep } from './drive.mjs'
+
+needDeepseek('术语真问 DeepSeek')
 
 const dir = process.argv[2] ?? `${process.cwd()}/tmp/data-terms`
 const fails = []

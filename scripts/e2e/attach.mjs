@@ -2,12 +2,10 @@
 // 1. 选中一条仅链接的：右边面板说清没有 PDF，给「去出版社页面下载」（链到它的页面）和「补上 PDF」；双击不打开空的阅读页。
 // 2. 点「补上 PDF」选文件（系统的选文件框用假的代替，直接回这篇 PDF）：变成正常论文，排队重排，能打开读。
 // 3. 浏览器插件在出版社页面抓同一篇（按 DOI 认）：PDF 补进已有的那一条，不多出一条，插件那边显示「补进了已有的那一条」。
-// E2E_PAPER=<一篇 PDF> E2E_PAPER2=<另一篇 PDF> node scripts/e2e/attach.mjs <新的数据目录>
+// [E2E_PAPER=<一篇 PDF> E2E_PAPER2=<另一篇 PDF>] node scripts/e2e/attach.mjs <新的数据目录>（不给用 sample/ 里的两篇）
 import { readFileSync } from 'node:fs'
-import { close, launch, PAPER, shot, sleep } from './drive.mjs'
+import { close, launch, PAPER, PAPER2, shot, sleep } from './drive.mjs'
 
-const PAPER2 = process.env.E2E_PAPER2
-if (!PAPER2) throw new Error('要 E2E_PAPER2：第二篇 PDF')
 // 接收口换一个测试专用的端口：27485 是正在用的那个 ParaRead 的，发过去会进真实文献库
 const PORT = 27600 + Math.floor(Math.random() * 300)
 const { app, win } = await launch(process.argv[2] ?? `${process.cwd()}/tmp/data-attach`, { DEEPSEEK_API_KEY: '', PARAREAD_CONNECTOR_PORT: String(PORT) })

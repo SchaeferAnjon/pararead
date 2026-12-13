@@ -3,12 +3,14 @@
 //   E2E_PAPER=<双栏英文论文> E2E_PAPER2=<另一篇> DEEPSEEK_API_KEY=… node scripts/e2e/all.mjs [--workers=2] [--only=a,b] [--out=<目录>]
 // 默认不跑的：packaged、windows（要装好的包，E2E_APP）、mineru-install（下载约 2 GB）、claude-code（要本机 claude 登录着，花订阅），
 // langs（找漏翻的工具，参数是语言和两个数据目录，不分过不过）、layout-tr（真装约 950 MB 的 BabelDOC、真翻 13 页），
-// 用 --only 点名才跑。connector、word、inspiration 用固定端口（27485、27484），只在别的都跑完后一个一个跑。
+// bg-perf、tr-bench（量速度的工具：真 MinerU 排十几篇、真 BabelDOC 真翻整篇，几分钟到几十分钟），
+// 用 --only 点名才跑。connector、word、inspiration、writing 用固定端口（27485、27484），只在别的都跑完后一个一个跑。
 import { spawn } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { SKIP_CODE } from './drive.mjs'
 
 const HERE = fileURLToPath(new URL('.', import.meta.url))
 const ROOT = join(HERE, '../..')
@@ -16,8 +18,8 @@ const arg = (k) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.le
 const workers = Math.max(1, Number(arg('workers') ?? 2))
 const out = arg('out') ?? mkdtempSync(join(tmpdir(), 'pararead-e2e-all-'))
 const timeoutMin = Number(arg('timeout') ?? 15)
-const OPT_IN = ['bg-perf', 'packaged', 'windows', 'mineru-install', 'claude-code', 'langs', 'layout-tr']
-const SERIAL = ['connector', 'word', 'inspiration']
+const OPT_IN = ['bg-perf', 'tr-bench', 'packaged', 'windows', 'mineru-install', 'claude-code', 'langs', 'layout-tr']
+const SERIAL = ['connector', 'word', 'inspiration', 'writing']
 const NOT_SCRIPTS = ['drive', 'all', 'office-stub']
 
 const every = readdirSync(HERE)
@@ -27,7 +29,6 @@ const every = readdirSync(HERE)
 const only = arg('only')?.split(',')
 const names = only ?? every.filter((n) => !OPT_IN.includes(n))
 for (const n of names) if (!every.includes(n)) throw new Error(`没有 scripts/e2e/${n}.mjs`)
-if (!process.env.E2E_PAPER) throw new Error('要 E2E_PAPER：一篇双栏英文论文的 PDF')
 mkdirSync(join(out, 'data'), { recursive: true })
 
 let port = 27600 + Math.floor(Math.random() * 300)
@@ -52,8 +53,11 @@ function run(name) {
       writeFileSync(join(out, `${name}.log`), log)
       const s = Math.round((Date.now() - t0) / 1000)
       const passed = code === 0
-      console.log(`${passed ? '过' : '挂'}  ${name}（${s} 秒${passed ? '' : `，退出码 ${code}`}）`)
-      resolve({ name, passed, s })
+      const skipped = code === SKIP_CODE ? (/跳过：(.*)/.exec(log)?.[1] ?? '没写原因') : null
+      // 过了但有几项照实没验（脚本打「没验 …」：外部服务挡住、额度用完、没给可选的 Key）：一并列出来
+      const notChecked = passed ? [...log.matchAll(/^(?:没验|跳过) ?(.+)$/gm)].map((m) => m[1].trim()) : []
+      console.log(skipped ? `跳过  ${name}：${skipped}` : `${passed ? '过' : '挂'}  ${name}（${s} 秒${passed ? '' : `，退出码 ${code}`}）${notChecked.length ? `，没验：${notChecked.join('；')}` : ''}`)
+      resolve({ name, passed, skipped, notChecked, s })
     })
   })
 }
@@ -67,7 +71,9 @@ await Promise.all(
 )
 for (const n of names.filter((n) => SERIAL.includes(n))) results.push(await run(n))
 
-const failed = results.filter((r) => !r.passed)
-console.log(`\n${results.length} 个脚本：${results.length - failed.length} 过，${failed.length} 挂${failed.length ? `（${failed.map((r) => r.name).join('、')}）` : ''}`)
+const failed = results.filter((r) => !r.passed && !r.skipped)
+const skipped = results.filter((r) => r.skipped)
+console.log(`\n${results.length} 个脚本：${results.filter((r) => r.passed).length} 过，${skipped.length} 跳过，${failed.length} 挂${failed.length ? `（${failed.map((r) => r.name).join('、')}）` : ''}`)
+for (const r of skipped) console.log(`  跳过 ${r.name}：${r.skipped}`)
 console.log(`输出在 ${out}`)
 process.exit(failed.length ? 1 : 0)
