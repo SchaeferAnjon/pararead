@@ -2,13 +2,13 @@
 // 以前翻好的页挪到新版本的缓存文件夹接着用，只有第 1 页（作者行、首字下沉在那）拿掉重翻
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({ ipcMain: { handle: () => {} }, shell: {} }))
 
 import { BABELDOC_VERSION } from '../src/shared/layoutTr'
-import { BabelInstaller } from '../src/main/babeldocInstall'
+import { BabelInstaller, babelCommand } from '../src/main/babeldocInstall'
 import { LayoutTranslator } from '../src/main/babeldoc'
 
 const root = mkdtempSync(join(tmpdir(), 'pr-ltup-'))
@@ -16,8 +16,10 @@ afterAll(() => rmSync(root, { recursive: true, force: true }))
 
 function component(name: string, version: string | null): string {
   const comp = join(root, name)
-  mkdirSync(join(comp, 'venv', 'bin'), { recursive: true })
-  writeFileSync(join(comp, 'venv', 'bin', 'python'), '')
+  // 组件里 python 的位置照软件自己的找法（Windows 是 venv\\Scripts\\python.exe）
+  const py = babelCommand(comp)[0]
+  mkdirSync(dirname(py), { recursive: true })
+  writeFileSync(py, '')
   if (version) writeFileSync(join(comp, 'installed.json'), JSON.stringify({ version }))
   return comp
 }
