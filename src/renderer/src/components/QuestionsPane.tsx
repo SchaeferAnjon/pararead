@@ -187,7 +187,7 @@ export function QuestionsPane(props: {
           const id = await showMenu(
             [
               { id: 'walk', label: isOpen(a) ? t('从这一条过') : t('查看讲解') },
-              { id: 'goto', label: t('跳到正文') },
+              { id: 'goto', label: t('转到正文') },
               { type: 'separator' },
               { id: 'remove', label: t('去掉「{0}」', LABEL_NAME[a.label!]), danger: true }
             ],

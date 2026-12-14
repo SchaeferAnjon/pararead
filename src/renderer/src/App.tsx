@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { ReadMode, SettingsView } from '@shared/types'
-import { api, type OpenAt } from './api'
+import { t } from '@shared/i18n'
+import { api, errText, type OpenAt } from './api'
 import { MainWindow, type LibState } from './components/MainWindow'
 import { Onboarding } from './components/Onboarding'
 import { Pricing } from './components/Pricing'
@@ -91,5 +92,15 @@ export function App() {
 function Toasts() {
   const toast = useToast()
   useEffect(() => api.onToast((t) => toast(t)), [toast])
+  // 问答写进画布笔记出错（框的截图没写进库）：红色提示带「重试」，重试再出错照样报
+  useEffect(() => {
+    const retry = (paperId: string): void =>
+      void api.cnWriteChats(paperId).then(
+        () => toast(t('已保存到画布笔记')),
+        (e: Error) => failed(paperId, errText(e))
+      )
+    const failed = (paperId: string, message: string): void => toast.error(message, { label: t('重试'), run: () => retry(paperId) })
+    return api.onCnNoteFailed((e) => failed(e.paperId, e.message))
+  }, [toast])
   return null
 }

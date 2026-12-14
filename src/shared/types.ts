@@ -81,7 +81,8 @@ export interface Paper {
   engine: Tier | null // 用户手动选的重排档位；null 用最好的
   readMs: number
   /** 在连上的画布笔记库里的一篇（PDF 不拷贝，直接读库里那份；划线、问答写进旁边那篇配对笔记）：库的根目录、库里的路径、库或文件现在找不找得到 */
-  cn: { root: string; path: string; missing: boolean } | null
+  /** note：配对笔记已经在了（右键「在画布笔记中查看笔记 / 新建笔记」，task-a7qv9） */
+  cn: { root: string; path: string; missing: boolean; note: boolean } | null
 }
 
 export interface Folder {
@@ -168,7 +169,7 @@ export interface Annotation {
 }
 
 /**
- * 在对照、译文看法里框了一块问的：哪一页、框在页上的比例位置（原页、译页版面一样，两边通用）、截的哪一边，两边的截图。
+ * 框了一块问的（原文、对照、译文看法；原文看法里的只有 src，task-up6cz 以前不记）：哪一页、框在页上的比例位置（原页、译页版面一样，两边通用）、截的哪一边，两边的截图。
  * 写进配对笔记时页码链接永远指原 PDF，截图照截的那边写（译文的文件名带 .zh，图注「我框的 · 译文」）
  */
 export interface ChatBox {
@@ -206,6 +207,8 @@ export interface ChatMeta {
   steps?: { id: string; tool: string; input: Record<string, unknown>; status: 'run' | 'ok' | 'err'; detail?: string }[]
   /** 出错的原话（回答没答完） */
   error?: string
+  /** AI 干活时立即发送的那几句（task-irkps，@cn/ai-chat 的 Mid）：排在第几步后面、读到没有 */
+  mids?: { id: string; text: string; after: number; seen?: boolean; mats?: Material[] }[]
 }
 
 // AI 重点句：研究目标、方法、结论、创新点
@@ -340,10 +343,16 @@ export interface StreamEvent {
   reqId: string
   delta?: string
   reasoning?: string
+  /** 回答中途断了、重问（本机 Claude Code，main/claudeCode.ts 的 ccStream）：前面给的字和思考作废 */
+  restart?: boolean
   done?: boolean
   error?: string
   /** 全能模式下命令行自己的一步（开始、做完）：对话里的步骤行 */
   step?: NonNullable<ChatMeta['steps']>[number]
+  /** 立即发送的那几句变了（交给了、读到了）：这一问的全部（task-irkps） */
+  mids?: NonNullable<ChatMeta['mids']>
+  /** 没来得及交给 AI 的几句（最后一步时的空当）：界面退回排队、当下一问 */
+  back?: { text: string; mats: Material[] }[]
 }
 
 export interface ScholareadPreview {

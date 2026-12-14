@@ -11,6 +11,8 @@ export interface ToastAction<Icon extends string = string> {
   label: string
   /** Codicons 的名字 */
   icon?: Icon
+  /** 换成一张图（别的软件的彩色 App 图标，「在画布笔记打开」用画布笔记的，task-a7qv9）：图的地址，14 像素 */
+  img?: string
   /** 主按钮（实心底）；一条提示里最多一颗 */
   primary?: boolean
   run(): void

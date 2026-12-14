@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  cellLines,
   contentBlocks,
   convertMdBlock,
   decodeNote,
@@ -307,5 +308,15 @@ describe('待办、表格、路径', () => {
     expect(resolveLink('素材/旅行/冰岛.md', '../../附件/猫%20咪.png')).toBe('附件/猫 咪.png')
     expect(resolveLink('笔记.md', 'https://x.com/a.png')).toBeNull()
     expect(resolveLink('笔记.md', '../外面.png')).toBeNull()
+  })
+})
+
+describe('cellLines：表格一格按 <br> 断成几行（task-oc3qr）', () => {
+  it('<br>、<br/>、<br />、大写都认；没有 <br> 是一行', () => {
+    expect(cellLines('摘要第一段<br>引言第二段')).toEqual(['摘要第一段', '引言第二段'])
+    expect(cellLines('第 5 节<br/>表 2<BR />图 4')).toEqual(['第 5 节', '表 2', '图 4'])
+    expect(cellLines('讨论和局限')).toEqual(['讨论和局限'])
+    // <bra> 这种不是换行
+    expect(cellLines('a<bra>b')).toEqual(['a<bra>b'])
   })
 })

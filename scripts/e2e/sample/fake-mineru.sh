@@ -10,5 +10,7 @@ else echo "Error: 假 MinerU 只认样本论文（scripts/e2e/sample），这篇
 case "$tier" in flash) n=6;; *) n=12;; esac
 i=0
 while [ $i -lt $n ]; do sleep 0.1; i=$((i+1)); printf 'Layout Predict: %d%%|#| %d/%d\r' $((i*100/n)) $i $n 1>&2; done
+# FAKE_MINERU_DELAY=<秒>：交结果前多等这么久（测 MinerU 晚到时已经开着重排看法，scripts/e2e/reflow-late.mjs）
+[ -n "$FAKE_MINERU_DELAY" ] && sleep "$FAKE_MINERU_DELAY"
 cp "$HERE/mineru/$name.$tier.md" "$out" || exit 1
 echo "Parsed 1 input(s)." 1>&2

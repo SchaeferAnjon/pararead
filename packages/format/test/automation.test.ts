@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   type AutoRule,
+  type AutoStep,
   type ButtonDef,
   baseBlocks,
   defaultLibRules,
@@ -40,6 +41,8 @@ import {
   parseWhere,
   rowVars,
   ruleSentence,
+  stepLabel,
+  whenLabel,
   ruleStats,
   slotsIn,
   timeVars,
@@ -289,6 +292,29 @@ describe('模板、一句话', () => {
     expect(ruleSentence(reimb!)).toBe('当 「分类」改成「报销」 · 就 新建待办「交报销单：名字 金额」')
     expect(ruleSentence(month!)).toBe('当 每月最后一天 21:00 · 就 AI 写摘要（读合条件的几条）')
     expect(ruleSentence(parseLibrary(null)[0]!)).toBe('当 每周日 20:00 · 就 新建「周记/{{年}}-W{{周}}」，再 运行 /写这周的周记，再 发通知「已新建这周的周记」，再 新建待办「写周记 [[新建的那篇]]」'.replace('{{年}}-W{{周}}', '年-W周'))
+  })
+  it('英文界面传 en：「当」「就」和整句都是英文（task-99etn：设置 › 自动化里以前写「每天 22:00」）', () => {
+    expect(whenLabel({ on: 'every', every: 'day', at: '22:00' }, 'en')).toBe('Every day at 22:00')
+    expect(whenLabel({ on: 'every', every: 'week', day: '日', at: '20:00' }, 'en')).toBe('Every Sunday at 20:00')
+    expect(whenLabel({ on: 'every', every: 'week', at: '9:00' }, 'en')).toBe('Every Monday at 9:00')
+    expect(whenLabel({ on: 'every', every: 'month', day: 'last', at: '21:00' }, 'en')).toBe('Monthly on the last day at 21:00')
+    expect(whenLabel({ on: 'every', every: 'month', day: '2', at: '8:00' }, 'en')).toBe('Monthly on the 2nd at 8:00')
+    expect(whenLabel({ on: 'every', every: 'month', day: '11号', at: '8:00' }, 'en')).toBe('Monthly on the 11th at 8:00')
+    expect(whenLabel({ on: 'every', every: 'month', day: '23', at: '8:00' }, 'en')).toBe('Monthly on the 23rd at 8:00')
+    expect(whenLabel({ on: 'added' }, 'en')).toBe('Entry added')
+    expect(whenLabel({ on: 'changed', prop: '金额' }, 'en')).toBe('“金额” changed')
+    expect(whenLabel({ on: 'date', prop: '日期', before: 2, at: '9:00' }, 'en')).toBe('2 days before “日期” at 9:00')
+    expect(whenLabel({ on: 'date', prop: '日期' }, 'en')).toBe('On “日期” at 9:00')
+    expect(stepLabel({ do: 'tidyInbox' }, 'en')).toBe('Tidy inbox')
+    expect(stepLabel({ do: 'notify', text: 'Done' }, 'en')).toBe('Send notification “Done”')
+    const [guess, , month] = parseAutomations(ACCOUNT_BASE)
+    expect(ruleSentence(guess!, undefined, 'en')).toBe('When Entry added · if 分类 is empty · then AI writes the “分类” cell')
+    expect(ruleSentence(month!, undefined, 'en')).toBe('When Monthly on the last day at 21:00 · then AI writes a summary (reads matching entries)')
+    // 不给语言照旧是中文（主进程里那几句提示还是中文句子，照旧用中文）
+    expect(whenLabel({ on: 'every', every: 'day', at: '22:00' })).toBe('每天 22:00')
+    // 英文的每一种「就」都没有汉字（列名、写的字是用户的，不算）
+    const steps = [{ do: 'newRow' }, { do: 'ai', ai: 'note', prompt: 'x' }, { do: 'ask' }, { do: 'open' }, { do: 'command', command: '/x' }] as AutoStep[]
+    for (const st of steps) expect(stepLabel(st, 'en')).not.toMatch(/\p{Script=Han}/u)
   })
 })
 

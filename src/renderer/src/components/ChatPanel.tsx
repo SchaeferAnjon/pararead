@@ -12,6 +12,8 @@ import { AiError } from '@cn/ai-chat/ai-error'
 import { AskBox } from '@cn/ai-chat/side/AskBox'
 import { EngineLogo } from '@cn/ai-chat/engine-logo'
 import { SubAgentBar } from '@cn/ai-chat/subagents'
+import { QueuedAsks } from '@cn/ai-chat/queued'
+import { midSendable, newMid } from '@cn/ai-chat/mid'
 import type { SubAgent } from '@cn/ai-engines/shared'
 import type { ChatEngine, ChatPick, StepView } from '@cn/ai-chat/host'
 import type { Material } from '@cn/ai-chat/materials'
@@ -24,7 +26,7 @@ import { showMenu } from '../lib/menu'
 import { useToast } from '../lib/ui'
 import { t } from '@shared/i18n'
 import { providerOf } from '@shared/providers'
-import { isCli } from '@cn/ai-engines/shared'
+import { canInterject, canInterjectImages, type EngineId, isCli } from '@cn/ai-engines/shared'
 
 export interface Attach {
   quote: string | null
@@ -48,6 +50,8 @@ interface Live {
   text: string
   reasoning: string
   steps: NonNullable<ChatMeta['steps']>
+  /** AI 干活时立即发送的那几句（主进程报的全部） */
+  mids?: NonNullable<ChatMeta['mids']>
   error?: string
 }
 
@@ -111,6 +115,16 @@ export function ChatPanel(props: {
   // 谁来答 · 模型 · effort：记在设置里（chatPick），输入框底下换了马上记
   const cp = useConvPick<ChatPick, ChatEngine>(undefined, (p) => void api.chatSetPick(p), notice)
   const canOmni = isCli(cp.pick.engine) || cp.engines.find((e) => e.id === cp.pick.engine)?.route === 'cli'
+  /**
+   * AI 干活时能不能立即发送（task-irkps）：全能模式（有步骤）、这家能插（设置里那家是本机 Claude Code 也算）。
+   * 这家做不到（Gemini、Key 那几家只聊天）写「X 仅支持排队」；全能模式关着（只回答、没有步骤）只能排队、不写这一句
+   */
+  const engineCan = cp.pick.engine === 'pararead' ? canOmni : canInterject(cp.pick.engine as EngineId, { tools: true }) && canOmni
+  const steerOk = engineCan && cp.omni.on
+  /** 立即发送能不能带图（Claude Code 能；设置里那家是本机 Claude Code 也算） */
+  const steerImages = steerOk && (cp.pick.engine === 'pararead' || canInterjectImages(cp.pick.engine as EngineId, { tools: true }))
+  /** AI 在答时又发的几句（只能排队的、带材料的、刚好答完的）：这一问答完依次发 */
+  const [queued, setQueued] = useState<{ text: string; mats: Material[] }[]>([])
   const paperId = props.paper.id
 
   // 设置里那家（'pararead'）的标志：会员画闪光，别家画服务商的
@@ -187,6 +201,9 @@ export function ChatPanel(props: {
         if (i >= 0) st.steps[i] = e.step
         else st.steps.push(e.step)
       }
+      if (e.mids) st.mids = e.mids
+      // 没来得及交给 AI 的：排到最前面，这一问答完就发
+      if (e.back?.length) setQueued((q) => [...e.back!, ...q])
       if (e.error) st.error = e.error
       if (e.done || e.error) {
         off()
@@ -212,8 +229,23 @@ export function ChatPanel(props: {
   useEffect(() => api.onChatLater((e) => void (e.paperId === paperId && !live && watch(e.reqId))), [paperId, !!live])
 
   /** 发一问：输入框里的字和材料，读论文时带过来的那段 / 框的那块 */
-  function send(raw?: string): void {
-    if (live) return
+  /** 插进正在答的这一问（task-irkps）：只能排队、带图这家收不了、这一问刚好结束的，排在后面 */
+  function steer(text: string, mats: Material[]): void {
+    if (!live || !steerOk || !midSendable(mats, steerImages)) return setQueued((q) => [...q, { text, mats }])
+    const mid = newMid(text, 0)
+    void api.chatInterject(live.reqId, { id: mid.id, text, ...(mats.length ? { mats } : {}) }).then((ok) => ok || setQueued((q) => [...q, { text, mats }]))
+  }
+
+  function send(raw?: string, how?: 'queue'): void {
+    if (live) {
+      // AI 在答（task-irkps）：回车、实心那颗是立即发送，插进正在答的这一问；Tab、⌄ 菜单的「排队」、只能排队的、带材料的排在后面
+      const mats = raw === undefined ? c.plain() : []
+      const text = (raw ?? sendText(c.text, mats)).trim()
+      if (!text && !mats.length) return
+      if (raw === undefined) c.clear()
+      if (how === 'queue') return setQueued((q) => [...q, { text, mats }])
+      return steer(text, mats)
+    }
     const a = props.attach
     const mats = raw === undefined ? c.plain() : []
     const typed = raw ?? sendText(c.text, mats)
@@ -258,6 +290,21 @@ export function ChatPanel(props: {
   }
 
   const running = !!live
+  // 这一问答完了：排着的那句接着发
+  useEffect(() => {
+    if (live || !queued.length) return
+    const [a, ...rest] = queued
+    setQueued(rest)
+    if (a!.mats.length) c.restore(a!.text, a!.mats)
+    else send(a!.text)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!live, queued.length])
+  /** 撤销、停止：退回输入框（放在前面，打着的字接在后面） */
+  const giveBack = (items: { text: string; mats: Material[] }[]): void => {
+    if (!items.length) return
+    const text = items.map((a) => a.text).join('\n\n')
+    c.restore(c.text.trim() ? `${text}\n\n${c.text}` : text, [...items.flatMap((a) => a.mats), ...c.plain()])
+  }
   const lastAns = msgs.map((m) => m.role).lastIndexOf('assistant')
   const engineLabel = cp.engines.find((e) => e.id === cp.pick.engine)?.label ?? ''
   const a = props.attach
@@ -337,6 +384,7 @@ export function ChatPanel(props: {
         head={by ? { by } : null}
         logo={logo}
         {...(m.meta?.steps?.length ? { steps: m.meta.steps.map(stepView) } : {})}
+        {...(m.meta?.mids?.length ? { mids: m.meta.mids } : {})}
         {...(body.body ? { text: m.content } : {})}
         conv={`pararead:${paperId}`}
         // 想了什么（ParaRead 自己的）：照画布笔记动手的一步那一行（12 号 --t3），点开在下面一段竖线里
@@ -446,6 +494,7 @@ export function ChatPanel(props: {
                 head={{ by: cp.label }}
                 logo={<EngineLogo id={cp.pick.engine} size={12} className="by-logo" />}
                 {...(live.steps.length ? { steps: live.steps.map(stepView) } : {})}
+                {...(live.mids?.length ? { mids: live.mids } : {})}
                 thinking={!live.text && !live.steps.length ? (live.reasoning ? t('正在思考…') : t('正在想…')) : null}
                 {...(live.text ? { text: live.text } : {})}
                 conv={`pararead:${paperId}`}
@@ -525,7 +574,14 @@ export function ChatPanel(props: {
           running={running}
           sendDisabled={!c.text.trim() && !c.mats.length && !a}
           onSend={() => send()}
-          onStop={() => live && void (live.reqId.startsWith('later-') ? api.chatLaterStop(paperId) : api.aiAbort(live.reqId))}
+          onStop={() => {
+            if (!live) return
+            // AI 还没读到的立即发送和排着的几句都不发了：退回输入框（task-irkps）
+            giveBack([...(live.mids ?? []).filter((m) => !m.seen).map((m) => ({ text: m.text, mats: m.mats ?? [] })), ...queued])
+            setQueued([])
+            void (live.reqId.startsWith('later-') ? api.chatLaterStop(paperId) : api.aiAbort(live.reqId))
+          }}
+          queue={{ onQueue: () => send(undefined, 'queue'), only: engineCan ? null : engineLabel, ...(engineCan && !steerOk ? { queueOnly: true } : {}), noImages: steerOk && !steerImages ? engineLabel : null }}
           agents={
             agents.length > 0 ? (
               <SubAgentBar
@@ -551,11 +607,19 @@ export function ChatPanel(props: {
             }
           }}
           above={
-            others.length > 0 ? (
-              <button className="lnk" onClick={(e) => void addPaperMenu(e.currentTarget)}>
-                {t('和另外 {0} 篇一起问', others.length)}
-              </button>
-            ) : undefined
+            <>
+              {others.length > 0 && (
+                <button className="lnk" onClick={(e) => void addPaperMenu(e.currentTarget)}>
+                  {t('和另外 {0} 篇一起问', others.length)}
+                </button>
+              )}
+              {/* AI 在答时排着的几句（task-irkps，和画布笔记同一个排队条） */}
+              <QueuedAsks items={queued.map((a) => ({ text: a.text, ...(midSendable(a.mats, steerImages) ? {} : { fixed: true }) }))} onCancel={(i) => (giveBack([queued[i]!]), setQueued((q) => q.filter((_, j) => j !== i)))} onNow={live && steerOk ? (i) => {
+            const a = queued[i]!
+            setQueued((q) => q.filter((_, j) => j !== i))
+            steer(a.text, a.mats)
+          } : null} testid="pr-queued" />
+            </>
           }
         />
       </div>

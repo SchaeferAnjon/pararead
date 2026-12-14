@@ -1,4 +1,5 @@
-// 放大缩小（0.2.1）真走一遍：对照下捏合放大原文 → 译文那边比例相同、同一页两边顶边差在 ±8px、手指下那一点不动；
+// 放大缩小（0.2.1）真走一遍：对照下捏合放大原文 → 译文那边比例相同、手指下那一点不动；
+// 左右并排放大过「适合宽度」两页并排放不下，自动上下排（译页在原页正下方、同样大、左边对齐，两页都看得全，2026-12-13 task-dm9wj），⌘0 回左右并排；
 // ⌘+ / ⌘- 两边一起；放大到 230%、300% 横着能滚到最左（左页左边界在可视区里）和最右（右页右边界在）；⌘0 回适合宽度；关了再开倍数还在。
 // 译页不用真翻（「打开就翻」关着，译页是变灰的原页，大小和位置一样）。
 //   E2E_PAPER=<一篇双栏论文 PDF> [BABELDOC_DIR=<装好的组件，装过才出对照两页>] node scripts/e2e/zoom.mjs <新的数据目录>
@@ -58,10 +59,14 @@ try {
   const g1 = await geo(1)
   ok('捏合放大：倍数变大', parseInt(z1) > 100, z1)
   ok('原页、译页一样大（同比例）', Math.abs(g1.src.w - g1.tr.w) < 1 && Math.abs(g1.src.w / g0.src.w - parseInt(z1) / 100) < 0.03, `${g0.src.w.toFixed(0)} → ${g1.src.w.toFixed(0)} / ${g1.tr.w.toFixed(0)}`)
-  ok('同一页两边顶边差 ±8px', Math.abs(g1.src.y - g1.tr.y) <= 8, `${(g1.src.y - g1.tr.y).toFixed(1)}`)
+  ok('放大后并排放不下：自动上下排，译页在原页正下方、左边对齐', g1.tr.y > g1.src.y + g1.src.h - 1 && Math.abs(g1.src.x - g1.tr.x) < 1 && (await win.locator('.tr-row.lay-stack').count()) > 0, `原页 ${g1.src.x.toFixed(0)},${g1.src.y.toFixed(0)} · 译页 ${g1.tr.x.toFixed(0)},${g1.tr.y.toFixed(0)}`)
   const nx = g1.src.x + fx * g1.src.w
   const ny = g1.src.y + fy * g1.src.h
-  ok('捏的那一点还在手指下（±8px）', Math.abs(nx - px) <= 8 && Math.abs(ny - py) <= 8, `${(nx - px).toFixed(1)}, ${(ny - py).toFixed(1)}`)
+  // 放大过「适合宽度」后上下排，一行只剩一页、页居中且不比视口宽多少：横着能滚的很少，那一点没法拉回手指下；
+  // 捏合分两次交出倍数时（第一次已经换成上下排），第二次钉住的是那时手指下的点。这时只要求横着已经滚到头，上下照样 ±8px
+  const hs = await ev(() => { const e = document.querySelector('.pdf-scroller'); return { left: e.scrollLeft, max: e.scrollWidth - e.clientWidth } })
+  const xEdge = hs.left <= 1 || hs.left >= hs.max - 1
+  ok('捏的那一点还在手指下（±8px；横着滚到头时只看上下）', (Math.abs(nx - px) <= 8 || xEdge) && Math.abs(ny - py) <= 8, `${(nx - px).toFixed(1)}, ${(ny - py).toFixed(1)} · 横滚 ${hs.left.toFixed(0)} / ${hs.max}`)
   await shot(win, 'zoom-after-pinch')
 
   // 2. ⌘+ / ⌘-：两边一起
@@ -111,7 +116,7 @@ try {
   await menuCmd('zoom-reset')
   await sleep(800)
   const g4 = await geo(1)
-  ok('⌘0 回适合宽度（100%），两页回到原来大小', (await zoomNow()) === '100%' && Math.abs(g4.src.w - g0.src.w) < 2, `${g4.src.w.toFixed(0)} / ${g0.src.w.toFixed(0)}`)
+  ok('⌘0 回适合宽度（100%），两页回到原来大小、又左右并排', (await zoomNow()) === '100%' && Math.abs(g4.src.w - g0.src.w) < 2 && Math.abs(g4.src.y - g4.tr.y) <= 8 && g4.tr.x > g4.src.right, `${g4.src.w.toFixed(0)} / ${g0.src.w.toFixed(0)}`)
 } finally {
   await close(app).catch(() => {})
 }

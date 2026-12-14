@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { openEnginePick } from './ai-picker'
 import { Icon, useChat, useUi } from './context'
 import { EngineLogo } from './engine-logo'
@@ -28,6 +28,8 @@ export function AiError(props: {
   own?: boolean
   /** 扩展点：宿主没有「谁来答」可换（MeetCaption 的 AI 在设置里定）：不给「换一家」 */
   noSwitch?: boolean
+  /** 扩展点：宿主自己的按钮，排在下一步那排最后（画布笔记白板「手写转成文字」出错那张卡的「移除」） */
+  extra?: ReactNode
 }) {
   const { t } = useUi()
   const chat = useChat()
@@ -52,7 +54,7 @@ export function AiError(props: {
           {cut.at.code && <code className="sc">{cut.at.code}</code>}
         </div>
       )}
-      {(acts.length > 0 || cut?.onContinue) && (
+      {(acts.length > 0 || cut?.onContinue || props.extra) && (
         <div className="acts">
           {cut?.onContinue && (
             <button className="btn btn-xs" onClick={cut.onContinue}>
@@ -84,6 +86,7 @@ export function AiError(props: {
               {t('打开设置 › AI')}
             </button>
           )}
+          {props.extra}
         </div>
       )}
       {v.raw && (

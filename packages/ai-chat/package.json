@@ -21,6 +21,7 @@
     "./steps": "./src/steps.tsx",
     "./subagents": "./src/subagents.tsx",
     "./queued": "./src/queued.tsx",
+    "./mid": "./src/mid.tsx",
     "./turns": "./src/turns.tsx",
     "./used": "./src/used.tsx",
     "./answer-bar": "./src/answer-bar.tsx",

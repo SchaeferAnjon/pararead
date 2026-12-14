@@ -48,12 +48,19 @@ export class BabelInstaller {
   private marker(): string {
     return join(this.dir, 'installed.json')
   }
+  /** 装好了、而且是这一版 ParaRead 锁的 BabelDOC 版本 */
   installed(): boolean {
-    return existsSync(this.marker()) && existsSync(babelCommand(this.dir)[0])
+    return this.version() === BABELDOC_VERSION
+  }
+  /** 装过别的版本（升级 ParaRead 后锁的版本变了）：启动时自己换成新版本，只下变了的包 */
+  outdated(): boolean {
+    const v = this.version()
+    return v !== null && v !== BABELDOC_VERSION
   }
   /** 装好的版本（没装是 null） */
   version(): string | null {
-    return this.installed() ? ((JSON.parse(readFileSync(this.marker(), 'utf8')) as { version?: string }).version ?? null) : null
+    if (!existsSync(this.marker()) || !existsSync(babelCommand(this.dir)[0])) return null
+    return (JSON.parse(readFileSync(this.marker(), 'utf8')) as { version?: string }).version ?? null
   }
   /** 上次开始过但没装完 */
   pending(): boolean {

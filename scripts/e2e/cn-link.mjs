@@ -54,18 +54,21 @@ const recorded = () => app.evaluate(() => globalThis.srScreen ?? [])
 // 原文模式里第 n 行长一点的字（按页上的位置），拖着选整行
 async function selectLine(n) {
   const ls = await ev(() =>
-    [...document.querySelectorAll('.textLayer span')]
+    [...document.querySelectorAll('.textLayer span:not(.tf)')]
       .filter((s) => s.textContent.trim().length > 40 && s.getBoundingClientRect().top > 160 && s.getBoundingClientRect().top < 800)
       .map((sp) => {
         const q = sp.getBoundingClientRect()
-        // 拖到这一段大半处那个词的末尾（不停在词中间）
-        const tn = sp.firstChild
+        // 拖到这一段大半处那个词的末尾（不停在词中间）。字在对齐时加的小块（.tf）里，一行有好几个文字节点：按字数找到那个词最后一个字
         const txt = sp.textContent ?? ''
         let cut = txt.indexOf(' ', Math.floor(txt.length * 0.6))
         if (cut < 0) cut = txt.length
+        const w = document.createTreeWalker(sp, NodeFilter.SHOW_TEXT)
+        let k = cut - 1
+        let tn = w.nextNode()
+        while (tn && k >= tn.data.length) (k -= tn.data.length), (tn = w.nextNode())
         const rg = document.createRange()
-        rg.setStart(tn, 0)
-        rg.setEnd(tn, Math.min(cut, tn.length))
+        rg.setStart(tn, k)
+        rg.setEnd(tn, k + 1)
         const rr = rg.getBoundingClientRect()
         return { x: q.x, y: q.y, w: q.width, h: q.height, end: rr.right - 1, text: sp.textContent }
       })
@@ -137,7 +140,7 @@ try {
   await win.dblclick(`[data-paper="${id}"]`)
   await win.locator('.mid-bar').waitFor()
   await ev(() => [...document.querySelectorAll('.mid-bar .seg-item')][0]?.click())
-  await win.locator('.textLayer span').first().waitFor({ timeout: 20000 })
+  await win.locator('.textLayer span:not(.tf)').first().waitFor({ timeout: 20000 })
   await sleep(1500)
   await selectLine(0)
   const names = await win.locator('.sel-toolbar .tb-kind').allInnerTexts()
@@ -236,7 +239,7 @@ try {
 
   // 4. 画布笔记那边写了一条（外部改动）→ 阅读页里跟着多一条
   const before = (await ev((x) => window.api.annList(x), id)).length
-  const page1Text = await ev(() => [...document.querySelectorAll('.page[data-page="1"] .textLayer span')].map((s) => s.textContent).find((t) => t.trim().length > 30)?.trim())
+  const page1Text = await ev(() => [...document.querySelectorAll('.page[data-page="1"] .textLayer span:not(.tf)')].map((s) => s.textContent).find((t) => t.trim().length > 30)?.trim())
   const ext = `- ==${page1Text}== · 想引用 · [第 1 页](${encodeURI(basename(PAPER))}#page=1) <!-- cn:hl=p1-h9 k=cite -->`
   const cur = note()
   writeFileSync(resolve(vault, noteRel), cur.includes('## 第 1 页 · 划的线\n') ? cur.replace('## 第 1 页 · 划的线\n', `## 第 1 页 · 划的线\n${ext}\n`) : cur.replace(/\n## /, `\n## 第 1 页 · 划的线\n${ext}\n\n## `))

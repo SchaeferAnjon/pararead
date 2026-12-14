@@ -86,6 +86,13 @@ describe('noteAnchorOf / anchorLines：到哪几行', () => {
     expect(anchorLines(TEXT, { block: 'p2' })).toEqual({ from: 10, to: 10 })
     expect(anchorLines(TEXT, { heading: '没有' })).toBeNull()
   })
+  it('标题下面头一块是表、代码块、公式块：整块算上（代码块里有空行也到收尾那行），下面那段不算（task-oc3qr）', () => {
+    const t = ['## 表', '', '| a | b |', '| --- | --- |', '| 1 | 2 |', '', '表下面一段。', '', '## 代码', '```js', 'const a = 1', '', 'const b = 2', '```', '', '下面一段。', '', '## 公式', '$$', 'a^2', '', '+ b^2', '$$', '', '## 一行公式', '$$ E = mc^2 $$', '下一行。'].join('\n')
+    expect(anchorLines(t, { heading: '表' })).toEqual({ from: 1, to: 5 })
+    expect(anchorLines(t, { heading: '代码' })).toEqual({ from: 9, to: 14 })
+    expect(anchorLines(t, { heading: '公式' })).toEqual({ from: 18, to: 23 })
+    expect(anchorLines(t, { heading: '一行公式' })).toEqual({ from: 25, to: 27 })
+  })
   it('标题算整节（预览浮窗用）：到下一个同级或更高一级的标题前，小标题算在里面，代码块里的 # 不算，末尾空行不算', () => {
     expect(anchorLines(TEXT, { heading: '第二篇' }, { section: true })).toEqual({ from: 6, to: 10 })
     // 最后一节到文末

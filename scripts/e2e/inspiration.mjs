@@ -9,7 +9,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { request } from 'node:https'
 import { join } from 'node:path'
-import { close, IS_SAMPLE, launch, launchBrowser, needDeepseek, needFreePort, PAPER, PAPER2, ROOT, shot, skip, sleep } from './drive.mjs'
+import { close, dragSelect, IS_SAMPLE, launch, launchBrowser, needDeepseek, needFreePort, PAPER, PAPER2, ROOT, shot, skip, sleep } from './drive.mjs'
 import { INSPIRATION as INS, TITLE_A } from './sample/index.mjs'
 
 const dir = process.argv[2]
@@ -61,49 +61,7 @@ const post = (path, headers = {}) =>
     r.on('error', rej).end()
   })
 
-// 在 root 里从 a 开头拖到 b 结尾（真鼠标），先把它滚到眼前
-async function drag(rootSel, a, b) {
-  const p = await ev(
-    ({ rootSel, a, b }) => {
-      const root = [...document.querySelectorAll(rootSel)].find((x) => x.textContent.replace(/\s+/g, ' ').includes(a))
-      if (!root) return null
-      root.scrollIntoView({ block: 'center' })
-      const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
-      const nodes = []
-      for (let n = w.nextNode(); n; n = w.nextNode()) nodes.push(n)
-      const flat = nodes.map((n) => n.data).join('')
-      const at = (k) => {
-        for (const n of nodes) {
-          if (k < n.data.length) return [n, k]
-          k -= n.data.length
-        }
-        return null
-      }
-      const i = flat.indexOf(a)
-      const j = flat.indexOf(b, i) + b.length
-      const [n1, o1] = at(i)
-      const [n2, o2] = at(j - 1)
-      const r1 = document.createRange()
-      r1.setStart(n1, o1)
-      r1.setEnd(n1, o1 + 1)
-      const r2 = document.createRange()
-      r2.setStart(n2, o2)
-      r2.setEnd(n2, o2 + 1)
-      const x = r1.getBoundingClientRect()
-      const z = r2.getBoundingClientRect()
-      return { x1: x.left + 1, y1: x.top + x.height / 2, x2: z.right - 1, y2: z.top + z.height / 2 }
-    },
-    { rootSel, a, b }
-  )
-  if (!p) throw new Error(`没找到：${a}`)
-  await sleep(300)
-  // 滚动以后再量一次
-  await win.mouse.move(p.x1, p.y1)
-  await win.mouse.down()
-  await win.mouse.move(p.x2, p.y2, { steps: 12 })
-  await win.mouse.up()
-  await sleep(500)
-}
+const drag = (rootSel, a, b) => dragSelect(win, rootSel, a, b)
 
 try {
   await sleep(1000)

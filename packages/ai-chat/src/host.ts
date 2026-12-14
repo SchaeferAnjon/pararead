@@ -41,6 +41,8 @@ export const ICON_NAMES = [
   'primitive-square', 'question', 'quote', 'refresh', 'reply', 'settings', 'settings-gear', 'terminal',
   // 回答头「指令 4 · 记忆 2」和点开那张小卡、回答下面「已记住」（used.tsx）
   'account', 'book', 'folder', 'lightbulb', 'pass-filled',
+  // AI 干活时立即发送（task-irkps）：只能排队那一行的 info、插进对话那一句读到以后的 insert
+  'info', 'insert',
 ] as const
 export type IconName = (typeof ICON_NAMES)[number]
 
@@ -209,9 +211,11 @@ export interface WebImg {
 }
 
 /**
- * 这次回答用了什么（回答头「指令 4 · 记忆 2」，点开一张小卡，used.tsx；task-9pkxa 设计页 A5）：宿主算好交进来，组件只画。
- * rows：一样一行，kind 定图标和名字（custom 自定义指令、folder 文件夹指令、prompt 一段提示词、memory 用到的记忆），lines 是开头一句（记忆是每一条）；
- * rules 是「指令」数（自定义指令 + 文件夹指令 + 用到的提示词），memories 是「记忆」数，formats 是另有几段软件需要的格式
+ * 这次回答用了用户自己的什么（回答头「指令 2 · 记忆 1」，点开一张小卡，used.tsx；task-9pkxa 设计页 A5）：宿主算好交进来，组件只画。
+ * 只列用户自己的（task-5qtcl，2026-12-13 用户同意）：软件自带、没改过的内置提示词和格式规则每次都带，不算、不列（去设置里看）；
+ * 一样都没有时宿主给 rules、memories 都是 0，回答头不出这颗按钮。
+ * rows：一样一行，kind 定图标和名字（custom 自定义指令、folder 文件夹指令、prompt 用户改过的一段内置提示词、memory 用到的记忆），lines 是开头一句（记忆是每一条）；
+ * rules 是「指令」数（自定义指令 + 文件夹指令 + 改过的提示词），memories 是「记忆」数
  */
 export interface UsedRow {
   kind: 'custom' | 'folder' | 'prompt' | 'memory'
@@ -219,7 +223,7 @@ export interface UsedRow {
   key: string
   /** folder：文件夹（「课程 / 机器学习」）；prompt：提示词的名字（宿主翻好的） */
   name?: string
-  /** 改过的提示词：名字后面标「已修改」 */
+  /** 改过的提示词：名字后面标「已修改」（prompt 行都是改过的） */
   mod?: boolean
   /** 记忆：这次带了几条（lines 只列最近几条） */
   count?: number
@@ -228,7 +232,6 @@ export interface UsedRow {
 export interface AnswerUsed {
   rules: number
   memories: number
-  formats: number
   rows: UsedRow[]
 }
 

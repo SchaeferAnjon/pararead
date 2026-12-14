@@ -9,6 +9,8 @@ export const RETRY_DELAYS: Record<TrErrKind, number[]> = {
   server: [1000, 3000, 8000],
   network: [1000, 3000, 8000],
   empty: [500, 2000],
+  // 回来的不是译文（模型说了自己的话、整段英文）：再试一次
+  garbled: [500],
   auth: [],
   balance: [],
   layout: [],

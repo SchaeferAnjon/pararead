@@ -1165,6 +1165,8 @@ function internalSay(f: FileStatus): string {
   if (p === '.canvas-notes/首页.json') return '修改首页'
   if (p === '.canvas-notes/anki.json') return '记录送进 Anki 的疑惑'
   if (p.startsWith('.canvas-notes/对话/')) return '保存 AI 对话'
+  if (p === '.canvas-notes/梦游/时间线.json') return '更新梦游时间线'
+  if (p === '.canvas-notes/梦游/待定.json') return '更新梦游待定'
   if (p.startsWith('.canvas-notes/字幕/')) return '保存字幕'
   if (p.startsWith('.canvas-tasks/提醒/')) return '记录提醒'
   if (p.startsWith('.canvas-feeds/')) return '同步订阅和已读'
@@ -1698,6 +1700,12 @@ async function settleApply(dir: string, f: GitFiles): Promise<void> {
   } finally {
     syncing.delete(dir)
   }
+}
+
+/** 一次提交里改了名、挪了地方的文件（git 认改名）：旧路径 → 新路径（撤回 AI 挪动以后，本机记着的读 PDF 进度跟回去） */
+export async function renamesIn(dir: string, hash: string): Promise<Map<string, string>> {
+  if (!/^[0-9a-f]{7,40}$/.test(hash)) throw new Error('提交号不对')
+  return renamesBetween(dir, `${hash}^`, hash)
 }
 
 /** a → b 之间改了名的文件（git 认改名，同 merge-tree 的默认）：旧路径 → 新路径 */

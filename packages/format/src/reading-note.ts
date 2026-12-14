@@ -188,7 +188,10 @@ export function notePathFor(pdf: string): string {
   return `${d ? d + '/' : ''}${stem(pdf)} 笔记.md`
 }
 
-/** 放截图的文件夹：附件/<PDF 名字>/ */
+/**
+ * PDF（和读的 HTML）放截图、笔迹的文件夹：附件/<PDF 名字>/（只看名字，挪 PDF 不用挪它）。只给 PDF、HTML 用；
+ * 笔记的附件按库的规矩放 附件/<笔记路径>/（attachments.ts 的 attachmentDir，挪笔记时跟着走，task-009pm）
+ */
 export function attachDirFor(pdf: string): string {
   return `${ATTACH_DIR}/${stem(pdf)}`
 }

@@ -171,7 +171,7 @@ export function ExplainBody(props: {
         <Sec key="refs" title={t('这篇里')}>
           <div className="ex-refs">
             {v.refs!.map((r, i) => (
-              <button key={i} className="ex-ref" disabled={!r.quote || !props.onQuote} title={r.quote ? t('跳到正文的这一处') : undefined} onClick={() => props.onQuote?.(r.quote)}>
+              <button key={i} className="ex-ref" disabled={!r.quote || !props.onQuote} title={r.quote ? t('转到正文的这一处') : undefined} onClick={() => props.onQuote?.(r.quote)}>
                 <b>{md(r.where)}</b>
                 <span>{md(r.what)}</span>
               </button>
@@ -219,7 +219,7 @@ export function ExplainBody(props: {
             <span>
               {md(e.text)}
               {e.quote && props.onQuote && (
-                <button className="ex-jump" title={t('跳到正文的这一处')} onClick={() => props.onQuote!(e.quote)}>
+                <button className="ex-jump" title={t('转到正文的这一处')} onClick={() => props.onQuote!(e.quote)}>
                   {t('查看原文')}
                 </button>
               )}

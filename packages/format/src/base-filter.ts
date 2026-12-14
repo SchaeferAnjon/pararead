@@ -58,13 +58,27 @@ export function relDay(n: number, unit: 'd' | 'w' | 'M' | 'y' = 'd'): string {
   return `today() ${n > 0 ? '+' : '-'} "${Math.abs(Math.round(n))}${unit}"`
 }
 
-/** 日期值给人看：今天、7天后、7天前、2周后、1个月后、1年后；具体日子照写 */
-export function dayLabel(v: string): string {
+/**
+ * 给人看的说明用哪种语言（task-99etn）：界面语言由用的地方传进来（这个包不碰 Electron、不认界面设置），默认中文。
+ * 数据库的筛选小标签（apps/notes 的 ViewBar）和自动化的整句（automation-run.ts 的 ruleSentence）都用这里的 filterText，同一套。
+ * 写进文件的筛选写法、列名、值不翻
+ */
+export type TextLang = 'zh' | 'en'
+
+/** 英文的个数：1 day、3 days */
+const nOf = (n: string | number, one: string) => `${n} ${Number(n) === 1 ? one : one + 's'}`
+
+/** 日期值给人看：今天、7天后、7天前、2周后、1个月后、1年后；英文 Today、7 days from now、2 weeks ago；具体日子照写 */
+export function dayLabel(v: string, lang: TextLang = 'zh'): string {
   const m = REL.exec(v)
   if (!m) return v
+  const unit = m[3] as 'd' | 'w' | 'M' | 'y'
+  if (lang === 'en') {
+    if (!m[1]) return 'Today'
+    return `${nOf(m[2]!, { d: 'day', w: 'week', M: 'month', y: 'year' }[unit])} ${m[1] === '+' ? 'from now' : 'ago'}`
+  }
   if (!m[1]) return '今天'
-  const unit = { d: '天', w: '周', M: '个月', y: '年' }[m[3] as 'd' | 'w' | 'M' | 'y']
-  return `${m[2]} ${unit}${m[1] === '+' ? '后' : '前'}`
+  return `${m[2]} ${{ d: '天', w: '周', M: '个月', y: '年' }[unit]}${m[1] === '+' ? '后' : '前'}`
 }
 
 const propOf = (n: Ast): string | null => {
@@ -259,34 +273,42 @@ export const DAY_CHOICES: { value: string; label: string }[] = [
 const OTHER_OPS: Record<string, string> = { '==': '是', '!=': '不是', '>': '>', '>=': '≥', '<': '<', '<=': '≤', contains: '包含', notcontains: '不包含', empty: '为空', notempty: '不为空', days: '最近 N 天' }
 const DATE_OTHER: Record<string, string> = { '<': '早于（不含当天）', '>': '晚于（不含当天）', '!=': '不是' }
 
+/** 英文的条件（同 apps/notes 英文表里「数据库::是」这些的说法） */
+const OPS_EN: Record<string, string> = { '==': 'is', '!=': 'is not', '>': '>', '>=': '≥', '<': '<', '<=': '≤', contains: 'contains', notcontains: 'does not contain', empty: 'is empty', notempty: 'is not empty', days: 'in the last N days' }
+const DATE_EN: Record<string, string> = { '<=': 'before', '>=': 'after', '<': 'before (exclusive)', '>': 'after (exclusive)', '==': 'is', '!=': 'is not' }
+
 /** 这种列这个条件叫什么 */
-export function opLabel(op: BaseOp, type: FieldType): string {
+export function opLabel(op: BaseOp, type: FieldType, lang: TextLang = 'zh'): string {
+  if (lang === 'en') {
+    const sym = type === 'number' ? FILTER_OPS.number.find((o) => o.op === op)?.label : undefined
+    return sym ?? (type === 'date' ? DATE_EN[op] : undefined) ?? OPS_EN[op] ?? op
+  }
   return FILTER_OPS[type]?.find((o) => o.op === op)?.label ?? (type === 'date' ? DATE_OTHER[op] : undefined) ?? OTHER_OPS[op] ?? op
 }
 
-/** 列名给人看：file.name 是「名字」，formula.进度 是「进度」 */
-export const colLabel = (c: string) => (c === 'file.name' ? '名字' : c.replace(/^(note|formula)\./, ''))
+/** 列名给人看：file.name（file.basename）是「名字」（英文 Name），formula.进度 是「进度」 */
+export const colLabel = (c: string, lang: TextLang = 'zh') => (c === 'file.name' || c === 'file.basename' ? (lang === 'en' ? 'Name' : '名字') : c.replace(/^(note|formula)\./, ''))
 
 /** 一条的小标签：「状态 不是 学完」「日期 早于 7天后」「日期 为空」「读完 最近 7 天」「在读 否」 */
-export function condText(c: BaseCond, type: FieldType): string {
-  const name = colLabel(c.prop)
-  if (type === 'check' && c.op === '==') return `${name} ${c.value === 'true' ? '是' : '否'}`
-  if (c.op === 'days') return `${name} 最近 ${c.value} 天`
-  if (c.op === 'empty' || c.op === 'notempty') return `${name} ${opLabel(c.op, type)}`
-  return `${name} ${opLabel(c.op, type)} ${isRelDay(c.value) ? dayLabel(c.value) : c.value}`
+export function condText(c: BaseCond, type: FieldType, lang: TextLang = 'zh'): string {
+  const name = colLabel(c.prop, lang)
+  const en = lang === 'en'
+  if (type === 'check' && c.op === '==') return en ? `${name} is ${c.value === 'true' ? 'checked' : 'unchecked'}` : `${name} ${c.value === 'true' ? '是' : '否'}`
+  if (c.op === 'days') return en ? `${name} in the last ${nOf(c.value, 'day')}` : `${name} 最近 ${c.value} 天`
+  if (c.op === 'empty' || c.op === 'notempty') return `${name} ${opLabel(c.op, type, lang)}`
+  return `${name} ${opLabel(c.op, type, lang)} ${isRelDay(c.value) ? dayLabel(c.value, lang) : c.value}`
 }
 
 /** 整个筛选的小标签（照原型）：「状态 不是 学完 且 （日期 早于 7天后 或 日期 为空）」 */
-export function filterText(f: BaseFilter, typeOf: (col: string) => FieldType): string {
+export function filterText(f: BaseFilter, typeOf: (col: string) => FieldType, lang: TextLang = 'zh'): string {
+  const en = lang === 'en'
+  const join = (g: BaseFilter) => g.items.map(one).join(g.conj === 'or' ? (en ? ' or ' : ' 或 ') : en ? ' and ' : ' 且 ')
+  const wrap = (g: BaseFilter) => (g.conj === 'not' ? (en ? `not (${join(g)})` : `不（${join(g)}）`) : null)
   const one = (x: FilterItem): string => {
-    if (isGroup(x)) {
-      const inner = x.items.map(one).join(x.conj === 'or' ? ' 或 ' : ' 且 ')
-      return x.conj === 'not' ? `不（${inner}）` : `（${inner}）`
-    }
-    return isRaw(x) ? x.raw : condText(x, typeOf(x.prop))
+    if (isGroup(x)) return wrap(x) ?? (en ? `(${join(x)})` : `（${join(x)}）`)
+    return isRaw(x) ? x.raw : condText(x, typeOf(x.prop), lang)
   }
-  const body = f.items.map(one).join(f.conj === 'or' ? ' 或 ' : ' 且 ')
-  return f.conj === 'not' ? `不（${body}）` : body
+  return wrap(f) ?? join(f)
 }
 
 /** 一共几条（组里的也数，照原型「筛选 3」） */

@@ -3,7 +3,7 @@
 //   E2E_PAPER=<双栏英文论文> E2E_PAPER2=<另一篇> DEEPSEEK_API_KEY=… node scripts/e2e/all.mjs [--workers=2] [--only=a,b] [--out=<目录>]
 // 默认不跑的：packaged、windows（要装好的包，E2E_APP）、mineru-install（下载约 2 GB）、claude-code（要本机 claude 登录着，花订阅），
 // langs（找漏翻的工具，参数是语言和两个数据目录，不分过不过）、layout-tr（真装约 950 MB 的 BabelDOC、真翻 13 页），
-// bg-perf、tr-bench（量速度的工具：真 MinerU 排十几篇、真 BabelDOC 真翻整篇，几分钟到几十分钟），
+// bg-perf、tr-bench（量速度的工具：真 MinerU 排十几篇、真 BabelDOC 真翻整篇，几分钟到几十分钟）、dual-perf（量对照放大、拖动的帧率，只出数），
 // 用 --only 点名才跑。connector、word、inspiration、writing 用固定端口（27485、27484），只在别的都跑完后一个一个跑。
 import { spawn } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
@@ -18,7 +18,7 @@ const arg = (k) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.le
 const workers = Math.max(1, Number(arg('workers') ?? 2))
 const out = arg('out') ?? mkdtempSync(join(tmpdir(), 'pararead-e2e-all-'))
 const timeoutMin = Number(arg('timeout') ?? 15)
-const OPT_IN = ['bg-perf', 'tr-bench', 'packaged', 'windows', 'mineru-install', 'claude-code', 'langs', 'layout-tr']
+const OPT_IN = ['bg-perf', 'tr-bench', 'dual-perf', 'packaged', 'windows', 'mineru-install', 'claude-code', 'langs', 'layout-tr', 'sent-marks', 'sent-no']
 const SERIAL = ['connector', 'word', 'inspiration', 'writing']
 const NOT_SCRIPTS = ['drive', 'all', 'office-stub']
 

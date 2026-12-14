@@ -1,5 +1,6 @@
-// 跳走以后一键回来：对照模式点引用角标 →「跳到参考文献表里这一条」→ 底部出「回到刚才读的地方」→ 点它回到原处；
-// 再跳一次，按 ⌘[（菜单「返回」）也回原处；原文模式点 PDF 里的引用链接跳到参考文献那页，再点回来。
+// 跳走以后一键回来：重排看法点引用角标直接转到参考文献表里这一条 → 底部出「后退」→ 点它回到原处；
+// 再停在角标上出小卡，点「转到参考文献」，按 ⌘[（菜单「后退」）也回原处；原文看法点 PDF 里的引用链接跳到参考文献那页，再点回来。
+// （2026-12-14 task-ewzem 起点角标直接转过去、停上去才出小卡；PDF 看法的编号、跳转记录、三种后退在 cite-jump.mjs）
 // E2E_PAPER=<带引用链接的 PDF，比如 arXiv 的 1706.03762> node scripts/e2e/jumpback.mjs <新的数据目录>
 import { close, launch, PAPER, shot, sleep } from './drive.mjs'
 
@@ -12,8 +13,8 @@ const top = (sel) => ev((s) => document.querySelector(s)?.scrollTop ?? -1, sel)
 const anchor = () => ev(() => { const sc = document.querySelector('.reflow-scroller'); const b = sc.getBoundingClientRect(); const e = [...sc.querySelectorAll('[data-block]')].find((n) => n.getBoundingClientRect().bottom > b.top + 8); return e ? { text: e.textContent.replace(/\s+/g, ' ').trim().slice(0, 40), off: Math.round(e.getBoundingClientRect().top - b.top) } : null })
 const same = (a, b) => !!a && !!b && a.text === b.text && Math.abs(a.off - b.off) < 4
 // 等真到了那一处（最多 5 秒），不按固定时间
-const settle = async (f) => {
-  for (let i = 0; i < 50 && !(await f()); i++) await sleep(100)
+const settle = async (f, n = 50) => {
+  for (let i = 0; i < n && !(await f()); i++) await sleep(100)
 }
 try {
   await sleep(1000)
@@ -27,7 +28,8 @@ try {
 
   // —— 对照模式
   await ev(() => [...document.querySelectorAll('.mid-bar .mode-seg .seg-item')][3]?.click())
-  await sleep(2500)
+  await settle(() => ev(() => !!document.querySelector('.reflow .blk.paragraph .src')))
+  await sleep(1500)
   // 找正文里第一个 [n] 引用，滚到它，点它
   const at = await ev(() => {
     const sc = document.querySelector('.reflow-scroller')
@@ -50,12 +52,10 @@ try {
   const before = await top('.reflow-scroller')
   const anc0 = await anchor()
   await win.mouse.click(at.x, at.y)
-  await win.locator('.citepop').waitFor({ timeout: 5000 })
-  await win.locator('.citepop button[title="跳到参考文献表里这一条"]').click()
   await sleep(1200)
   const after = await top('.reflow-scroller')
   const pill = win.locator('.back-pill')
-  ok('跳到参考文献表，底部出「回到刚才读的地方」', after - before > 500 && (await pill.count()) === 1, `${before} → ${after}｜${await pill.innerText().catch(() => '')}`)
+  ok('点角标直接转到参考文献表，底部出「后退」', after - before > 500 && (await pill.count()) === 1 && (await pill.innerText()).startsWith('后退'), `${before} → ${after}｜${await pill.innerText().catch(() => '')}`)
   console.log(await shot(win, 'jumpback-reflow-refs'))
   await pill.locator('.bp-go').click()
   await settle(async () => same(await anchor(), anc0))
@@ -63,9 +63,10 @@ try {
   ok('点它回到原处，提示收起', same(anc1, anc0) && (await pill.count()) === 0, `${JSON.stringify(anc0)} → ${JSON.stringify(anc1)}`)
 
   // 再跳一次，用菜单「返回」（⌘[）回来；没有可回的时候 ⌘[ 才回文献库
-  await win.mouse.click(at.x, at.y)
+  await win.mouse.move(at.x - 40, at.y - 30)
+  await win.mouse.move(at.x, at.y, { steps: 3 })
   await win.locator('.citepop').waitFor({ timeout: 5000 })
-  await win.locator('.citepop button[title="跳到参考文献表里这一条"]').click()
+  await win.locator('.citepop button', { hasText: '转到参考文献' }).click()
   await settle(async () => (await top('.reflow-scroller')) - before > 500 && (await win.locator('.back-pill').count()) === 1)
   await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('back').click())
   await settle(async () => same(await anchor(), anc0))
@@ -92,7 +93,7 @@ try {
   await win.mouse.click(link.x, link.y)
   await sleep(1200)
   const pAfter = await top('.pdf-scroller')
-  ok('点链接跳走，底部出「回到第 N 页」（N 是点链接的那页）', Math.abs(pAfter - pBefore) > 300 && (await pill.innerText().catch(() => '')).includes(`回到第 ${link.page} 页`), `${pBefore} → ${pAfter}｜${await pill.innerText().catch(() => '')}`)
+  ok('点链接跳走，底部出「后退 第 N 页」（N 是点链接的那页）', Math.abs(pAfter - pBefore) > 300 && (await pill.innerText().catch(() => '')).replace(/\s+/g, ' ').includes(`后退 第 ${link.page} 页`), `${pBefore} → ${pAfter}｜${await pill.innerText().catch(() => '')}`)
   console.log(await shot(win, 'jumpback-pdf'))
   await pill.locator('.bp-go').click()
   await sleep(600)

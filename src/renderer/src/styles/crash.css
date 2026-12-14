@@ -1,0 +1,63 @@
+/* 出错兜底（task-h0ybb，components/Crash.tsx）：说法照画布笔记的「界面出错兜底」，样子用 ParaRead 的 token。
+   整窗出错页底色不透明（--bg）：毛玻璃窗口里什么都不画时只剩一团模糊的灰，就是用户 0.2.7 看到的那样 */
+
+/* ---------- 整窗出错页 ---------- */
+.crash-page {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 22vh 24px 48px;
+  background: var(--bg);
+  color: var(--text);
+  overflow: auto;
+}
+/* 标题栏藏起来了（hiddenInset）：顶上一条留给拖窗口、红黄绿 */
+.crash-drag { position: fixed; inset: 0 0 auto 0; height: var(--titlebar-h); }
+.crash-box { width: min(520px, 100%); }
+.crash-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  line-height: 1.35;
+}
+.crash-ic { flex: none; color: var(--red); }
+.crash-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0 24px; }
+.crash-page .crash-detail { margin: 14px 0 0 24px; }
+
+/* ---------- 能点的字、原始输出 ---------- */
+.crash-link, .crash-tg {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+.crash-link { color: var(--text); text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--stroke-strong); }
+.crash-link:hover { text-decoration-color: currentColor; }
+.crash-detail-row { display: flex; gap: 12px; }
+.crash-tg { display: inline-flex; align-items: center; gap: 2px; font-size: var(--fs-sm); color: var(--text-2); }
+.crash-tg:hover { color: var(--text); }
+.crash-raw {
+  margin: 6px 0 0;
+  max-height: 240px;
+  overflow: auto;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  background: var(--fill-2);
+  font: var(--fs-sm)/1.5 var(--font-mono);
+  color: var(--text-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+/* ---------- 一块出错：出错卡，贴这一块左上角 ---------- */
+.crash-card { padding: 24px 12px; max-width: 420px; font-size: var(--fs); color: var(--text); }
+.crash-card-t { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.crash-dot { color: var(--text-3); }
+.crash-card .crash-detail { margin-top: 6px; }

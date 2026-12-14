@@ -45,7 +45,9 @@ class Page {
  */
 function layout(doc) {
   const pages = []
-  const cols = doc.columns === 1 ? [[54, W - 54]] : [[54, 300], [312, W - 54]]
+  // 左右页边距默认 54 点；画布笔记读 PDF 的标记测试要窄边距的一份（margin: 24，像 IEEE 期刊的下载版）
+  const m = doc.margin ?? 54
+  const cols = doc.columns === 1 ? [[m, W - m]] : [[m, 300], [312, W - m]]
   let page
   let col = 0
   let y = 0
@@ -175,6 +177,8 @@ function layout(doc) {
       }
     }
   }
+  // 参考文献表里没有的编号（cite-jump.mjs 拿掉一条做「未找到」那一篇）不带链接
+  for (const p of pages) p.links = p.links.filter((l) => refTargets[l.ref])
   return { pages, refTargets }
 }
 
@@ -250,7 +254,10 @@ function pdf(doc) {
   return Buffer.concat(chunks)
 }
 
-export const makeA = () => pdf(A)
+/** 照 text.mjs 那种写法的任意一篇（cite-jump.mjs 拿 A 改一处做变体） */
+export const makePaper = (doc) => pdf(doc)
+/** 同一篇，页边距能改（opts.margin，点） */
+export const makeA = (opts = {}) => pdf({ ...A, ...opts })
 export const makeB = () => pdf(B)
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

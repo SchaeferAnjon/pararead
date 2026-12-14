@@ -247,7 +247,7 @@ function Card({ it, closeLabel }: { it: Item; closeLabel: string }) {
                   if (!a.stay) store.close(it.id, 'action')
                 }}
               >
-                {a.icon && <Codicon name={a.icon} size={14} />}
+                {a.img ? <img className="cn-toast-img" src={a.img} width={14} height={14} alt="" draggable={false} /> : a.icon && <Codicon name={a.icon} size={14} />}
                 <span>{a.label}</span>
               </button>
             ))}

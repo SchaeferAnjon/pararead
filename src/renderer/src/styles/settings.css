@@ -98,6 +98,7 @@
 .cn-hidden { margin-top: 8px; display: flex; flex-direction: column; gap: 2px; }
 .cn-hidden-row { display: flex; align-items: center; gap: 8px; height: 26px; font-size: var(--fs-sm); }
 .cn-hidden-row .ellipsis { flex: 1; }
+.cn-lost-ic { flex: none; color: var(--red); }
 .cn-add { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .cn-add + .hint { margin-top: 6px; }
 .cn-kind { display: flex; align-items: center; gap: 10px; margin-top: 8px; }

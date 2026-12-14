@@ -93,8 +93,35 @@ export interface EngineRun {
    * 只有 Claude Code 全能模式有（常驻进程，claude-proc.ts）；同一段对话后面的一问给了新的就换成新的
    */
   later?: EngineLater
+  /**
+   * AI 干活时用户立即发送的话（task-irkps）：引擎在这一步做完、下一次问模型之前把它交给 AI，已经做的步骤不丢、不打断。
+   * 宿主给（能不能给看 canInterject）；不给就只能排队。run() 要等收下的都答完再 resolve（一个回答里装着原问题和插话的全部步骤）
+   */
+  inbox?: EngineInbox
   signal: AbortSignal
   onText(delta: string): void
+}
+
+/** 立即发送的一句（task-irkps） */
+export interface EngineInterject {
+  /** 宿主给的编号：AI 读到时 seen 报回它 */
+  id: string
+  text: string
+  /** 跟着这句一起给的图（只给能收的那几家，canInterjectImages） */
+  images?: EngineImage[]
+}
+
+/**
+ * 这一问的收件箱（task-irkps）：宿主往里放用户立即发送的话，引擎取走交给 AI。
+ * 取走了就算引擎收下了，引擎负责交给 AI 并答完；没取走的，这一轮结束时宿主自己退回排队（最后一步那种空当，不会丢）
+ */
+export interface EngineInbox {
+  /** 拿走还没交给 AI 的几句（先发的在前） */
+  take(): EngineInterject[]
+  /** 来了新的一句时叫 cb；返回取消 */
+  on(cb: () => void): () => void
+  /** AI 读到了这一句（Claude Code 回显那一刻、Codex 报 userMessage 那一刻、自带循环交给模型那一刻、OpenCode 下一步开始时） */
+  seen(id: string): void
 }
 
 /** 派出去的一个子 Agent（引擎这一层的；宿主把 step 换成步骤行的说法、paths 换成库里的路径，成了 @cn/ai-engines/shared 的 SubAgent） */
@@ -391,6 +418,8 @@ export function claudeEngine(command?: string, prefix: string[] = []): Engine {
       const exe = command ?? need('claude')
       // 全能模式：一段对话一个常驻进程（后台子 Agent 跑完为止、跑的时候能接着问）；旁支是另起一个会话，不进主对话的进程
       const live = !!r.omni && !r.readOnly
+      // 全能模式关着、给了收件箱（能立即发送，task-irkps）：也用 stream-json 起，这一问（连同插话）答完再关标准输入
+      const stream = live || (!!r.inbox && !!r.mcp && !r.readOnly)
       const content = (text: string) => (r.images?.length ? JSON.parse(claudeImageMessage(text, r.images)).message.content : text)
       const sig = claudeSig(r)
       const cur = !r.fork ? liveOf(r.session) : null
@@ -414,13 +443,16 @@ export function claudeEngine(command?: string, prefix: string[] = []): Engine {
         // 全能模式的 AI 对话：自己写文件前等软件点头（同一个文件同一时间只让一段对话写）
         const gate = r.omni && (r.beforeWrite || r.beforeTool) && !r.appendSystem && (!r.mcp || config) ? await writeGate(r.beforeWrite, r.beforeTool, hooks) : null
         const args = [...prefix, ...claudeArgs(r, resume, config?.path, gate?.settings)]
-        if (live && !args.includes('--input-format')) args.push('--input-format', 'stream-json')
+        if (stream && !args.includes('--input-format')) args.push('--input-format', 'stream-json')
+        // 写进去的用户消息读到时回显（立即发送的那句据此写「第 N 步后」）
+        if (stream) args.push('--replay-user-messages')
         const text = withHistory(r, !resume)
         const p = new ClaudeProc({
           exe,
           args,
           cwd: r.cwd,
           live,
+          stream,
           sig,
           hooks,
           ...(r.model ? { model: r.model } : {}),
@@ -435,7 +467,7 @@ export function claudeEngine(command?: string, prefix: string[] = []): Engine {
         procs.add(p)
         if (live) p.onSession = (id) => lives.set(id, p)
         try {
-          return await p.send(r, live ? content(text) : r.images?.length ? claudeImageMessage(text, r.images) : text)
+          return await p.send(r, stream ? content(text) : r.images?.length ? claudeImageMessage(text, r.images) : text)
         } finally {
           // 一问一答：进程退出时已经收拾过；常驻的等它退出时收拾
           if (!live) await p.exited
@@ -530,6 +562,22 @@ export function codexEngine(command?: string, prefix: string[] = []): Engine {
   const live = new Set<string>()
   /** 正在答、给了 beforeTool 的那几个线程：审批请求按 threadId 找到这一问 */
   const gates = new Map<string, { ask: NonNullable<EngineRun['beforeTool']>; root: string }>()
+  /**
+   * 没选模型时用哪个：这个进程 model/list 里标着默认的那个（isDefault）。不再交给 ~/.codex/config.toml 的 model：
+   * 用户配置里写的模型换了登录方式可能用不了（gpt-6-astra 用 ChatGPT 账号登录报 400，调研 41mi），model/list 列的是这个账号能用的
+   */
+  const defaults = new WeakMap<RpcProcess, Promise<string | undefined>>()
+  const defaultModel = (p: RpcProcess) => {
+    let d = defaults.get(p)
+    if (!d) {
+      d = codexModels(p)
+        .then((all) => all.find((m) => m.isDefault === true && typeof m.model === 'string')?.model as string | undefined)
+        // 老版本没有 model/list：照旧用 Codex 自己的默认
+        .catch(() => undefined)
+      defaults.set(p, d)
+    }
+    return d
+  }
 
   async function ensure(cwd: string, mcp: EngineRun['mcp'], omni: boolean): Promise<RpcProcess> {
     // 全能模式开关换了：进程按新参数重起（关掉的功能是进程级的）；线程在磁盘上，接着 thread/resume
@@ -589,7 +637,8 @@ export function codexEngine(command?: string, prefix: string[] = []): Engine {
     dispose: () => proc?.close(),
     async run(r) {
       const p = await ensure(r.cwd, r.mcp, !!r.omni)
-      const opts = codexThreadOpts(r)
+      const model = r.model || (process.env.CN_CODEX_MODEL ? undefined : await defaultModel(p))
+      const opts = { ...codexThreadOpts(r), ...(model ? { model } : {}) }
       let threadId: string | undefined
       let fresh = false
       if (r.fork && r.session) {
@@ -616,9 +665,30 @@ export function codexEngine(command?: string, prefix: string[] = []): Engine {
       if (r.omni && r.beforeTool) gates.set(threadId, { ask: r.beforeTool, root: r.cwd })
       let text = ''
       let turnId: string | null = null
+      // 立即发送（task-irkps）：答着时再 turn/start 一次，并进正在答的这一轮（返回同一个 turn id）；这一轮刚好结束了就是新的一轮，接着等它。
+      // open：还没答完的几轮；asking：发出去还没回的 turn/start；waiting：发出去还没报 userMessage 的插话（话 → 编号）
+      const open = new Set<string>()
+      const ended = new Set<string>()
+      let asking = 0
+      let finished = false
+      const waiting: { id: string; text: string }[] = []
+      let settle: (() => void) | null = null
+      const tryFinish = () => {
+        if (open.size || asking || !turnId) return
+        finished = true
+        settle?.()
+      }
       const done = new Promise<void>((resolve, reject) => {
+        settle = () => (off(), resolve())
         const off = p.onNotification((method, params) => {
           if (params.threadId !== threadId) return
+          // 插话那一句到了模型那里（userMessage 开始）：AI 读到了（按话认，第一问自己的那条不认）
+          if (method === 'item/started' && (params.item as { type?: string })?.type === 'userMessage' && waiting.length) {
+            const said = JSON.stringify((params.item as { content?: unknown }).content ?? '')
+            const i = waiting.findIndex((w) => said.includes(JSON.stringify(w.text).slice(1, -1)))
+            if (i >= 0) r.inbox?.seen(waiting.splice(i, 1)[0]!.id)
+            return
+          }
           if (method === 'item/agentMessage/delta' && typeof params.delta === 'string') {
             text += params.delta
             r.onText(params.delta)
@@ -632,10 +702,19 @@ export function codexEngine(command?: string, prefix: string[] = []): Engine {
             off()
             reject(new Error(t('Codex 出错：{error}', { error: (params.error as { message?: string })?.message ?? t('未知原因') })))
           } else if (method === 'turn/completed') {
-            off()
-            const turn = params.turn as { status?: string; error?: { message?: string } | null }
-            if (turn.status === 'failed') reject(new Error(t('Codex 未完成回答：{error}', { error: turn.error?.message ?? '' })))
-            else resolve()
+            const turn = params.turn as { id?: string; status?: string; error?: { message?: string } | null }
+            if (turn.status === 'failed') {
+              off()
+              finished = true
+              return reject(new Error(t('Codex 未完成回答：{error}', { error: turn.error?.message ?? '' })))
+            }
+            if (turn.id) {
+              open.delete(turn.id)
+              ended.add(turn.id)
+            } else open.clear()
+            // 停下了不再等插话那一轮
+            if (r.signal.aborted) open.clear()
+            tryFinish()
           }
         })
         void p.exited.then(() => {
@@ -643,19 +722,48 @@ export function codexEngine(command?: string, prefix: string[] = []): Engine {
           reject(new Error(t('Codex 已退出：{error}', { error: p.lastError.split('\n').slice(-2).join(' ') })))
         })
       })
-      const stop = () => turnId && void p.request('turn/interrupt', { threadId, turnId }).catch(() => undefined)
+      const stop = () => {
+        for (const id of open.size ? open : turnId ? [turnId] : []) void p.request('turn/interrupt', { threadId, turnId: id }).catch(() => undefined)
+      }
       r.signal.addEventListener('abort', stop)
+      // 模型、effort 只管这一问（turn/start 的覆盖也管这个线程后面几问，所以每问都带上选的）
+      // 批准方式也每问带上：turn/start 的覆盖管这个线程后面几问（手机上问过一次 untrusted，Mac 上接着问不能还来要批准）；
+      // 插话那几次照样带（并进这一轮时 Codex 不理这几项；这一轮刚结束时它开新的一轮，批准方式、模型和这一问一样，每一步照旧过检查）
+      const turnOpts = { approvalPolicy: r.omni ? codexApproval(r) : 'never', ...(model ? { model } : {}), ...(r.effort ? { effort: r.effort } : {}) }
+      const pump = () => {
+        if (finished || r.signal.aborted || !turnId || !r.inbox) return
+        for (const it of r.inbox.take()) {
+          waiting.push(it)
+          asking++
+          void p
+            .request<{ turn: { id: string } }>('turn/start', { threadId, input: [{ type: 'text', text: it.text, text_elements: [] }, ...(it.images ?? []).map((i) => ({ type: 'localImage', path: i.path }))], ...turnOpts })
+            .then((x) => {
+              if (!ended.has(x.turn.id)) open.add(x.turn.id)
+            })
+            .catch(() => undefined)
+            .finally(() => {
+              asking--
+              tryFinish()
+            })
+        }
+      }
+      const offInbox = r.inbox?.on(pump)
       try {
         const input: unknown[] = [{ type: 'text', text: withHistory(r, fresh), text_elements: [] }, ...(r.images ?? []).map((i) => ({ type: 'localImage', path: i.path }))]
-        // 模型、effort 只管这一问（turn/start 的覆盖也管这个线程后面几问，所以每问都带上选的）
-        // 批准方式也每问带上：turn/start 的覆盖管这个线程后面几问（手机上问过一次 untrusted，Mac 上接着问不能还来要批准）
-        const t = await p.request<{ turn: { id: string } }>('turn/start', { threadId, input, approvalPolicy: r.omni ? codexApproval(r) : 'never', ...(r.model ? { model: r.model } : {}), ...(r.effort ? { effort: r.effort } : {}) })
+        const t = await p.request<{ turn: { id: string } }>('turn/start', { threadId, input, ...turnOpts })
         turnId = t.turn.id
+        if (!ended.has(turnId)) open.add(turnId)
         if (r.signal.aborted) stop()
+        pump()
+        tryFinish()
         await done
+        // 答过的插话没报 userMessage 的（老版本）：这时补报读到了
+        for (const w of waiting.splice(0)) r.inbox?.seen(w.id)
       } catch (e) {
         throw tagSession(e as Error, threadId)
       } finally {
+        offInbox?.()
+        finished = true
         r.signal.removeEventListener('abort', stop)
         if (gates.get(threadId)?.ask === r.beforeTool) gates.delete(threadId)
       }
@@ -675,6 +783,19 @@ interface CodexModel {
   supportedReasoningEfforts?: { reasoningEffort?: unknown }[]
 }
 
+/** 一个已经 initialize 过的 app-server 的 model/list（翻页取全，最多 10 页） */
+async function codexModels(p: RpcProcess): Promise<CodexModel[]> {
+  const all: CodexModel[] = []
+  let cursor: string | null = null
+  for (let page = 0; page < 10; page++) {
+    const r: { data?: unknown; nextCursor?: unknown } = await p.request('model/list', { includeHidden: false, ...(cursor ? { cursor } : {}) }, 15_000)
+    if (Array.isArray(r.data)) all.push(...(r.data as CodexModel[]))
+    cursor = typeof r.nextCursor === 'string' && r.nextCursor ? r.nextCursor : null
+    if (!cursor) break
+  }
+  return all
+}
+
 /**
  * Codex 有哪些模型（CN-91）：另起一个 app-server 问 model/list（翻页取全，藏起来的不要），每个模型带它认的几档 effort 和默认档，默认的那个排第一。
  * 问不到就报错，调用的地方退回只有「Codex 默认模型」一项。command、prefix 只在测试里给（假的 app-server）
@@ -684,15 +805,7 @@ export async function codexModelList(command?: string, prefix: string[] = []): P
   try {
     await p.request('initialize', { clientInfo: { name: APP.name, title: APP.name, version: APP.version }, capabilities: null }, 15_000)
     p.notify('initialized', undefined)
-    const all: CodexModel[] = []
-    let cursor: string | null = null
-    for (let page = 0; page < 10; page++) {
-      const r: { data?: unknown; nextCursor?: unknown } = await p.request('model/list', { includeHidden: false, ...(cursor ? { cursor } : {}) }, 15_000)
-      if (Array.isArray(r.data)) all.push(...(r.data as CodexModel[]))
-      cursor = typeof r.nextCursor === 'string' && r.nextCursor ? r.nextCursor : null
-      if (!cursor) break
-    }
-    return all
+    return (await codexModels(p))
       .filter((m) => typeof m.model === 'string' && m.model && m.hidden !== true)
       .sort((a, b) => Number(b.isDefault === true) - Number(a.isDefault === true))
       .map((m) => ({
@@ -960,7 +1073,8 @@ export function acpEngine(o: AcpOptions): Engine {
             s.modelStates.set(sessionId, acpModelState(res))
           } catch (e) {
             const msg = String((e as Error).message)
-            throw new Error(/auth|key|login|credential|登录/i.test(msg) ? `${o.loginHint}（${msg}）` : msg)
+            // 模型的服务商拒了 Key（「Authentication Fails」）不是命令行没登录：照原话报，界面认成模型鉴权失败
+            throw new Error(/auth|key|login|credential|登录/i.test(msg) && !/authentication fails?\b|invalid (api )?key|incorrect api key/i.test(msg) ? `${o.loginHint}（${msg}）` : msg)
           }
           s.live.add(sessionId)
         }
@@ -1004,15 +1118,48 @@ export function acpEngine(o: AcpOptions): Engine {
           })
         const stop = () => p.notify('session/cancel', { sessionId: sid })
         r.signal.addEventListener('abort', stop)
+        // 立即发送（task-irkps，只有 OpenCode）：答着时对同一个会话再发一次 session/prompt，它在这一步做完、下一步之前读到
+        // （ACP 不回显，下一步开始时算读到）；最后一步时发的，第一问先返回、第二问接着跑，两个都返回才收尾。
+        // Gemini 绝不能这样发：它中途再收一句会把正在做的这一轮取消（canInterject 为 false，这里也不订收件箱）
+        const extra: Promise<unknown>[] = []
+        let finished = false
+        const unseen: string[] = []
+        const pump = () => {
+          if (finished || r.signal.aborted || !r.inbox) return
+          for (const it of r.inbox.take()) {
+            unseen.push(it.id)
+            extra.push(p.request('session/prompt', { sessionId: sid, prompt: [{ type: 'text', text: it.text }, ...(it.images ?? []).map((i) => ({ type: 'image', mimeType: i.mime, data: i.data }))] }, 0).catch(() => undefined))
+          }
+        }
+        const steer = o.id === 'opencode' && r.inbox ? r.inbox : null
+        const offInbox = steer?.on(pump)
+        // 插话以后开始的下一步：它读到了
+        const sink = s.stepSinks.get(sid)
+        if (steer)
+          s.stepSinks.set(sid, (u) => {
+            if (u.sessionUpdate === 'tool_call') for (const id of unseen.splice(0)) steer.seen(id)
+            sink?.(u)
+          })
         try {
           // ACP 没有单独的系统提示，开新会话时放在第一段话前面
           const prompt = fresh ? `${r.system}\n\n---\n\n${withHistory(r, true)}` : r.prompt
           const images = (r.images ?? []).map((i) => ({ type: 'image', mimeType: i.mime, data: i.data }))
-          const res = await p.request<{ stopReason?: string }>('session/prompt', { sessionId: sid, prompt: [{ type: 'text', text: prompt }, ...images] }, 0)
+          const first = p.request<{ stopReason?: string }>('session/prompt', { sessionId: sid, prompt: [{ type: 'text', text: prompt }, ...images] }, 0)
+          if (steer) pump()
+          const res = await first
           if (res.stopReason === 'refusal') throw new Error(t('{name} 拒绝回答', { name: label }))
+          // 插话的那几问都返回了再收尾（等的时候又来的接着等）
+          for (let n = 0; n < extra.length; ) {
+            n = extra.length
+            await Promise.all(extra)
+          }
+          finished = true
+          for (const id of unseen.splice(0)) steer?.seen(id)
         } catch (e) {
           throw tagSession(e as Error, sid)
         } finally {
+          finished = true
+          offInbox?.()
           r.signal.removeEventListener('abort', stop)
           s.sinks.delete(sid)
           s.stepSinks.delete(sid)

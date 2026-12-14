@@ -1,4 +1,4 @@
-import { ALargeSmall, BookMarked, Check, Undo2, ChevronDown, Columns2, Rows2, ChevronLeft, ChevronUp, Cloud, FileOutput, GripVertical, Highlighter, Info, Languages, Minimize2, PanelLeft, PanelRight, PictureInPicture2, RefreshCw, ScanText, Search, SquarePen, X, Zap, Eraser, Pencil } from 'lucide-react'
+import { ALargeSmall, Check, ChevronDown, Columns2, Rows2, ChevronLeft, ChevronUp, Cloud, FileOutput, GripVertical, Highlighter, Info, Languages, Minimize2, PanelLeft, PanelRight, PictureInPicture2, RefreshCw, ScanText, Search, SquarePen, X, Zap, Eraser, Pencil } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type * as PdfJs from 'pdfjs-dist'
 import { sectionsOf, squash } from '@shared/chunk'
@@ -6,9 +6,11 @@ import type { Annotation, Block, ChatBox, HlColor, Idea, MajorPoint, Paper, Read
 import { recentTopics } from '@shared/ideas'
 import { pageOfText } from '@shared/refs'
 import { kindOfColor } from '@shared/cnLink'
+import { CnIcon } from './CnIcon'
 import type { IdeaDraft } from './IdeaCard'
 import { api, errText, type CnLinkOf, type HlKind, type OpenAt, type ReflowProgress } from '../api'
 import { DEFAULT_KINDS } from '@cn/format'
+import { findRanges, findText, pageText } from '@cn/pdf-view'
 import { showMenu } from '../lib/menu'
 import { loadPdf } from '../lib/pdf'
 import { useTranslations } from '../lib/translations'
@@ -31,6 +33,7 @@ import { SelectionLayer, type SelInfo } from './Selection'
 import { ShotLayer } from './ShotLayer'
 import { t } from '@shared/i18n'
 import { BgParse } from './BgParse'
+import { PanelGuard } from './Crash'
 import type { BackHandle } from './BackPill'
 
 export type Jump = { nonce: number; kind: 'block'; blockId: string; annId?: string } | { nonce: number; kind: 'page'; page: number; annId?: string; frac?: number }
@@ -78,6 +81,8 @@ export function Reader(props: {
   const [focusIdea, setFocusIdea] = useState<string | null>(null)
   const [pdf, setPdf] = useState<PdfJs.PDFDocumentProxy | null>(null)
   const [pdfErr, setPdfErr] = useState<string | null>(null)
+  // 库里的一篇，PDF 挪走了又找不回来（task-h0ybb）：库里原来的路径，阅读页提示重新选择
+  const [lostPdf, setLostPdf] = useState<{ path: string } | null>(null)
   const [pageTexts, setPageTexts] = useState<string[]>([])
   const [leftTab, setLeftTab] = useState<LeftTab>('toc')
   const [leftCollapsed, setLeftCollapsed] = useState(settings.leftCollapsed)
@@ -184,7 +189,15 @@ export function Reader(props: {
     })()
     loadPdf(paperId)
       .then((d) => alive && setPdf(d))
-      .catch((e) => alive && setPdfErr(errText(e)))
+      .catch((e) => {
+        if (!alive) return
+        setPdfErr(errText(e))
+        void api.cnMissing(paperId).then((m) => {
+          if (!alive || !m) return
+          setLostPdf(m)
+          toast(t('找不到 PDF：{0}', m.path), { label: t('重新选择…'), run: () => void relinkPdf() })
+        })
+      })
     return () => {
       alive = false
     }
@@ -718,6 +731,19 @@ export function Reader(props: {
     setLeftCollapsed(!leftCollapsed)
     void api.setSettings({ leftCollapsed: !leftCollapsed })
   })
+  /** 重新选择找不到的那份 PDF：选好了重新载入这一篇（库里的配对笔记跟着新位置） */
+  const relinkPdf = useEvent(async () => {
+    try {
+      if (!(await api.cnRelink(paperId))) return
+      setLostPdf(null)
+      setPdfErr(null)
+      setPaper(await api.getPaper(paperId))
+      setCnLink(await api.cnLink(paperId))
+      setPdf(await loadPdf(paperId))
+    } catch (e) {
+      toast.error(errText(e))
+    }
+  })
   const toggleRight = useEvent(() => {
     autoHid.current.right = false
     if (rightCollapsed) lastOpened.current = 'right'
@@ -832,6 +858,19 @@ export function Reader(props: {
     else if (act) setZoomTo(Number(act))
   }
 
+  // 顶部搜索要找的页（PDF 那三种看法）：原文看法只找原页，对照找原页和翻好的译页，译文看法只找译页；没画出来的页也找（读 pdf.js 的字）
+  const findPages = useMemo((): FindPage[] | null => {
+    if (!pdf || !pdfLike(mode)) return null
+    const read = (d: PdfJs.PDFDocumentProxy, n: number) => (): Promise<string> => d.getPage(n).then((p) => p.getTextContent()).then((c) => pageText(c.items))
+    const out: FindPage[] = []
+    for (let n = 1; n <= pdf.numPages; n++) {
+      if (mode !== 'mono') out.push({ page: n, side: 'src', key: `src:${n}`, text: read(pdf, n) })
+      const at = mode === 'pdf' ? undefined : lt.state?.pages[n]
+      const d = at && lt.docs[at.file]
+      if (at && d) out.push({ page: n, side: 'tr', key: `tr:${at.file}:${at.at}`, text: read(d, at.at) })
+    }
+    return out
+  }, [pdf, mode, lt.state?.pages, lt.docs])
   if (!paper || !mode) return <div className="reader-loading drag" />
 
   const reflowBusy = !doc && (paper.reflow.flash === 'queued' || paper.reflow.flash === 'running' || prog?.status === 'running')
@@ -841,8 +880,10 @@ export function Reader(props: {
   const midW = winW - (leftOff ? 0 : leftW) - (showRight ? rightFit : 0)
   // 正文列窄的时候（13 寸屏幕开着 AI 栏）：标题栏里带字的按钮只留图标，不然搜索和显示设置会被挤出去
   const compact = midW < COMPACT_BAR
-  // 对照：一页不到 480 宽时自动上下排（不存）
-  const dualAuto = settings.dualLayout === 'side' && (midW - 64 - 16) / 2 < DUAL_MIN_PAGE
+  // 对照：一页不到 480 宽时自动上下排（不存）；左右并排放大过「适合宽度」时两页并排放不下，也自动上下排，页照放大后的大小，两页都看得全（2026-12-13）
+  const dualNarrow = (midW - 64 - 16) / 2 < DUAL_MIN_PAGE
+  const dualZoomed = !dualNarrow && zoom > 1.001
+  const dualAuto = settings.dualLayout === 'side' && (dualNarrow || dualZoomed)
   const dualLayout = dualAuto ? 'stack' : settings.dualLayout
   const trSt = lt.state
   const ltDone = trSt ? doneCount(trSt) : 0
@@ -994,6 +1035,7 @@ export function Reader(props: {
               ]}
             />
           </div>
+          <PanelGuard area="left" label={t('左栏')}>
           <LeftPane
             tab={leftTab}
             mode={pdfLike(mode) ? 'pdf' : mode}
@@ -1041,6 +1083,7 @@ export function Reader(props: {
             onHoverAnn={setHoverAnn}
             onExport={() => void exportNotes()}
           />
+          </PanelGuard>
           <div className="resizer" style={{ left: leftW - 4 }} onMouseDown={startResize('left')} onDoubleClick={() => setLeftW(260)} />
         </aside>
       )}
@@ -1059,7 +1102,7 @@ export function Reader(props: {
           {props.back && (
             <>
               <button className="btn ghost cn-back" title={t('回画布笔记里的「{0}」首页', props.back.folder || t('库'))} onClick={() => void api.cnOpenInCn(null, 'folder', { folder: props.back!.folder })}>
-                <Undo2 size={16} />
+                <CnIcon size={16} />
                 {!compact && t('回画布笔记')}
               </button>
               <span className="tb-sep" />
@@ -1085,7 +1128,7 @@ export function Reader(props: {
               value={dualLayout}
               onChange={(v) => void api.setSettings({ dualLayout: compact ? (dualLayout === 'side' ? 'stack' : 'side') : v })}
               options={[
-                { value: 'side' as const, label: <Columns2 size={14} />, title: dualAuto ? t('左右并排（窗口窄，现在自动上下排）') : t('左右并排') },
+                { value: 'side' as const, label: <Columns2 size={14} />, title: dualAuto ? (dualNarrow ? t('左右并排（窗口窄，现在自动上下排）') : t('左右并排（放大后放不下，现在自动上下排）')) : t('左右并排') },
                 { value: 'stack' as const, label: <Rows2 size={14} />, title: t('上下交替：原页在上，译页在下') }
               ].filter((o) => !compact || o.value === dualLayout)}
             />
@@ -1102,12 +1145,23 @@ export function Reader(props: {
             />
           )}
           {mode === 'reflow' && doc && settings.display === 'both' && <SenseButton settings={settings} compact={compact} />}
-          {findOpen && <FindBar scroller={midRef} onClose={() => setFindOpen(false)} />}
+          {findOpen && <FindBar scroller={midRef} pages={findPages} goPage={(n) => setJump({ nonce: jumpSeq++, kind: 'page', page: n })} onClose={() => setFindOpen(false)} />}
           <div className="spacer" />
           <div className="bar-tools">
           {cnLink && (
-            <button className="icon-btn cn-open" title={t('在画布笔记中查看这篇的笔记（{0}）', cnLink.note)} onClick={() => void api.cnOpenInCn(paperId, 'note').catch((e) => toast.error(errText(e)))}>
-              <BookMarked size={16} />
+            // 笔记还没有时点了由画布笔记新建、和这篇配对再打开（task-a7qv9）；指上去时再问一次在不在（刚在画布笔记里建了、删了）
+            <button
+              className="icon-btn cn-open"
+              title={cnLink.noteExists === false ? t('在画布笔记中新建这篇的笔记（{0}）', cnLink.note) : t('在画布笔记中查看这篇的笔记（{0}）', cnLink.note)}
+              onMouseEnter={() => void api.cnLink(paperId).then((l) => l && setCnLink(l))}
+              onClick={() =>
+                void api
+                  .cnOpenInCn(paperId, 'note')
+                  .then(() => setCnLink((l) => l && { ...l, noteExists: true }))
+                  .catch((e) => toast.error(errText(e)))
+              }
+            >
+              <CnIcon size={16} />
             </button>
           )}
           {mode === 'reflow' && doc && (
@@ -1238,12 +1292,14 @@ export function Reader(props: {
         </div>
         {aaOpen && <AaPanel mode={pdfLike(mode) ? 'pdf' : mode} settings={settings} zoom={zoom} onZoom={setZoomTo} onPreview={setTrPreview} onClose={() => (setAaOpen(false), setTrPreview(null))} />}
         <div className="mid-body" ref={midRef}>
+          <PanelGuard area="mid" label={t('正文')}>
           {(mode === 'dual' || mode === 'mono') && <TrBanner inst={babel} state={trSt} total={pdf?.numPages ?? 0} settings={settings} paperId={paperId} onTrSide={mode === 'dual' && dualLayout === 'side'} onLater={() => (setTrLater(true), switchMode('pdf'))} />}
           {pdfLike(mode) &&
             (pdf ? (
               <PdfView
-                tr={mode === 'dual' || mode === 'mono' ? { layout: mode === 'mono' ? 'mono' : dualLayout, state: trSt, docs: lt.docs, pending: (n) => <PendingCard n={n} inst={babel} state={trSt} paperId={paperId} /> } : undefined}
+                tr={mode === 'dual' || mode === 'mono' ? { layout: mode === 'mono' ? 'mono' : dualLayout, fitPair: mode === 'dual' && settings.dualLayout === 'side' && dualZoomed, state: trSt, docs: lt.docs, pairs: lt.pairs, pending: (n) => <PendingCard n={n} inst={babel} state={trSt} paperId={paperId} /> } : undefined}
                 backHandle={backHandle}
+                onOpenPaper={props.onOpenPaper}
                 pdf={pdf}
                 paper={paper}
                 anns={anns}
@@ -1278,7 +1334,7 @@ export function Reader(props: {
                     paragraph: pageTexts[page - 1] ?? '',
                     image: img,
                     target: null,
-                    ...(mode === 'pdf' ? {} : { shot: { page, frac, side, src: side === 'src' ? img : other, tr: side === 'tr' ? img : other } }),
+                    ...(mode === 'pdf' ? { boxAt: { page, frac } } : { shot: { page, frac, side, src: side === 'src' ? img : other, tr: side === 'tr' ? img : other } }),
                     getRect: () => {
                       const el = document.querySelector(`.page[data-page="${page}"][data-side="${side}"]`)
                       if (!el) return null
@@ -1303,7 +1359,20 @@ export function Reader(props: {
                 }}
               />
             ) : (
-              <div className="center-note">{pdfErr ? t('无法打开 PDF：{0}', pdfErr) : ''}</div>
+              <div className="center-note">
+                {lostPdf ? (
+                  <div className="lost-pdf" data-testid="lost-pdf">
+                    <span>{t('找不到 PDF：{0}', lostPdf.path)}</span>
+                    <button className="btn sm" onClick={() => void relinkPdf()}>
+                      {t('重新选择…')}
+                    </button>
+                  </div>
+                ) : pdfErr ? (
+                  t('无法打开 PDF：{0}', pdfErr)
+                ) : (
+                  ''
+                )}
+              </div>
             ))}
           {mode === 'reflow' && (
             <ReflowView
@@ -1348,6 +1417,7 @@ export function Reader(props: {
             />
           )}
           {mode === 'glance' && <GlanceView paper={paper} onSection={goHeadingByName} hasDoc={!!doc} regenSignal={regenSignal} />}
+          </PanelGuard>
         </div>
         {mode === 'reflow' && boxMode && (
           <ShotLayer
@@ -1396,7 +1466,7 @@ export function Reader(props: {
               <PanelRight size={16} />
             </button>
           </div>
-          {rightTab === 'ai' ? chat : questions}
+          <PanelGuard area="right" label={t('右栏')}>{rightTab === 'ai' ? chat : questions}</PanelGuard>
           <div className="resizer" style={{ left: -4 }} onMouseDown={startResize('right')} onDoubleClick={() => setRightW(380)} />
         </aside>
       )}
@@ -1430,7 +1500,7 @@ export function Reader(props: {
               <Minimize2 size={16} />
             </button>
           </div>
-          {rightTab === 'ai' ? chat : questions}
+          <PanelGuard area="right" label={t('右栏')}>{rightTab === 'ai' ? chat : questions}</PanelGuard>
         </div>
       )}
 
@@ -1555,52 +1625,134 @@ function AaPanel(props: { mode: ReadMode; settings: SettingsView; zoom: number; 
   )
 }
 
-// 论文内搜索：用 CSS 自定义高亮标出命中，不改 DOM
-function FindBar(props: { scroller: React.RefObject<HTMLDivElement | null>; onClose: () => void }) {
+/** 顶部搜索要找的一页：第几页、原页还是译页、这一页的字（读过的按 key 记着） */
+interface FindPage {
+  page: number
+  side: PageSide
+  key: string
+  text: () => Promise<string>
+}
+/** PDF 里的一处：第几页哪一边、是那一页的第几处 */
+type FindHit = { page: number; side: PageSide; i: number }
+// 重排看法里不算的字：公式给读屏的那份、还没翻到的灰条、按钮
+const FIND_SKIP = '.katex-mathml, .tr-skel, button'
+/** 找的字够不够长：两个字以上，或一个汉字（假名、韩文） */
+const findable = (q: string): boolean => q.trim().length >= 2 || /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(q)
+
+/**
+ * 论文内搜索：用 CSS 自定义高亮标出命中，不改 DOM。找法和画布笔记读 PDF 同一份（@cn/pdf-view 的 find.ts）：一处可跨好几个字块
+ * （斜体的词、pdf.js 补的空格、文字层对齐拆的小块），连字、行尾断词、中文折行、大小写都对得上（task-c3zc8）。
+ * PDF 那三种看法读每一页的字找（没画出来的页也算），跳到那一处时先翻到那一页，那一页的文字层画好了再铺底、滚到中间；重排看法找画出来的字。
+ */
+function FindBar(props: { scroller: React.RefObject<HTMLDivElement | null>; pages: FindPage[] | null; goPage: (n: number) => void; onClose: () => void }) {
   const [q, setQ] = useState('')
-  const [hits, setHits] = useState<Range[]>([])
+  const [ranges, setRanges] = useState<Range[]>([])
+  const [hits, setHits] = useState<FindHit[]>([])
   const [cur, setCur] = useState(0)
+  const [tick, setTick] = useState(0)
+  const texts = useRef(new Map<string, string>())
+  const centered = useRef('')
   const inputRef = useRef<HTMLInputElement>(null)
+  const pdf = props.pages
   useEffect(() => inputRef.current?.focus(), [])
+  // 命中的高亮样式只在搜索框开着时生效（reader.css 的 .finding ::highlight）
   useEffect(() => {
+    const el = props.scroller.current
+    el?.classList.add('finding')
+    return () => el?.classList.remove('finding')
+  }, [props.scroller])
+  useEffect(() => {
+    setCur(0)
+    centered.current = ''
+  }, [q])
+  // 重排看法：找画出来的字
+  useEffect(() => {
+    if (pdf) return
     const t_ = setTimeout(() => {
       const root = props.scroller.current
-      const out: Range[] = []
-      if (root && q.trim().length >= 2) {
-        const needle = q.trim().toLowerCase()
-        const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-          acceptNode: (n) => (n.parentElement?.closest('.katex-mathml, .tr-skel') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
-        })
-        let n: Node | null
-        while ((n = w.nextNode()) && out.length < 500) {
-          const text = (n as Text).data.toLowerCase()
-          let i = text.indexOf(needle)
-          while (i >= 0) {
-            const r = document.createRange()
-            r.setStart(n, i)
-            r.setEnd(n, i + needle.length)
-            out.push(r)
-            i = text.indexOf(needle, i + needle.length)
-          }
-        }
-      }
-      setHits(out)
-      setCur(0)
+      setRanges(root && findable(q) ? findRanges(root, q, { skip: FIND_SKIP }) : [])
     }, 120)
     return () => clearTimeout(t_)
-  }, [q, props.scroller])
+  }, [q, pdf, props.scroller])
+  // PDF：一页页读字找（读过的记着），译页翻好了一页再找一遍
+  useEffect(() => {
+    if (!pdf) return
+    if (!findable(q)) return void setHits([])
+    let alive = true
+    const t_ = setTimeout(() => {
+      void (async () => {
+        const out: FindHit[] = []
+        for (const [k, p] of pdf.entries()) {
+          let text = texts.current.get(p.key)
+          if (text === undefined) {
+            text = await p.text().catch(() => '')
+            texts.current.set(p.key, text)
+          }
+          if (!alive) return
+          findText(text, q).forEach((_, i) => out.push({ page: p.page, side: p.side, i }))
+          if (k % 10 === 9 || k === pdf.length - 1) setHits([...out])
+        }
+        if (!pdf.length) setHits([])
+      })()
+    }, 120)
+    return () => {
+      alive = false
+      clearTimeout(t_)
+    }
+  }, [q, pdf])
+  const total = pdf ? hits.length : ranges.length
+  const at = total ? Math.min(cur, total - 1) : 0
+  const h = pdf ? hits[at] : undefined
+  // PDF：文字层画出来了、换了（翻到、缩放、对齐拆小块）就重铺
+  useEffect(() => {
+    const sc = props.scroller.current
+    if (!pdf || !sc) return
+    let tm: ReturnType<typeof setTimeout> | undefined
+    const mo = new MutationObserver(() => {
+      clearTimeout(tm)
+      tm = setTimeout(() => setTick((x) => x + 1), 80)
+    })
+    mo.observe(sc, { subtree: true, childList: true })
+    return () => (mo.disconnect(), clearTimeout(tm))
+  }, [pdf, props.scroller])
+  /** 画出来的几页里找到的：全部的，和当前那一处 */
+  const painted = (): { all: Range[]; current: Range | null } => {
+    const all: Range[] = []
+    let current: Range | null = null
+    const sc = props.scroller.current
+    if (!sc || !findable(q)) return { all, current }
+    for (const page of sc.querySelectorAll<HTMLElement>('.page[data-page][data-side]:not(.pending)')) {
+      const layer = page.querySelector('.textLayer')
+      if (!layer) continue
+      const rs = findRanges(layer, q)
+      all.push(...rs)
+      if (h && Number(page.dataset.page) === h.page && page.dataset.side === h.side) current = rs[h.i] ?? null
+    }
+    return { all, current }
+  }
+  // 换了当前那一处：那一页的字没画出来就先翻到那一页
+  useEffect(() => {
+    if (h && !painted().current) props.goPage(h.page)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [h?.page, h?.side, h?.i])
   useEffect(() => {
     const reg = CSS.highlights
-    reg.set('find-hit', new Highlight(...hits))
-    reg.set('find-cur', hits[cur] ? new Highlight(hits[cur]) : new Highlight())
-    hits[cur]?.startContainer.parentElement?.scrollIntoView({ block: 'center' })
+    const { all, current } = pdf ? painted() : { all: ranges, current: ranges[at] ?? null }
+    reg.set('find-hit', new Highlight(...all))
+    reg.set('find-cur', current ? new Highlight(current) : new Highlight())
+    const key = pdf ? (h ? `${h.page}:${h.side}:${h.i}` : '') : String(at)
+    if (current && centered.current !== key) {
+      centered.current = key
+      current.startContainer.parentElement?.scrollIntoView({ block: 'center', inline: 'nearest' })
+    }
     return () => {
       reg.delete('find-hit')
       reg.delete('find-cur')
     }
-  }, [hits, cur])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ranges, hits, at, tick])
   const step = (d: number): void => {
-    if (hits.length) setCur((c) => (c + d + hits.length) % hits.length)
+    if (total) setCur((c) => (Math.min(c, total - 1) + d + total) % total)
   }
   return (
     <div className="find">
@@ -1616,7 +1768,7 @@ function FindBar(props: { scroller: React.RefObject<HTMLDivElement | null>; onCl
             if (e.key === 'Escape') props.onClose()
           }}
         />
-        <span className="hint num">{hits.length ? `${cur + 1}/${hits.length}` : q.trim().length >= 2 ? '0' : ''}</span>
+        <span className="hint num">{total ? `${at + 1}/${total}` : findable(q) ? '0' : ''}</span>
       </label>
       <button className="icon-btn" onClick={() => step(-1)} title={t('上一个 ⇧↩')}>
         <ChevronUp size={16} />

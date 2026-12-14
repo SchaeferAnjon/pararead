@@ -1,0 +1,29 @@
+/* PDF 页上能点的东西的颜色（2026-12-14 task-blobz）：网址（links.tsx）和 ParaRead 的引用编号（PdfCites）共用这几个值。
+   纸在深色模式下也是白纸（画布笔记压暗一点），所以不分深浅；-inv 给 ParaRead 深色反色的纸（暗底，滤色叠加）。
+   --pdf-link-line：网址平时那道淡下划线；--pdf-link-hover：停上去铺的淡底；--pdf-link-line-on：停上去加深的下划线 */
+:root {
+  --pdf-link-line: rgba(29, 29, 31, 0.32);
+  --pdf-link-hover: rgba(0, 0, 0, 0.11);
+  --pdf-link-line-on: rgba(29, 29, 31, 0.75);
+  --pdf-link-line-inv: rgba(255, 255, 255, 0.3);
+  --pdf-link-hover-inv: rgba(255, 255, 255, 0.16);
+  --pdf-link-line-on-inv: #e4e4e7;
+  --pdf-link-blend: multiply;
+}
+/* 网址：平时一道淡下划线，停上去整个网址铺淡底、下划线加深。方框不接鼠标，不挡选字 */
+.pdf-links { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.pdf-url {
+  position: absolute;
+  border-radius: 2px;
+  box-shadow: inset 0 -1px 0 var(--pdf-link-line);
+  mix-blend-mode: var(--pdf-link-blend);
+}
+.pdf-url.on {
+  background: var(--pdf-link-hover);
+  box-shadow: inset 0 -1.5px 0 var(--pdf-link-line-on);
+}
+/* 停在网址上：整片都是手形（字、空白、宿主自己写了十字、文本光标的都盖过去，只在停着时） */
+.pdf-link-hot,
+.pdf-link-hot * { cursor: pointer !important; }
+/* 悬停提示：样子由宿主的提示 class 给，这里只管摆在哪、长网址折行 */
+.pdf-url-tip { position: fixed; pointer-events: none; overflow-wrap: anywhere; }

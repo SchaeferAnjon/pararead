@@ -8,7 +8,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({ ipcMain: { handle: () => {} }, shell: {} }))
 
-import type { LayoutTrState } from '../src/shared/layoutTr'
+import { BABELDOC_VERSION, type LayoutTrState } from '../src/shared/layoutTr'
 import { TrProxy } from '../src/main/trProxy'
 import { LayoutTranslator } from '../src/main/babeldoc'
 // @ts-expect-error 测试夹具是 .mjs（假 BabelDOC 也用它）
@@ -78,7 +78,8 @@ describe.skipIf(process.platform === 'win32')('一批翻不成：只标那几页
     const dir = join(root, name)
     const comp = join(dir, 'babeldoc')
     mkdirSync(join(comp, 'venv', 'bin'), { recursive: true })
-    writeFileSync(join(comp, 'installed.json'), JSON.stringify({ version: 'test' }))
+    // 装好的是锁定的那一版（装的是别的版本时 installed() 是 false，启动时先升级）
+    writeFileSync(join(comp, 'installed.json'), JSON.stringify({ version: BABELDOC_VERSION }))
     // babelCommand 起的是 venv/bin/python -c …：换成跑假 BabelDOC 的脚本（丢掉 -c 和那段代码）
     const py = join(comp, 'venv', 'bin', 'python')
     writeFileSync(py, `#!/bin/sh\nshift 2\nELECTRON_RUN_AS_NODE=1 exec "${process.execPath}" "${join(__dirname, 'fixtures', 'fake-babeldoc.mjs')}" "$@"\n`)
@@ -124,6 +125,8 @@ describe.skipIf(process.platform === 'win32')('一批翻不成：只标那几页
     expect(s.error).toBeNull()
     expect(Object.keys(s.pages).map(Number).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 8, 10, 11, 12])
     expect(s.failed).toEqual({ 7: '排版组件 BabelDOC 出错', 9: '译文和原文一样' })
+    // 翻好的页记下每段的英文和中文（对照里按句铺底色用），没翻成的页没有
+    expect(lt.pairs('p').map((x) => x.p).sort((a, b) => a! - b!)).toEqual([1, 2, 3, 4, 5, 6, 8, 10, 11, 12])
     // 带第 7 页的那批一半一半拆开重翻（拆的时候不记次数，别的页不受连累），最后第 7 页单独试够 3 次；第 9 页不用缓存再翻
     const r = runs()
     expect(r.filter((l) => l === '7').length).toBe(TRIES)

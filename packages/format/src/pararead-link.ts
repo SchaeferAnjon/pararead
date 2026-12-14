@@ -47,11 +47,15 @@ export function parseParaReadOpen(url: string): ParaReadOpen | null {
   return { file, ...(Number.isInteger(page) && page > 1 ? { page } : {}), ...(vault ? { vault } : {}), ...(back !== null ? { back } : {}), ...(view === 'bilingual' || view === 'original' ? { view } : {}) }
 }
 
-/** ParaRead 回画布笔记：打开库里一份（PDF 翻到那页、笔记、文件夹首页） */
-export function canvasNotesOpenUrl(file: string, page?: number): string {
+/**
+ * ParaRead 回画布笔记：打开库里一份（PDF 翻到那页、笔记、文件夹首页）。
+ * create：笔记还没有时由画布笔记新建、和旁边的 PDF 配对再打开（task-a7qv9；库由画布笔记写，ParaRead 不自己建）
+ */
+export function canvasNotesOpenUrl(file: string, page?: number, o: { create?: boolean } = {}): string {
   const q = new URLSearchParams()
   q.set('file', file)
   if (page && page > 0) q.set('page', String(Math.floor(page)))
+  if (o.create) q.set('create', '1')
   return `canvas-notes://open?${q.toString()}`
 }
 

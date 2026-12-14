@@ -197,7 +197,7 @@ try {
 
   // ---- 5. 在译页上划线 ----
   await win.keyboard.press('Escape')
-  const line = await ev(() => { const sp = [...document.querySelectorAll('.page[data-page="9"][data-side="tr"] .textLayer span')].find((s) => /[一-鿿]{4,}/.test(s.textContent)); const q = sp.getBoundingClientRect(); return { x: q.x + 2, y: q.y + q.height / 2, w: Math.min(q.width - 4, 160) } })
+  const line = await ev(() => { const sp = [...document.querySelectorAll('.page[data-page="9"][data-side="tr"] .textLayer span:not(.tf)')].find((s) => /[一-鿿]{4,}/.test(s.textContent)); const q = sp.getBoundingClientRect(); return { x: q.x + 2, y: q.y + q.height / 2, w: Math.min(q.width - 4, 160) } })
   await win.mouse.move(line.x, line.y)
   await win.mouse.down()
   await win.mouse.move(line.x + line.w, line.y, { steps: 6 })

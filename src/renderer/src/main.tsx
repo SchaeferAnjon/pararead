@@ -15,7 +15,10 @@ import './styles/ideas.css'
 import './styles/settings.css'
 import './styles/onboarding.css'
 import './styles/print.css'
+import './styles/crash.css'
 import { App } from './App'
+import { installCrash, WindowGuard } from './components/Crash'
+import { rootErrors } from '@cn/design/crash'
 import { PrintView } from './components/PrintView'
 import { SettingsPage } from './components/SettingsPage'
 import { uiLang } from '@shared/i18n'
@@ -35,5 +38,7 @@ const applyTheme = (): void => document.documentElement.setAttribute('data-theme
 applyTheme()
 mq.addEventListener('change', applyTheme)
 
-const root = createRoot(document.getElementById('root')!)
-root.render(location.hash.startsWith('#settings') ? <SettingsPage /> : printing ? <PrintView /> : <App />)
+// 出错兜底（task-h0ybb）：整棵树包一层错误边界，出错页代替整窗空白；React 根的出错回调、没接住的异常都记进 main.log，带组件栈
+installCrash()
+const root = createRoot(document.getElementById('root')!, rootErrors(location.hash.startsWith('#settings') ? 'settings' : 'window'))
+root.render(<WindowGuard>{location.hash.startsWith('#settings') ? <SettingsPage /> : printing ? <PrintView /> : <App />}</WindowGuard>)

@@ -42,6 +42,10 @@ describe('describeChanges 不写内部文件', () => {
     expect(describeChanges([{ path: '课程/ecpc/.gitkeep', code: '??' }])).toBe('新建文件夹：课程/ecpc')
     expect(describeChanges([{ path: '课程/ecp/.gitkeep', code: ' D' }])).toBe('删除文件夹：课程/ecp')
     expect(describeChanges([{ path: '.canvas-notes/对话/Lecture05-p5-1.md', code: '??' }, { path: '.canvas-notes/对话/Lecture05-p6-1.md', code: '??' }])).toBe('保存 AI 对话')
+    // task-k0v8u：梦游每晚排好的时间线
+    expect(describeChanges([{ path: '.canvas-notes/梦游/时间线.json', code: ' M' }])).toBe('更新梦游时间线')
+    // task-1wlgb：排到下一晚的待定
+    expect(describeChanges([{ path: '.canvas-notes/梦游/待定.json', code: '??' }])).toBe('更新梦游待定')
     expect(describeChanges([{ path: '.canvas-notes/左栏.json', code: ' M' }, { path: '课程/ecp/.首页.json', code: ' M' }])).toBe('修改左栏设置；修改「ecp」的首页')
     // 画布今日的提醒记录（响过、推迟、勾掉）
     expect(describeChanges([{ path: '.canvas-tasks/提醒/mac/2026-11.jsonl', code: '??' }])).toBe('记录提醒')

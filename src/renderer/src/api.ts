@@ -1,6 +1,8 @@
 import type { SubAgent } from '@cn/ai-engines/shared'
+import type { RendererReport } from '@cn/design/crash-report'
 import type { ThinkLevel } from '@shared/thinking'
 import type { BabelInstallState, LayoutTrState } from '@shared/layoutTr'
+import type { TrPair } from '@shared/sentAlign'
 import type { ChatAskReq, ChatPick } from '../../main/chatAi'
 import type { ChatEngineInfo } from '../../main/ipcChat'
 import type {
@@ -192,6 +194,8 @@ export interface Api {
   chatSetOmni(on: boolean): Promise<void>
   /** 问一次：回答走 onStream；这一家要 Key 而 ParaRead 没有、画布笔记有时不问，回 borrow */
   chatAsk(reqId: string, paperId: string, req: ChatAskReq): Promise<{ user: ChatMessage } | { borrow: string }>
+  /** AI 干活时立即发送（task-irkps）：交给 reqId 那一问；false 是那一问结束了或这家只能排队 */
+  chatInterject(reqId: string, mid: { id: string; text: string; mats?: import('@cn/ai-chat/materials').Material[] }): Promise<boolean>
   /** 贴的图存进数据目录，回名字；chatPasted 拿回能显示的 data URL */
   chatPaste(bytes: Uint8Array, mime: string): Promise<string>
   chatPasted(name: string): Promise<string>
@@ -334,7 +338,15 @@ export interface Api {
   cnMigrate(): Promise<CnMigrationView | null>
   cnUndoMigration(): Promise<{ notes: number; kept: number }>
   cnSettled(): Promise<void>
+  /** 库里一篇的 PDF 找不到了（挪走、改名又认不出来）：库里原来的路径；找得到回 null */
+  cnMissing(paperId: string): Promise<{ path: string } | null>
+  /** 重新选择这一篇的 PDF（要和原来那份一样）；取消回 false */
+  cnRelink(paperId: string): Promise<boolean>
   onCnAnnChanged(cb: (paperId: string) => void): Off
+  /** 问答再写一次进配对笔记（截图没写成时的「重试」） */
+  cnWriteChats(paperId: string): Promise<void>
+  /** 问答写进配对笔记出错（截图没写进库这类） */
+  onCnNoteFailed(cb: (e: { paperId: string; message: string }) => void): Off
   /** 按标签讲一处：流式走 onStream，讲完存在标注上并推 onExplainSaved；focus 只围着它讲，again 是「还不懂，换个讲法」 */
   explainStart(reqId: string, annId: string, o?: { focus?: string; again?: boolean }): Promise<Pick<ExplainVersion, 'lit' | 'chunks'>>
   explainAsk(reqId: string, annId: string, question: string): Promise<void>
@@ -377,6 +389,8 @@ export interface Api {
   layoutTrRedo(paperId: string, page: number): Promise<LayoutTrState>
   layoutTrRedoAll(paperId: string): Promise<LayoutTrState>
   layoutTrFile(paperId: string, name: string): Promise<Uint8Array>
+  /** 翻好的页上每段的英文和中文（对照里按句铺底色） */
+  layoutTrPairs(paperId: string): Promise<TrPair[]>
   /** 设置 › 翻译：在访达里看组件、删掉组件（移到废纸篓） */
   layoutTrReveal(): Promise<void>
   layoutTrRemove(): Promise<void>
@@ -401,6 +415,12 @@ export interface Api {
   memberPortal(): Promise<void>
   onMemberStatus(cb: (s: MemberStatus | null) => void): Off
   reveal(path: string): Promise<string>
+  /** 出错兜底（task-h0ybb）：报给主进程记进 main.log */
+  crashReport(r: RendererReport): void
+  crashReload(): Promise<void>
+  crashRevealLog(): Promise<void>
+  /** 测试模式（E2E=1） */
+  e2e: boolean
   chooseDir(title: string): Promise<string | null>
   filePath(f: File): string
   onReflowProgress(cb: (p: ReflowProgress) => void): Off
@@ -437,6 +457,11 @@ export function streamRequest(
   let thought = ''
   const off = api.onStream((e) => {
     if (e.reqId !== id) return
+    if (e.restart) {
+      full = thought = ''
+      on.delta(full)
+      on.reasoning?.(thought)
+    }
     if (e.reasoning) {
       thought += e.reasoning
       on.reasoning?.(thought)

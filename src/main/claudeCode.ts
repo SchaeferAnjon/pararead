@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
+import { ClaudeText } from '@cn/ai-engines'
 import { GlmError, type ChatMsg, type ToolCall, type ToolDef } from './glm'
 import { t } from '../shared/i18n'
 import { ccEffort, type ThinkLevel } from '../shared/thinking'
@@ -171,19 +172,58 @@ export interface CcCall {
   timeoutMs?: number
   signal?: AbortSignal
   onReasoning?: (text: string) => void
+  /** 回答中途断了、丢掉重问（见 ccStream）：已经给出去的字和思考作废，从头再来 */
+  onRestart?: () => void
+  /**
+   * 正文中间漏了档位标记（ClaudeText 的 leaks）的回答不要，报 garbled（翻译这类一次要整段的：标记去掉了，它前面那一两个乱码字分不清，
+   * 交给调用方重问；保版面翻译由 trProxy 按 garbled 重试一次，还不对那一段留原文。task-c3zc8）
+   */
+  strict?: boolean
 }
 
 interface Line {
   type?: string
-  event?: { type?: string; delta?: { type?: string; text?: string; thinking?: string } }
+  isSynthetic?: boolean
+  event?: { type?: string; delta?: { type?: string; text?: string; thinking?: string }; content_block?: { type?: string } }
   is_error?: boolean
   result?: string
   subtype?: string
 }
 
+/** 这一次的回答不能用、要原样重问（见 ccStream）：cut 是 Claude Code 自己补了一句「你的回答断了，接着写」，empty 是一个正文字都没有 */
+class Redo extends Error {
+  constructor(readonly why: 'cut' | 'empty') {
+    super(why)
+  }
+}
+
+/**
+ * 一问一答。回答中途断了（流断了、到了输出上限）时 Claude Code 自己会往这次对话里补一条用户消息，
+ * 「Your response above was cut off mid-stream. Resume directly…」「Output token limit hit. Resume directly…」，叫模型再答一轮接着写
+ * （2.1.346 实测，stream-json 里是一行 type 为 user、isSynthetic 的消息）。接着写的那一轮开头常是「抱歉，这是…截断的回复的续写」，
+ * result 只有这一轮，边生成边给的字是两轮拼在一起（task-615my）。我们的调用一次只给一条用户消息、工具全关，
+ * 进程里再出现用户消息就只能是它补的：停掉这个进程，叫调用方把已经给出去的字作废（onRestart），原样重问一次；重问又断了报错。
+ * 正文怎么拼和画布笔记那条路同一份（@cn/ai-engines 的 ClaudeText）：模型偶尔先漏出一小段档位标记（「ել<reasoning_effort>5</reasoning_effort>」）
+ * 再想，那一段扔掉；扔掉以后一个正文字都没有（想完就结束了）也原样重问一次。
+ */
 export async function ccStream(o: CcCall, onDelta?: (text: string) => void): Promise<string> {
   const cli = await findClaude()
   if (!cli) throw new GlmError(t('本机未找到 Claude Code（claude 命令）：安装并登录后，在设置中点「重新检测」'))
+  try {
+    return await ccRun(cli, o, onDelta)
+  } catch (e) {
+    if (!(e instanceof Redo)) throw e
+  }
+  o.onRestart?.()
+  try {
+    return await ccRun(cli, o, onDelta)
+  } catch (e) {
+    if (!(e instanceof Redo)) throw e
+    throw new GlmError(t('Claude Code：{0}', e.why === 'cut' ? t('回答两次中途断开，请重试') : t('两次都没有给出回答，请重试')))
+  }
+}
+
+async function ccRun(cli: Cli, o: CcCall, onDelta?: (text: string) => void): Promise<string> {
   const { system, content } = toPrompt(o.messages, o.tools)
   mkdirSync(o.dir, { recursive: true })
   const sysFile = join(o.dir, `${randomUUID()}.txt`)
@@ -197,22 +237,25 @@ export async function ccStream(o: CcCall, onDelta?: (text: string) => void): Pro
     let buf = ''
     let errOut = ''
     let result: Line | null = null
-    let stopped: GlmError | null = null
-    const stop = (why: string): void => {
-      stopped = new GlmError(why)
+    const text = new ClaudeText((d) => onDelta?.(d))
+    let stopped: Error | null = null
+    const stop = (why: Error): void => {
+      if (stopped) return
+      stopped = why
       child.kill('SIGTERM')
       setTimeout(() => child.kill('SIGKILL'), 2000).unref()
     }
-    const timer = setTimeout(() => stop(t('请求超时')), o.timeoutMs ?? 180_000)
-    const onAbort = (): void => stop(t('已停止'))
+    const timer = setTimeout(() => stop(new GlmError(t('请求超时'))), o.timeoutMs ?? 180_000)
+    const onAbort = (): void => stop(new GlmError(t('已停止')))
     if (o.signal?.aborted) onAbort()
     else o.signal?.addEventListener('abort', onAbort, { once: true })
     const line = (s: string): void => {
-      if (!s.trim()) return
+      if (!s.trim() || stopped) return
       const j = JSON.parse(s) as Line
+      if (j.type === 'user') return stop(new Redo('cut'))
       if (j.type === 'result') result = j
+      text.line(j)
       const d = j.type === 'stream_event' && j.event?.type === 'content_block_delta' ? j.event.delta : undefined
-      if (d?.type === 'text_delta' && d.text) onDelta?.(d.text)
       if (d?.type === 'thinking_delta' && d.thinking) o.onReasoning?.(d.thinking)
     }
     child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
@@ -231,10 +274,14 @@ export async function ccStream(o: CcCall, onDelta?: (text: string) => void): Pro
     child.on('error', (e) => done(() => reject(new GlmError(t('Claude Code 没跑起来：{0}', e.message)))))
     child.on('close', (code) =>
       done(() => {
-        if (stopped) return reject(stopped)
         line(buf)
+        if (stopped) return reject(stopped)
         const r = result as Line | null
-        if (r && !r.is_error && typeof r.result === 'string') return resolve(r.result)
+        if (r && !r.is_error) {
+          const out = text.final()
+          if (o.strict && text.leaks) return reject(Object.assign(new GlmError('reply is not a translation (model tag leaked into the text)'), { kind: 'garbled' }))
+          return out.trim() ? resolve(out) : reject(new Redo('empty'))
+        }
         reject(new GlmError(t('Claude Code：{0}', (r?.result || r?.subtype || errOut.trim().split('\n').pop() || `exit ${code}`).slice(0, 300))))
       })
     )
@@ -246,6 +293,6 @@ export async function ccStream(o: CcCall, onDelta?: (text: string) => void): Pro
 
 export async function ccTools(o: CcCall): Promise<{ content: string; toolCalls: ToolCall[]; reasoning: string }> {
   let reasoning = ''
-  const text = await ccStream({ ...o, onReasoning: (r) => (reasoning += r) })
+  const text = await ccStream({ ...o, onReasoning: (r) => (reasoning += r), onRestart: () => (reasoning = '') })
   return { ...parseToolCalls(text, o.tools ?? []), reasoning }
 }

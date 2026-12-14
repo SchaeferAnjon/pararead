@@ -3,6 +3,7 @@
  */
 import { AI_DOC, AI_LECTURE, AI_NOTE, ECP_DOC, EXERCISES, HAND_BASE, LECTURES, ODD_BASE, OLD_BASE, SUMS_DOC } from './base-samples'
 import { ACCOUNT_DOC, HAND_AUTO_DOC, LIB_DOC } from './automation-samples'
+import { CJK_BOLD, CJK_STRIKE, CM_KEEP } from './emphasis-samples'
 
 const enc = (s: string) => new TextEncoder().encode(s)
 
@@ -473,6 +474,10 @@ export const FIXTURES: Record<string, Uint8Array> = {
   'bom-crlf.md': new Uint8Array([0xef, 0xbb, 0xbf, ...enc('# BOM 加 CRLF\r\n内容\r\n')]),
   'mixed-eol.md': enc('混用换行\r\n这一行是 LF\n这一行是 CRLF\r\n'),
   'emoji-cjk.md': enc('表情 👨‍👩‍👧‍👦 和 𠮷 和组合字 é́\n全角，标点。「引号」\n'),
+  // 中文标点挨着 ** 的加粗、斜体、挨着 ~~ 的删除线（task-87ztb）：编辑器换了认法，文件照旧一个字节不动；列表、表格格子里也放一份
+  '中文加粗.md': enc(
+    `# 进度与计划\n\n${CJK_BOLD.join('\n\n')}\n\n${CJK_BOLD.map((l) => l.replace(/\*\*/g, '*')).join('\n')}\n\n${CJK_STRIKE.join('\n')}\n\n${CM_KEEP.map((x) => `- ${x.md}`).join('\n')}\n\n| 项 | 说明 |\n|---|---|\n| ${CJK_BOLD[1]} | ${CJK_BOLD[0]} |\n`,
+  ),
   'board.md': enc(frontmatterBoard),
   'html-and-tables.md': enc('| a | b |\n|---|:-:|\n| 1 | 2 |\n\n<details><summary>折叠</summary>\n\n里面\n\n</details>\n\n```js\nconst x = 1\r\n```\n'),
   'empty.md': new Uint8Array(),

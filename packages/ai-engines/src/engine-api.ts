@@ -16,6 +16,7 @@ import type { EngineId } from './shared'
 import { API_EFFORTS, type ModelOption } from './shared'
 import { API_BASE, API_DEFAULT, type ApiId, isApi, KEY_ENV, LOCAL_BASE, type LocalId, preferModel, PROVIDER_NAME, SOURCE_LABEL } from './shared'
 import { t } from './shared/i18n'
+import { idleMs } from './cli'
 import { type AcpMode, acpEngine, type Engine, type EngineImage, type EngineRun, opencodeConfig } from './engines'
 
 // ---------------------------------------------------------------- 地址
@@ -82,14 +83,12 @@ function netProblem(name: string, e: unknown): ApiError {
 
 const aborted = () => Object.assign(new Error(t('已停止')), { name: 'AbortError' })
 
-/** 多久一个字都没来算没回应 */
-const IDLE_MS = 120_000
-
-/** 发请求、读流：每来一块重新计时，空等 IDLE_MS 停下；用户按停下照常停 */
+/** 发请求、读流：每来一块重新计时，空等 idleMs()（cli.ts，和 Claude Code 命令行同一个数）停下；用户按停下照常停 */
 async function stream(url: string, init: RequestInit, name: string, signal: AbortSignal, onLine: (line: string) => void): Promise<void> {
   const ac = new AbortController()
   let idle: NodeJS.Timeout | undefined
   let timedOut = false
+  const IDLE_MS = idleMs()
   const poke = () => {
     clearTimeout(idle)
     idle = setTimeout(() => ((timedOut = true), ac.abort()), IDLE_MS)

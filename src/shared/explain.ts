@@ -3,7 +3,7 @@
 // 流式到一半时只认已经闭合的节，界面按节出、没到的放骨架。
 import { t } from './i18n'
 import { cyrb53 } from './hash'
-import { plain } from './refs'
+import { findCites, plain } from './refs'
 import type { SenseSentence } from './senses'
 import type { Annotation, ExplainRecord, ExplainVersion, LabelStatus } from './types'
 import { latest, plainExplain } from './explainText'
@@ -263,16 +263,9 @@ export function litQuery(sentence: string, terms: string[], title: string): stri
   return words.join(' ')
 }
 
-/** 段落里引用了参考文献表的哪几条：[16]、[3]–[5] 展开后的编号 */
+/** 段落里引用了参考文献表的哪几条：[16]、[3]–[5] 展开后的编号（认法和正文标引用号同一份：refs.ts 的 findCites） */
 export function citedIn(md: string): string[] {
-  const out: string[] = []
-  for (const m of plain(md).replace(/\]\s*[–—-]\s*\[/g, '–').matchAll(/\[(\d{1,4}(?:\s*[–—-]\s*\d{1,4})?(?:\s*,\s*\d{1,4}(?:\s*[–—-]\s*\d{1,4})?)*)\]/g))
-    for (const part of m[1].split(/\s*,\s*/)) {
-      const r = /^(\d+)\s*[–—-]\s*(\d+)$/.exec(part)
-      if (r) for (let k = Number(r[1]); k <= Number(r[2]) && k - Number(r[1]) < 20; k++) out.push(String(k))
-      else out.push(part)
-    }
-  return [...new Set(out)]
+  return [...new Set(findCites(plain(md)).flatMap((c) => c.ns))]
 }
 
 export interface AskEntry {

@@ -22,6 +22,7 @@ export interface AiCall {
   useId?: string // 会员通道的用量号：同一个号下的请求只算一次
   noRetry?: boolean // 限流不在这里等（保版面翻译在 trProxy 里按错的种类自己重试）
   onReasoning?: (t: string) => void
+  onRestart?: () => void // 本机 Claude Code 的回答中途断了、重问：已经给出去的字和思考作废（claudeCode.ts 的 ccStream）
 }
 
 export interface AiConf {
@@ -79,10 +80,10 @@ export class Ai {
     }
   }
 
-  /** 批量翻译、意群走这里（trConf 选的那一家） */
+  /** 批量翻译、意群走这里（trConf 选的那一家）。本机 Claude Code 的回答正文中间漏了档位标记的不收（strict，调用方重问） */
   trOnce(messages: ChatMsg[], o: AiCall = {}): Promise<string> {
     const c = this.trConf()
-    if (providerOf(c.provider).local) return ccStream({ dir: this.localDir, model: c.model, messages, think: o.think ?? this.settings.get().trCcEffort, timeoutMs: o.timeoutMs, signal: o.signal })
+    if (providerOf(c.provider).local) return ccStream({ dir: this.localDir, model: c.model, messages, think: o.think ?? this.settings.get().trCcEffort, timeoutMs: o.timeoutMs, signal: o.signal, strict: true })
     if (!c.baseUrl) throw new Error(t('自定义服务没有填地址：在设置里填写'))
     return chatOnce({
       apiKey: c.apiKey,
@@ -153,7 +154,7 @@ export class Ai {
   private local(messages: ChatMsg[], o: AiCall): CcCall | null {
     const c = this.conf(o.kind)
     if (!providerOf(c.provider).local) return null
-    return { dir: this.localDir, model: c.model, messages, think: o.think, timeoutMs: o.timeoutMs, signal: o.signal, onReasoning: o.onReasoning }
+    return { dir: this.localDir, model: c.model, messages, think: o.think, timeoutMs: o.timeoutMs, signal: o.signal, onReasoning: o.onReasoning, onRestart: o.onRestart }
   }
 
   conf(kind: AiKind = 'text'): AiConf {

@@ -53,7 +53,8 @@ import { atomicWriteSync } from '@cn/atomic'
 import { commitPaths, unexcludeReadAt } from '@cn/git'
 import { annOfHl, colorOfKind, hlOfAnn, kindOf, nameOfKind, reconcile, shareable, withKind } from '../shared/cnLink'
 import { latest, plainExplain } from '../shared/explainText'
-import { annotationSection, chatSections, pairedThreadId } from '../shared/pairedNote'
+import { annotationSection, pairedThreadId } from '../shared/pairedNote'
+import { chatNoteSections, cropFailure } from './pairedNote'
 import { pageOfText, plain as plainMd } from '../shared/refs'
 import { t } from '../shared/i18n'
 import type { Annotation, CnVault, Paper } from '../shared/types'
@@ -71,11 +72,14 @@ export interface CnLinkOf {
   pdf: string
   /** 配对笔记在库里的路径 */
   note: string
+  /** 配对笔记已经在了（cn:link 才带）：没有时「在画布笔记中新建这篇的笔记」，由画布笔记新建（task-a7qv9） */
+  noteExists?: boolean
 }
 
 /** 设置 › 画布笔记 要的样子 */
 export interface CnState {
-  vaults: { root: string; name: string; missing: boolean; folders: string[]; hidden: string[] }[]
+  /** missingFolders：勾着、现在找不到的文件夹（挪走、改名了又没认出新位置：设置里提示重新选） */
+  vaults: { root: string; name: string; missing: boolean; folders: string[]; hidden: string[]; missingFolders: string[] }[]
   /** 画布笔记在这台 Mac 上开过、还没连的库 */
   suggestions: { root: string; name: string }[]
   kinds: HlKind[]
@@ -118,6 +122,49 @@ export interface PlacePreview {
   noteExists: boolean
 }
 
+/** 找库里的 PDF 时最多看多少个文件夹项（库很大时不卡住主进程） */
+const WALK_MAX = 50_000
+
+/** 库里所有 PDF 的路径（跳过 . 开头的文件夹、node_modules） */
+function pdfsIn(root: string): string[] {
+  const out: string[] = []
+  let seen = 0
+  const walk = (rel: string): void => {
+    let ents
+    try {
+      ents = readdirSync(rel ? join(root, rel) : root, { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const e of ents) {
+      if (++seen > WALK_MAX) return
+      if (e.name.startsWith('.') || e.name === 'node_modules') continue
+      const r = rel ? `${rel}/${e.name}` : e.name
+      if (e.isDirectory()) walk(r)
+      else if (e.isFile() && /\.pdf$/i.test(e.name)) out.push(r)
+    }
+  }
+  walk('')
+  return out
+}
+
+/**
+ * 一篇从 from 挪到了 to（库里的相对路径）：从后往前一样的几段是跟着挪的，前面不一样的那段就是挪走的文件夹。
+ * 「课程/study project 2/a.pdf」→「项目/study project 2/a.pdf」：课程 → 项目。文件名也改了的不算（回 null）
+ */
+export function movedPrefix(from: string, to: string): { from: string; to: string } | null {
+  const a = from.split('/')
+  const b = to.split('/')
+  if (a.at(-1) !== b.at(-1)) return null
+  while (a.length && b.length && a.at(-1) === b.at(-1)) (a.pop(), b.pop())
+  return a.length ? { from: a.join('/'), to: b.join('/') } : null
+}
+
+/** 勾着的文件夹、藏起来的论文路径：在挪走的那个文件夹里（或就是它）的，换成新位置的 */
+export function followMove(paths: string[], move: { from: string; to: string }): string[] {
+  return paths.map((p) => (p === move.from ? move.to : p.startsWith(`${move.from}/`) ? (move.to ? `${move.to}/` : '') + p.slice(move.from.length + 1) : p))
+}
+
 const stemOf = (p: string) => (p.split('/').pop() ?? p).replace(/\.[^.]+$/, '')
 const relPath = (root: string, abs: string) => relative(root, abs).split(sep).join('/')
 const inside = (root: string, abs: string) => {
@@ -156,7 +203,10 @@ export class CnLink {
   }
 
   state(): CnState {
-    const vaults = this.vaultsSetting().map((v) => ({ root: v.root, name: basename(v.root), missing: !existsSync(v.root), folders: v.folders, hidden: v.hidden }))
+    const vaults = this.vaultsSetting().map((v) => {
+      const missing = !existsSync(v.root)
+      return { root: v.root, name: basename(v.root), missing, folders: v.folders, hidden: v.hidden, missingFolders: missing ? [] : v.folders.filter((f) => f && !existsSync(join(v.root, f))) }
+    })
     return { vaults, suggestions: this.suggestions(), kinds: this.kinds(this.vaultsSetting()[0]?.root ?? null), migration: this.migrationView() }
   }
 
@@ -214,8 +264,11 @@ export class CnLink {
         m?.undone ? m.papers.map((id) => (this.c.db.prepare('SELECT file_hash FROM papers WHERE id = ?').get(id) as { file_hash: string } | undefined)?.file_hash).filter((h): h is string => !!h) : []
       )
       try {
-        for (const v of this.vaultsSetting()) {
-          if (!existsSync(v.root)) continue
+        for (const v0 of this.vaultsSetting()) {
+          if (!existsSync(v0.root)) continue
+          // 挪了文件夹的那几篇先跟上（勾着的文件夹跟着换成新位置），再按换过的文件夹列
+          this.relocateAll(v0.root)
+          const v = this.vaultsSetting().find((x) => x.root === v0.root) ?? v0
           for (const folder of v.folders) {
             let ents
             try {
@@ -256,10 +309,103 @@ export class CnLink {
 
   // ---------------------------------------------------------------- 一篇论文和它的笔记
 
+  /**
+   * 这一篇在库里的 PDF 和配对笔记。PDF 不在记着的地方了（在画布笔记里挪了文件夹、改了名）先找回来（relocate）；
+   * 找不回来回 null：不往旧路径写笔记（以前会在旧位置新建一个文件夹和一篇空笔记），打开时阅读页提示重新选择（task-h0ybb）
+   */
   linkOf(paperId: string): CnLinkOf | null {
     const r = this.c.db.prepare('SELECT vault, vault_path FROM papers WHERE id = ?').get(paperId) as { vault: string | null; vault_path: string | null } | undefined
     if (!r?.vault || !r.vault_path || !existsSync(r.vault)) return null
-    return { root: r.vault, pdf: r.vault_path, note: notePathFor(r.vault_path) }
+    const pdf = existsSync(join(r.vault, r.vault_path)) ? r.vault_path : this.relocate(paperId, r.vault, r.vault_path)
+    return pdf ? { root: r.vault, pdf, note: notePathFor(pdf) } : null
+  }
+
+  /** 刚找过没找到的（论文 id → 时间）：翻页、写读到哪时会一直问 linkOf，30 秒内不再翻一遍库 */
+  private lost = new Map<string, number>()
+
+  /**
+   * 库里一篇的 PDF 不在 rel 了：在同一个库里按文件名找、内容（文件指纹）一样的就是它；deep 时文件名也改了的按内容找。
+   * 找到：记的路径改过去，勾着的文件夹、藏起来的路径里跟着挪的也改（设置里不再是失效的旧文件夹），记一行日志；回新路径。
+   */
+  relocate(paperId: string, root: string, rel: string, deep = false, all?: string[]): string | null {
+    const at = this.lost.get(paperId)
+    if (!deep && at && Date.now() - at < 30_000) return null
+    const row = this.c.db.prepare('SELECT file_hash FROM papers WHERE id = ?').get(paperId) as { file_hash: string } | undefined
+    if (!row) return null
+    const same = (r: string): boolean => {
+      try {
+        return createHash('sha256').update(readFileSync(join(root, r))).digest('hex') === row.file_hash
+      } catch {
+        return false
+      }
+    }
+    const list = all ?? pdfsIn(root)
+    const name = basename(rel)
+    const found = list.find((r) => basename(r) === name && same(r)) ?? (deep ? list.find((r) => basename(r) !== name && same(r)) : undefined)
+    if (!found) {
+      if (!at) this.c.log(`库里这篇找不到：${rel}（${root}）`)
+      this.lost.set(paperId, Date.now())
+      return null
+    }
+    this.lost.delete(paperId)
+    this.c.db.prepare('UPDATE papers SET vault_path = ? WHERE id = ?').run(found, paperId)
+    this.c.log(`库里这篇移动过，已跟上：${rel} → ${found}`)
+    const move = movedPrefix(rel, found)
+    if (move) {
+      const v = this.vaultsSetting().find((x) => x.root === root)
+      if (v) {
+        // 只换现在找不到的（原来的文件夹还在、里面还有别的，就不动）
+        const folders = v.folders.map((f) => (f && !existsSync(join(root, f)) ? followMove([f], move)[0] : f))
+        const hidden = followMove(v.hidden, move)
+        if (folders.some((f, i) => f !== v.folders[i]) || hidden.some((h, i) => h !== v.hidden[i])) {
+          this.saveVaults(this.vaultsSetting().map((x) => (x.root === root ? { ...x, folders: [...new Set(folders)], hidden } : x)))
+          this.c.log(`勾着的文件夹已跟着移动：${move.from} → ${move.to}`)
+        }
+      }
+    }
+    this.c.broadcast('library:changed', null)
+    return found
+  }
+
+  /** 列库时：记着的 PDF 不在了的那几篇一起找（文件名、内容都找），勾着的文件夹找不到的跟着换 */
+  private relocateAll(root: string): void {
+    const rows = this.c.db.prepare('SELECT id, vault_path FROM papers WHERE vault = ? AND vault_path IS NOT NULL AND deleted = 0').all(root) as { id: string; vault_path: string }[]
+    const gone = rows.filter((r) => !existsSync(join(root, r.vault_path)))
+    if (!gone.length) return
+    const all = pdfsIn(root)
+    for (const r of gone) this.relocate(r.id, root, r.vault_path, true, all)
+  }
+
+  /** 打开时 PDF 找不到（库里挪了又认不出来）：阅读页说找不到哪一份，让用户重新选 */
+  missing(paperId: string): { path: string } | null {
+    const r = this.c.db.prepare('SELECT vault, vault_path FROM papers WHERE id = ?').get(paperId) as { vault: string | null; vault_path: string | null } | undefined
+    if (!r?.vault || !r.vault_path || this.linkOf(paperId) || existsSync(this.c.library.ownPdfPath(paperId))) return null
+    return { path: existsSync(r.vault) ? r.vault_path : join(r.vault, r.vault_path) }
+  }
+
+  /**
+   * 重新选择这一篇的 PDF：内容要和原来那份一样（划线的位置才对得上）。在连着的库里就指过去（配对笔记跟着在它旁边），
+   * 不在库里就拷进 ParaRead 自己存的那份、不再算库里的一篇。回 true 选好了，false 取消了
+   */
+  async relink(paperId: string): Promise<boolean> {
+    const w = this.c.mainWindow() ?? BrowserWindow.getAllWindows()[0]
+    const o = { title: t('重新选择 PDF'), properties: ['openFile' as const], filters: [{ name: 'PDF', extensions: ['pdf'] }] }
+    const r = await (w ? dialog.showOpenDialog(w, o) : dialog.showOpenDialog(o))
+    const file = r.canceled ? null : r.filePaths[0]
+    if (!file) return false
+    const row = this.c.db.prepare('SELECT file_hash FROM papers WHERE id = ?').get(paperId) as { file_hash: string } | undefined
+    if (!row) throw new Error(t('论文不存在'))
+    if (createHash('sha256').update(readFileSync(file)).digest('hex') !== row.file_hash) throw new Error(t('选的文件和这篇不是同一份 PDF'))
+    const v = this.vaultsSetting().find((x) => existsSync(x.root) && inside(x.root, file))
+    if (v) this.c.db.prepare('UPDATE papers SET vault = ?, vault_path = ? WHERE id = ?').run(v.root, relPath(v.root, file), paperId)
+    else {
+      copyFileSync(file, this.c.library.ownPdfPath(paperId))
+      this.c.db.prepare('UPDATE papers SET vault = NULL, vault_path = NULL WHERE id = ?').run(paperId)
+    }
+    this.lost.delete(paperId)
+    this.c.log(`重新选择了 PDF：${paperId} → ${file}`)
+    this.c.broadcast('library:changed', null)
+    return true
   }
 
   /** 含义表：库里的论文用它那个库的；ParaRead 自己的用连上的第一个库的；都没有用默认四种 */
@@ -514,25 +660,30 @@ export class CnLink {
       setTimeout(() => {
         this.chatTimers.delete(paperId)
         try {
-          this.writeChats(paperId)
+          const err = this.writeChats(paperId).error
+          if (err) throw err
         } catch (e) {
+          // 界面上报出来、带「重试」（cn:writeChats）；以前只记日志，用户只在画布笔记里看到「图片打不开」
           this.c.log(`问答写进画布笔记失败：${(e as Error).message}`)
+          this.c.broadcast('cn:noteFailed', { paperId, message: (e as Error).message })
         }
       }, 1000)
     )
   }
 
-  writeChats(paperId: string, commit = true): void {
+  /**
+   * 这一篇的问答写进配对笔记：框一块问的截图先写进库（writeBoxCrops），写成的才写链接，和笔记一起提交。
+   * 有截图没写成：笔记照写（那张不写链接），回 error，界面上「重试」再走一遍。files：这次新写的截图
+   */
+  writeChats(paperId: string, commit = true): { files: string[]; error: Error | null } {
     const link = this.linkOf(paperId)
-    if (!link) return
-    const pages = this.c.library.pageTexts(paperId)
-    const secs = chatSections(link.pdf, listChats(this.c.db, paperId), (q) => pageOfText(pages, q))
-    if (!secs.length) return
-    this.editNote(
-      link,
-      (md) => secs.reduce((m, s) => upsertSection(m, s, link.note), md),
-      commit ? `ParaRead：${stemOf(link.pdf)} 问 AI ${secs.reduce((n, s) => n + (s.qas?.length ?? 0), 0)} 问` : null // 不翻：提交说明
-    )
+    if (!link) return { files: [], error: null }
+    const { sections: secs, crops } = chatNoteSections(this.c, paperId, link.root, link.pdf)
+    if (!secs.length) return { files: crops.files, error: cropFailure(crops) }
+    const msg = `ParaRead：${stemOf(link.pdf)} 问 AI ${secs.reduce((n, s) => n + (s.qas?.length ?? 0), 0)} 问` // 不翻：提交说明
+    const next = this.editNote(link, (md) => secs.reduce((m, s) => upsertSection(m, s, link.note), md), null)
+    if (commit && (next !== null || crops.files.length)) void this.commit(link.root, [link.note, ...crops.files], msg)
+    return { files: crops.files, error: cropFailure(crops) }
   }
 
   /**
@@ -771,15 +922,18 @@ export class CnLink {
     const link = this.linkOf(paperId)!
     // 库里已有这篇的笔记（先在画布笔记里问过）：按身份并进去，画布笔记那边的照旧
     this.syncFromNote(paperId, false)
-    const secs = chatSections(link.pdf, listChats(this.c.db, paperId), (q) => pageOfText(this.c.library.pageTexts(paperId), q))
-    if (secs.length) this.editNote(link, (md) => secs.reduce((m, s) => upsertSection(m, s, link.note), md), null)
+    const chat = this.writeChats(paperId, false)
+    if (chat.error) {
+      this.c.log(`问答写进画布笔记失败：${chat.error.message}`)
+      this.c.broadcast('cn:noteFailed', { paperId, message: chat.error.message })
+    }
     const pos = this.positionToReadAt(paperId, p)
     if (pos.page) this.readAtPut(paperId, { ...pos, addMs: p.readMs })
     await this.readAtQueue.catch(() => undefined)
     const r = this.readAtMap(root)[link.pdf]
     if (r) this.editNote(link, (md) => withReadAtProps(md, r), null)
     if (this.readNote(root, link.note) === null) this.writeNote(root, link.note, null, newReadingNote(link.pdf))
-    await this.commit(root, [link.pdf, link.note], `ParaRead：放进 ${folder || basename(root)} · ${stemOf(link.pdf)}`) // 不翻：提交说明
+    await this.commit(root, [link.pdf, link.note, ...chat.files], `ParaRead：放进 ${folder || basename(root)} · ${stemOf(link.pdf)}`) // 不翻：提交说明
     this.c.settings.set({ cnLastPlace: { root, folder } })
     this.c.broadcast('library:changed', null)
     return pre
@@ -806,7 +960,10 @@ export class CnLink {
     const link = paperId ? this.linkOf(paperId) : null
     const file = what === 'folder' ? (o.folder ?? '') : what === 'note' ? link?.note : link?.pdf
     if (file === undefined) throw new Error(t('这篇不在画布笔记库里'))
-    const url = canvasNotesOpenUrl(file, what === 'pdf' ? o.page : undefined)
+    // PDF 挪走了 linkOf 先在库里找回来（笔记路径照新位置算）；笔记还没有：叫画布笔记新建、和这份 PDF 配对再打开（库由画布笔记写）。
+    // 笔记自己被挪走（PDF 没动）时这里算出的路径没有笔记，也带 create=1：画布笔记先按名字、属性「来源」找到那一篇再说，找不到才建
+    const create = what === 'note' && !!link && !existsSync(join(link.root, link.note))
+    const url = canvasNotesOpenUrl(file, what === 'pdf' ? o.page : undefined, { create })
     void shell.openExternal(url)
     return url
   }
@@ -864,6 +1021,8 @@ export class CnLink {
       }
     }
     const own = this.c.db.prepare('SELECT id, file_hash FROM papers WHERE vault IS NULL AND deleted = 0').all() as { id: string; file_hash: string }[]
+    /** 框一块问写进库的截图（库 → 路径），和笔记一起提交 */
+    const crops = new Map<string, string[]>()
     for (const p of own) {
       const at = byHash.get(p.file_hash)
       if (!at) continue
@@ -872,13 +1031,15 @@ export class CnLink {
       this.c.db.prepare('UPDATE papers SET vault = ?, vault_path = ? WHERE id = ?').run(at.root, at.path, p.id)
       m.papers.push(p.id)
       this.syncFromNote(p.id, false)
-      this.writeChats(p.id, false)
+      const chat = this.writeChats(p.id, false)
+      if (chat.error) this.c.log(`问答写进画布笔记失败：${chat.error.message}`)
+      crops.set(at.root, [...(crops.get(at.root) ?? []), ...chat.files])
       const after = this.readNote(at.root, note)
       if (after !== null && after !== before) m.notes.push({ root: at.root, path: note, before, after })
     }
     if (!legacy.length && !m.papers.length && !this.loadMigration()) return null
     this.saveMigration(m)
-    for (const root of new Set(m.notes.map((n) => n.root))) void this.commit(root, m.notes.filter((n) => n.root === root).map((n) => n.path), `ParaRead：从旧版迁过来（${m.papers.length} 篇）`) // 不翻：提交说明
+    for (const root of new Set(m.notes.map((n) => n.root))) void this.commit(root, [...m.notes.filter((n) => n.root === root).map((n) => n.path), ...(crops.get(root) ?? [])], `ParaRead：从旧版迁过来（${m.papers.length} 篇）`) // 不翻：提交说明
     if (legacy.length || m.papers.length) this.c.broadcast('library:changed', null)
     return this.migrationView()
   }
@@ -939,7 +1100,12 @@ export class CnLink {
     ipcMain.handle('cn:kinds', (_e, paperId: unknown) => this.kindsFor(typeof paperId === 'string' ? paperId : null))
     ipcMain.handle('cn:countKind', (_e, r: unknown, key: unknown) => this.countKind(root(r), str(key, t('颜色'))))
     ipcMain.handle('cn:renameKind', (_e, r: unknown, key: unknown, name: unknown, all: unknown) => this.renameKind(root(r), str(key, t('颜色')), str(name, t('名字')), all === true))
-    ipcMain.handle('cn:link', (_e, paperId: unknown) => this.linkOf(str(paperId, t('论文'))))
+    ipcMain.handle('cn:link', (_e, paperId: unknown) => {
+      const link = this.linkOf(str(paperId, t('论文')))
+      return link && { ...link, noteExists: existsSync(join(link.root, link.note)) }
+    })
+    ipcMain.handle('cn:missing', (_e, paperId: unknown) => this.missing(str(paperId, t('论文'))))
+    ipcMain.handle('cn:relink', (_e, paperId: unknown) => this.relink(str(paperId, t('论文'))))
     ipcMain.handle('cn:watch', (_e, paperId: unknown) => {
       const id = str(paperId, t('论文'))
       // 库里列进来、还没在 ParaRead 里开过的一篇：第一次打开时才排重排（列文件夹时不为几十篇一起跑 MinerU）
@@ -960,6 +1126,11 @@ export class CnLink {
     ipcMain.handle('cn:migrate', () => this.migrate(true))
     ipcMain.handle('cn:undoMigration', () => this.undoMigration())
     ipcMain.handle('cn:settled', () => this.settled())
+    // 写笔记出错（截图没写成）时界面上的「重试」
+    ipcMain.handle('cn:writeChats', (_e, paperId: unknown) => {
+      const err = this.writeChats(str(paperId, t('论文'))).error
+      if (err) throw err
+    })
   }
 }
 

@@ -379,7 +379,7 @@ function BibTab(props: { doc: DocState | null; style: WordStyle; busy: boolean; 
         </button>
         <span className="spacer" />
         <button className="btn primary" disabled={props.busy || !entries.length} onClick={props.onInsert}>
-          {doc?.hasBib ? t('跳到参考文献表') : t('插入参考文献表')}
+          {doc?.hasBib ? t('转到参考文献表') : t('插入参考文献表')}
         </button>
       </div>
     </>

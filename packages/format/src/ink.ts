@@ -18,6 +18,8 @@
  *       推开 pushApart）笔迹跟到哪。卡的编号就是 md 里那张卡的位置行或编号行上的 id；挂了笔迹的卡那一行带 `ink=1`
  *       （inkCardId 加），这样「摆回原样」、拖回列里这些只留连线两头编号的地方也留着它。那张卡找不到（删了）时这一组不画、
  *       文件里照留（撤回删卡就回来）。组行一般紧挨在它的第一笔前面，读的时候不靠这个。
+ *       手写转成文字（ink-text.ts，task-276m4）转出来的卡记的就是这里的组号（位置行 `ink-from=`），只选一组里几笔时再记笔号（`ink-strokes=`）；
+ *       识别出的字不写进这个文件。
  *    3. 笔画行 `{"id":"r8f2k1zq","g":"k2m9q4ta","pen":"pen","c":"#1d2421","seed":3270201521,"p":"…"}`：
  *       - id：这一笔的编号，g：属于哪一组。编号（笔画和组各一套）是 8 个 [0-9a-z] 的随机字（inkId），两台设备各写各的不会撞；
  *       - pen：笔种 pen（钢笔）、marker（荧光笔）、pencil（铅笔）、monoline、fountain（书法钢笔）、watercolor、crayon，
@@ -65,7 +67,7 @@
  */
 import { INK_FILE } from './app-files'
 import { attachmentDir } from './attachments'
-import { type DocUnit, freshId, placeLine, tagLine, unitId } from './doc-board'
+import { type BoardBox, type DocUnit, freshId, placeLine, tagLine, unitId } from './doc-board'
 import { decorKey, decorTime } from './ink-decor'
 import { attachDirFor } from './reading-note'
 
@@ -455,6 +457,32 @@ export function decodePoints(p: string): InkPoint[] | null {
     out.push({ x: v(0), y: v(1), w: v(2), f: v(3), t: v(4), az: n >= 7 ? v(5) : 0, al: n >= 7 ? v(6) : Math.PI / 2, h: n >= 9 ? v(7) : v(2), o: n >= 9 ? v(8) : 1 })
   }
   return out
+}
+
+/**
+ * 钉在白板上的手写各占哪一块（白板坐标；一组一块，算上笔的粗细）：一排里的列让开它们（doc-board.ts flowPastInk，task-w9cyx）。
+ * 挂在卡上的组跟着卡走、读 PDF 上写的（pg）不在白板上，都不算；点列认不出的那一笔不算。
+ */
+export function freeInkBoxes(ink: string | InkDoc): BoardBox[] {
+  const doc = typeof ink === 'string' ? parseInk(ink) : ink
+  const groups = inkGroups(doc)
+  const boxes = new Map<string, { x0: number; y0: number; x1: number; y1: number }>()
+  for (const s of inkStrokes(doc)) {
+    const g = groups.get(s.g)
+    if (!g || g.on !== null || g.pg !== undefined) continue
+    const pts = decodePoints(s.p)
+    if (!pts?.length) continue
+    const b = boxes.get(g.id) ?? { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }
+    for (const p of pts) {
+      const r = Math.max(p.w, p.h) / 2
+      b.x0 = Math.min(b.x0, g.x + p.x - r)
+      b.y0 = Math.min(b.y0, g.y + p.y - r)
+      b.x1 = Math.max(b.x1, g.x + p.x + r)
+      b.y1 = Math.max(b.y1, g.y + p.y + r)
+    }
+    boxes.set(g.id, b)
+  }
+  return [...boxes.values()].map((b) => ({ x: b.x0, y: b.y0, w: b.x1 - b.x0, h: b.y1 - b.y0 }))
 }
 
 // ---------------------------------------------------------------- 编号

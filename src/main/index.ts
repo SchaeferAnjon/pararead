@@ -77,6 +77,7 @@ import { Sync } from './sync'
 import { randomUUID } from 'node:crypto'
 import { IS_WIN, keyMatches, openExtensionsPage, quitWatchdog, winAcc } from './platform'
 import { E2E, e2eDataDir, guardScreen } from './testMode'
+import { setupCrashLog, watchWindow } from './crashWatch'
 
 // 不叫 __dirname：electron-vite 6 给 ESM 输出加的 CommonJS 垫片已经声明了它，再声明一次主进程起不来
 const mainDir = dirname(fileURLToPath(import.meta.url))
@@ -105,6 +106,7 @@ function log(msg: string): void {
 }
 
 setChatLog(log)
+setupCrashLog(log, logFile)
 const settings = new SettingsStore(join(dataDir, 'settings.json'))
 // 会员：选了会员通道（provider = member）时，AI 走我们的服务器，Key 是设备令牌
 const member = new Member(join(dataDir, 'member.json'), app.getVersion(), (st) => broadcast('member:status', st))
@@ -450,7 +452,11 @@ function registerIpc(): void {
     broadcast('library:changed', null)
   })
   ipcMain.handle('papers:reveal', (_e, id: string) => shell.showItemInFolder(library.pdfPath(id)))
-  ipcMain.handle('papers:pdf', (_e, id: string) => new Uint8Array(readFileSync(library.pdfPath(id))))
+  ipcMain.handle('papers:pdf', (_e, id: string) => {
+    // 库里的一篇：PDF 挪了地方先找回来（cnLink.relocate），记的路径改好了再读
+    cnLink.linkOf(id)
+    return new Uint8Array(readFileSync(library.pdfPath(id)))
+  })
   // 通用原生菜单：界面传菜单项，返回点了哪个 id（没点返回 null）
   ipcMain.handle('ui:menu', (e, items: MenuItem[]) => {
     return new Promise<string | null>((resolve) => {
@@ -680,7 +686,7 @@ function registerIpc(): void {
       }
     }
     if (patch.uiLang !== undefined) {
-      // 换界面语言：菜单重建，各窗口重新加载
+      // 换界面语言：菜单重建，各窗口重新载入
       setUiLang(process.env.PARAREAD_UI_LANG ?? patch.uiLang, app.getPreferredSystemLanguages()[0])
       buildMenu()
       for (const w of BrowserWindow.getAllWindows()) w.webContents.reload()
@@ -957,6 +963,7 @@ function createMainWindow(): void {
     }
   })
   mainWin.once('ready-to-show', () => mainWin?.show())
+  watchWindow(mainWin, '主窗口', log)
   winKeys(mainWin)
   let t_: ReturnType<typeof setTimeout> | null = null
   const save = (): void => {
@@ -998,6 +1005,7 @@ function openSettings(section?: string): void {
     webPreferences: { preload: join(mainDir, '../preload/index.cjs'), sandbox: false, contextIsolation: true }
   })
   settingsWin.once('ready-to-show', () => settingsWin?.show())
+  watchWindow(settingsWin, '设置窗口', log)
   winKeys(settingsWin)
   settingsWin.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/.test(url)) void shell.openExternal(url)
@@ -1257,8 +1265,8 @@ void app.whenReady().then(() => {
   void (process.env.PARAREAD_WORD_SERVE ? wordAddin.serveForTest() : wordAddin.startIfInstalled())
   // 没有 MinerU 的电脑：第一次打开就自己开始下载；上次没装完的接着装
   if (!mineruReady() && (!settings.get().onboarded || mineruInstaller.pending())) void mineruInstaller.start()
-  // 保版面组件装到一半退出了：接着装（用户自己点了暂停的不接着装）
-  if (layoutTr.installer.pending()) void layoutTr.installer.start()
+  // 保版面组件装到一半退出了：接着装（用户自己点了暂停的不接着装）；装的是旧版本 BabelDOC：换成这一版锁的（同一个环境里只换变了的包）
+  if (layoutTr.installer.pending() || layoutTr.installer.outdated()) void layoutTr.installer.start()
   mainWin?.webContents.once('did-finish-load', () => {
     for (const f of pendingOpen.splice(0)) void openExternalFile(f)
     for (const u of pendingUrls.splice(0)) void handleProtocol(u)

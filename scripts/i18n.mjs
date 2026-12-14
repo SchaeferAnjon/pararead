@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // 界面文案的翻译表：收集源码里所有 t('…') 的键，补齐 src/i18n/<语言>.json 里缺的（用 DeepSeek 翻），删掉不再用的。
-//   node scripts/i18n.mjs --check     只列出每种语言缺多少、多出多少，不联网；有缺的、多的退出码 1（tests/i18n.test.ts 查）
+//   node scripts/i18n.mjs --check     只列出每种语言缺多少、多出多少，不联网；有缺的、多的退出码 1
+//   （tests/i18n.test.ts 直接 import 这里的 checkTables 查，不另起进程：机器忙时起进程加扫源码会超过测试的时限）
 //   DEEPSEEK_API_KEY=… node scripts/i18n.mjs            补齐缺的
 //   … node scripts/i18n.mjs --lang de --redo '键'        重翻某一条（--redo 可以写多次）
 //   … node scripts/i18n.mjs --renote                    重翻 NOTES 里有说明的那些条
@@ -12,36 +13,50 @@ import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
 const { parse } = require('@babel/parser')
-const traverse = require('@babel/traverse').default
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const LANGS = { 'zh-Hant': '繁體中文（台灣用語）', en: 'English', ja: '日本語', ko: '한국어', de: 'Deutsch', fr: 'Français', es: 'Español', it: 'Italiano' }
-const check = process.argv.includes('--check')
-const only = process.argv.includes('--lang') ? process.argv[process.argv.indexOf('--lang') + 1] : null
-
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : /\.(ts|tsx)$/.test(e.name) ? [path.join(d, e.name)] : []))
-const keys = new Set()
 // 和画布笔记共用的 AI 包里的字（它们用 t，组件里要「说的那一刻」的语言时叫 tNow）也进 ParaRead 的表
 // 私有仓库里共用包在 ../../packages，公开仓库里在 ./packages（导出时照路径带上）
 const PK = [path.join(ROOT, 'packages'), path.join(ROOT, '..', '..', 'packages')].find((d) => fs.existsSync(path.join(d, 'ai-chat')))
 if (!PK) throw new Error('找不到共用包 ai-chat（./packages 或 ../../packages）')
 const SHARED = ['ai-engines', 'ai-chat'].map((p) => path.join(PK, p, 'src'))
-for (const f of [path.join(ROOT, 'src'), ...SHARED].flatMap(walk)) {
-  const ast = parse(fs.readFileSync(f, 'utf8'), { sourceType: 'module', plugins: ['typescript', 'jsx'] })
-  traverse(ast, {
-    CallExpression(p) {
-      const c = p.node.callee
-      if (c.type !== 'Identifier' || (c.name !== 't' && c.name !== 'i18n' && c.name !== 'tNow')) return
-      const a = p.node.arguments[0]
-      const v = a?.type === 'StringLiteral' ? a.value : a?.type === 'TemplateLiteral' && !a.expressions.length ? a.quasis[0].value.cooked : null
-      if (v === null) return
-      const k = v.trim()
-      if (k && /[一-鿿]/.test(k)) keys.add(k)
+
+/** 源码和共用 AI 包里所有 t()、i18n()、tNow() 的原句（带汉字的，前后空白不算） */
+export function collectKeys() {
+  const keys = new Set()
+  for (const f of [path.join(ROOT, 'src'), ...SHARED].flatMap(walk)) {
+    const ast = parse(fs.readFileSync(f, 'utf8'), { sourceType: 'module', plugins: ['typescript', 'jsx'] })
+    // 自己走一遍语法树，不用 @babel/traverse：它给每个文件建作用域，整个扫一遍慢 3 倍（2026-12-14 量过 4.1 秒对 1.4 秒，机器忙时测试超时）
+    const stack = [ast.program]
+    while (stack.length) {
+      const n = stack.pop()
+      if (Array.isArray(n)) {
+        for (const x of n) if (x && typeof x === 'object') stack.push(x)
+        continue
+      }
+      if (n.type === 'CallExpression' && n.callee.type === 'Identifier' && (n.callee.name === 't' || n.callee.name === 'i18n' || n.callee.name === 'tNow')) {
+        const a = n.arguments[0]
+        const v = a?.type === 'StringLiteral' ? a.value : a?.type === 'TemplateLiteral' && !a.expressions.length ? a.quasis[0].value.cooked : null
+        const k = v?.trim()
+        if (k && /[一-鿿]/.test(k)) keys.add(k)
+      }
+      for (const [key, v] of Object.entries(n)) if (v && typeof v === 'object' && !SKIP.has(key)) stack.push(v)
     }
+  }
+  return keys
+}
+// 语法树节点上不是子节点的那几项
+const SKIP = new Set(['loc', 'extra', 'leadingComments', 'trailingComments', 'innerComments', 'comments', 'tokens'])
+
+/** 每张语言表比源码缺哪几条、多哪几条（不联网） */
+export function checkTables(keys = collectKeys()) {
+  return Object.keys(LANGS).map((lang) => {
+    const dict = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/i18n', `${lang}.json`), 'utf8'))
+    return { lang, missing: [...keys].filter((k) => dict[k] === undefined).sort(), extra: Object.keys(dict).filter((k) => !keys.has(k)) }
   })
 }
-const all = [...keys].sort()
-console.log(`源码里 ${all.length} 条文案`)
 
 // 单看字面翻不对的文案：告诉翻译它用在哪。改了这里的说明后 --renote 重翻这些条
 const NOTES = {
@@ -189,34 +204,46 @@ async function translate(lang, batch) {
 // 占位对不上的译文不要（{0} 少了、多了）
 const holes = (s) => [...new Set([...s.matchAll(/\{(\d+)[|}]/g)].map((m) => m[1]))].sort().join(',')
 
-for (const lang of Object.keys(LANGS)) {
-  if (only && only !== lang) continue
-  const file = path.join(ROOT, 'src/i18n', `${lang}.json`)
-  const dict = JSON.parse(fs.readFileSync(file, 'utf8'))
-  for (const [i, a] of process.argv.entries()) if (a === '--redo') delete dict[process.argv[i + 1]]
-  if (process.argv.includes('--renote')) for (const k of Object.keys(NOTES)) delete dict[k]
-  const missing = all.filter((k) => dict[k] === undefined)
-  const extra = Object.keys(dict).filter((k) => !keys.has(k))
-  console.log(`${lang}：缺 ${missing.length}，多 ${extra.length}`)
+async function main() {
+  const check = process.argv.includes('--check')
+  const only = process.argv.includes('--lang') ? process.argv[process.argv.indexOf('--lang') + 1] : null
+  const keys = collectKeys()
+  const all = [...keys].sort()
+  console.log(`源码里 ${all.length} 条文案`)
   if (check) {
-    if (missing.length || extra.length) process.exitCode = 1
-    continue
+    for (const { lang, missing, extra } of checkTables(keys)) {
+      console.log(`${lang}：缺 ${missing.length}，多 ${extra.length}`)
+      if (missing.length || extra.length) process.exitCode = 1
+    }
+    return
   }
-  if (missing.length && !process.env.DEEPSEEK_API_KEY) throw new Error('要 DEEPSEEK_API_KEY')
-  const batches = []
-  for (let i = 0; i < missing.length; i += 40) batches.push(missing.slice(i, i + 40))
-  let bad = 0
-  // 一次 6 批并发
-  for (let i = 0; i < batches.length; i += 6) {
-    const res = await Promise.all(batches.slice(i, i + 6).map((b) => translate(lang, b).then((got) => [b, got])))
-    for (const [b, got] of res)
-      b.forEach((k, j) => {
-        if (holes(k) === holes(got[j])) dict[k] = fixPlural(k, got[j])
-        else bad++
-      })
+  for (const lang of Object.keys(LANGS)) {
+    if (only && only !== lang) continue
+    const file = path.join(ROOT, 'src/i18n', `${lang}.json`)
+    const dict = JSON.parse(fs.readFileSync(file, 'utf8'))
+    for (const [i, a] of process.argv.entries()) if (a === '--redo') delete dict[process.argv[i + 1]]
+    if (process.argv.includes('--renote')) for (const k of Object.keys(NOTES)) delete dict[k]
+    const missing = all.filter((k) => dict[k] === undefined)
+    const extra = Object.keys(dict).filter((k) => !keys.has(k))
+    console.log(`${lang}：缺 ${missing.length}，多 ${extra.length}`)
+    if (missing.length && !process.env.DEEPSEEK_API_KEY) throw new Error('要 DEEPSEEK_API_KEY')
+    const batches = []
+    for (let i = 0; i < missing.length; i += 40) batches.push(missing.slice(i, i + 40))
+    let bad = 0
+    // 一次 6 批并发
+    for (let i = 0; i < batches.length; i += 6) {
+      const res = await Promise.all(batches.slice(i, i + 6).map((b) => translate(lang, b).then((got) => [b, got])))
+      for (const [b, got] of res)
+        b.forEach((k, j) => {
+          if (holes(k) === holes(got[j])) dict[k] = fixPlural(k, got[j])
+          else bad++
+        })
+    }
+    for (const k of extra) delete dict[k]
+    for (const k of Object.keys(dict)) dict[k] = fixPlural(k, dict[k])
+    fs.writeFileSync(file, JSON.stringify(Object.fromEntries(Object.keys(dict).sort().map((k) => [k, dict[k]])), null, 2) + '\n')
+    if (bad) console.log(`  ${bad} 条占位对不上，没收，再跑一次`)
   }
-  for (const k of extra) delete dict[k]
-  for (const k of Object.keys(dict)) dict[k] = fixPlural(k, dict[k])
-  fs.writeFileSync(file, JSON.stringify(Object.fromEntries(Object.keys(dict).sort().map((k) => [k, dict[k]])), null, 2) + '\n')
-  if (bad) console.log(`  ${bad} 条占位对不上，没收，再跑一次`)
 }
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main()

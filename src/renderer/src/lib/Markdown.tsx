@@ -4,8 +4,10 @@ import rehypeKatex from 'rehype-katex'
 import rehypeRaw from 'rehype-raw'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
+import { remarkCjkEmphasis } from './cjk-emphasis'
 
-const remark = [remarkGfm, remarkMath]
+// 中文标点挨着 ** 也能加粗（和画布笔记同一份规则，task-87ztb）
+const remark = [remarkGfm, remarkMath, remarkCjkEmphasis as never]
 // MinerU 的脚注会带 style="color:#6b7280"，去掉内联样式，颜色只走 token
 function stripStyles() {
   return (tree: unknown): void => {

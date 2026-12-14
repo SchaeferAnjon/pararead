@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { notePathFor } from '@cn/format'
 import type { Annotation, ExplainRecord, LabelStatus, ChatMessage, ChatMeta, Folder, Glance, Paper, ReadMode, ReadPosition, ReflowState, Tier, JobStatus, Ink, ChatBox } from '../shared/types'
 import { t } from '../shared/i18n'
 
@@ -348,7 +349,7 @@ export function rowToPaper(db: DB, r: PaperRow): Paper {
     scanned: !!r.scanned,
     engine: (r.engine as Paper['engine']) ?? null,
     readMs: r.read_ms,
-    cn: r.vault && r.vault_path ? { root: r.vault, path: r.vault_path, missing: !existsSync(join(r.vault, r.vault_path)) } : null
+    cn: r.vault && r.vault_path ? { root: r.vault, path: r.vault_path, missing: !existsSync(join(r.vault, r.vault_path)), note: existsSync(join(r.vault, notePathFor(r.vault_path))) } : null
   }
 }
 

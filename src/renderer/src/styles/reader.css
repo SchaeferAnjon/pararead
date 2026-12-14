@@ -17,9 +17,13 @@ body.resizing .reader { transition: none; }
 .bar-title { font-weight: 500; }
 .mid-body { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
 .center-note { padding: var(--sp-6); color: var(--text-2); }
+/* 库里的一篇找不到 PDF（task-h0ybb）：一句哪一份找不到 + 「重新选择…」 */
+.lost-pdf { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; overflow-wrap: anywhere; }
 .find { display: flex; align-items: center; gap: 2px; margin-left: 6px; }
-::highlight(find-hit) { background-color: var(--find-hit); }
-::highlight(find-cur) { background-color: var(--selection); text-decoration: underline 2px var(--accent); }
+/* 论文内搜索的命中只在搜索框开着时（FindBar 给 .mid-body 加 .finding）才有样式：全局的 ::highlight 规则让页面上每个元素都要多算一遍高亮样式，
+   PDF 文字层一页几千个字块，建一页、换一次倍数就多卡几百毫秒（2026-12-14 task-dhekd），所以高亮规则都限在用得到的那一块里 */
+.finding ::highlight(find-hit) { background-color: var(--find-hit); }
+.finding ::highlight(find-cur) { background-color: var(--selection); text-decoration: underline 2px var(--accent); }
 
 /* 显示设置 */
 .aa-pop { position: absolute; top: calc(var(--titlebar-h) + 4px); right: 12px; width: 352px; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
@@ -124,10 +128,10 @@ body.resizing .reader { transition: none; }
 .mk-method { --mk-bg: var(--mk-method-bg); --mk-fg: var(--mk-method-fg); }
 .mk-result { --mk-bg: var(--mk-result-bg); --mk-fg: var(--mk-result-fg); }
 .mk-novelty { --mk-bg: var(--mk-novelty-bg); --mk-fg: var(--mk-novelty-fg); }
-::highlight(ai-mark-objective) { background-color: var(--mk-objective-bg); }
-::highlight(ai-mark-method) { background-color: var(--mk-method-bg); }
-::highlight(ai-mark-result) { background-color: var(--mk-result-bg); }
-::highlight(ai-mark-novelty) { background-color: var(--mk-novelty-bg); }
+.reflow-scroller ::highlight(ai-mark-objective) { background-color: var(--mk-objective-bg); }
+.reflow-scroller ::highlight(ai-mark-method) { background-color: var(--mk-method-bg); }
+.reflow-scroller ::highlight(ai-mark-result) { background-color: var(--mk-result-bg); }
+.reflow-scroller ::highlight(ai-mark-novelty) { background-color: var(--mk-novelty-bg); }
 .terms { padding-bottom: 8px; }
 .term-item { display: flex; flex-direction: column; gap: 2px; width: calc(100% - 20px); margin: 0 10px; padding: 8px; border-bottom: 1px solid var(--stroke-soft); text-align: left; border-radius: var(--r-sm); }
 .term-item:hover:not(:disabled) { background: var(--fill-1); }
@@ -238,8 +242,7 @@ body.resizing .reader { transition: none; }
 [data-theme="dark"] .pdf-wrap.invert .textLayer { mix-blend-mode: screen; }
 [data-theme="dark"] .pdf-wrap.invert .textLayer ::selection { background: var(--selection-paper-inv); }
 .textLayer br::selection { background: transparent; }
-.textLayer .endOfContent { display: block; position: absolute; inset: 100% 0 0; z-index: 0; cursor: default; user-select: none; }
-.textLayer.selecting .endOfContent { top: 0; }
+/* 拖选经过空白处不跳的那个空白块（.endOfContent）样式写在 @cn/pdf-view selectGuard.ts 里 */
 
 /* 对照模式 */
 .reflow-scroller { flex: 1; overflow: auto; min-height: 0; position: relative; container-type: inline-size; }
@@ -356,42 +359,42 @@ body.resizing .reader { transition: none; }
 .hoverbar .hb.ai { color: var(--accent-text); font-weight: 500; }
 .hoverbar .hb.ai svg { color: var(--accent-text); }
 .blk.eq > .hoverbar { top: -30px; }
-/* 自定义高亮：四色高亮、带笔记的下划线、悬停、引文号、AI 重点 */
-::highlight(hl-yellow) { background-color: var(--hl-yellow); }
-::highlight(hl-green) { background-color: var(--hl-green); }
-::highlight(hl-blue) { background-color: var(--hl-blue); }
-::highlight(hl-red) { background-color: var(--hl-red); }
-::highlight(hl-orange) { background-color: var(--hl-orange); }
-::highlight(hl-purple) { background-color: var(--hl-purple); }
-::highlight(hl-pink) { background-color: var(--hl-pink); }
-::highlight(hl-gray) { background-color: var(--hl-gray); }
-::highlight(hl-note-yellow) { text-decoration: underline 2px var(--hl-yellow-dot); text-underline-offset: 3px; }
-::highlight(hl-note-green) { text-decoration: underline 2px var(--hl-green-dot); text-underline-offset: 3px; }
-::highlight(hl-note-blue) { text-decoration: underline 2px var(--hl-blue-dot); text-underline-offset: 3px; }
-::highlight(hl-note-red) { text-decoration: underline 2px var(--hl-red-dot); text-underline-offset: 3px; }
-::highlight(hl-note-orange) { text-decoration: underline 2px var(--hl-orange-dot); text-underline-offset: 3px; }
-::highlight(hl-note-purple) { text-decoration: underline 2px var(--hl-purple-dot); text-underline-offset: 3px; }
-::highlight(hl-note-pink) { text-decoration: underline 2px var(--hl-pink-dot); text-underline-offset: 3px; }
-::highlight(hl-note-gray) { text-decoration: underline 2px var(--hl-gray-dot); text-underline-offset: 3px; }
-::highlight(ul-yellow) { text-decoration: underline 2px var(--hl-yellow-dot); text-underline-offset: 3px; }
-::highlight(ul-green) { text-decoration: underline 2px var(--hl-green-dot); text-underline-offset: 3px; }
-::highlight(ul-blue) { text-decoration: underline 2px var(--hl-blue-dot); text-underline-offset: 3px; }
-::highlight(ul-red) { text-decoration: underline 2px var(--hl-red-dot); text-underline-offset: 3px; }
-::highlight(ul-orange) { text-decoration: underline 2px var(--hl-orange-dot); text-underline-offset: 3px; }
-::highlight(ul-purple) { text-decoration: underline 2px var(--hl-purple-dot); text-underline-offset: 3px; }
-::highlight(ul-pink) { text-decoration: underline 2px var(--hl-pink-dot); text-underline-offset: 3px; }
-::highlight(ul-gray) { text-decoration: underline 2px var(--hl-gray-dot); text-underline-offset: 3px; }
+/* 自定义高亮：四色高亮、带笔记的下划线、悬停、引文号、AI 重点。只在重排看法里（ReflowView 设的），不写成全局的，免得 PDF 文字层每个字块都多算一遍（见上面搜索那两条） */
+.reflow-scroller ::highlight(hl-yellow) { background-color: var(--hl-yellow); }
+.reflow-scroller ::highlight(hl-green) { background-color: var(--hl-green); }
+.reflow-scroller ::highlight(hl-blue) { background-color: var(--hl-blue); }
+.reflow-scroller ::highlight(hl-red) { background-color: var(--hl-red); }
+.reflow-scroller ::highlight(hl-orange) { background-color: var(--hl-orange); }
+.reflow-scroller ::highlight(hl-purple) { background-color: var(--hl-purple); }
+.reflow-scroller ::highlight(hl-pink) { background-color: var(--hl-pink); }
+.reflow-scroller ::highlight(hl-gray) { background-color: var(--hl-gray); }
+.reflow-scroller ::highlight(hl-note-yellow) { text-decoration: underline 2px var(--hl-yellow-dot); text-underline-offset: 3px; }
+.reflow-scroller ::highlight(hl-note-green) { text-decoration: underline 2px var(--hl-green-dot); text-underline-offset: 3px; }
+.reflow-scroller ::highlight(hl-note-blue) { text-decoration: underline 2px var(--hl-blue-dot); text-underline-offset: 3px; }
+.reflow-scroller ::highlight(hl-note-red) { text-decoration: underline 2px var(--hl-red-dot); text-underline-offset: 3px; }
+.reflow-scroller ::highlight(hl-note-orange) { text-decoration: underline 2px var(--hl-orange-dot); text-underline-offset: 3px; }
+.reflow-scroller ::highlight(hl-note-purple) { text-decoration: underline 2px var(--hl-purple-dot); text-underline-offset: 3px; }
+.reflow-scroller ::highlight(hl-note-pink) { text-decoration: underline 2px var(--hl-pink-dot); text-underline-offset: 3px; }
+.reflow-scroller ::highlight(hl-note-gray) { text-decoration: underline 2px var(--hl-gray-dot); text-underline-offset: 3px; }
+.reflow-scroller ::highlight(ul-yellow) { text-decoration: underline 2px var(--hl-yellow-dot); text-underline-offset: 3px; }
+.reflow-scroller ::highlight(ul-green) { text-decoration: underline 2px var(--hl-green-dot); text-underline-offset: 3px; }
+.reflow-scroller ::highlight(ul-blue) { text-decoration: underline 2px var(--hl-blue-dot); text-underline-offset: 3px; }
+.reflow-scroller ::highlight(ul-red) { text-decoration: underline 2px var(--hl-red-dot); text-underline-offset: 3px; }
+.reflow-scroller ::highlight(ul-orange) { text-decoration: underline 2px var(--hl-orange-dot); text-underline-offset: 3px; }
+.reflow-scroller ::highlight(ul-purple) { text-decoration: underline 2px var(--hl-purple-dot); text-underline-offset: 3px; }
+.reflow-scroller ::highlight(ul-pink) { text-decoration: underline 2px var(--hl-pink-dot); text-underline-offset: 3px; }
+.reflow-scroller ::highlight(ul-gray) { text-decoration: underline 2px var(--hl-gray-dot); text-underline-offset: 3px; }
 /* 标签：看不懂是蓝色波浪线，有质疑是红色波浪线（和高亮底色叠着） */
-::highlight(lb-confused) { text-decoration: underline wavy 1.5px var(--lb-confused); text-underline-offset: 4px; }
-::highlight(lb-doubt) { text-decoration: underline wavy 1.5px var(--lb-doubt); text-underline-offset: 4px; }
-::highlight(hl-hover) { background-color: var(--fill-3); }
-::highlight(cite) { color: var(--text-2); }
-::highlight(cite-on) { color: var(--accent-text); text-decoration: underline 1px currentColor; text-underline-offset: 3px; }
+.reflow-scroller ::highlight(lb-confused) { text-decoration: underline wavy 1.5px var(--lb-confused); text-underline-offset: 4px; }
+.reflow-scroller ::highlight(lb-doubt) { text-decoration: underline wavy 1.5px var(--lb-doubt); text-underline-offset: 4px; }
+.reflow-scroller ::highlight(hl-hover) { background-color: var(--fill-3); }
+.reflow-scroller ::highlight(cite) { color: var(--text-2); }
+.reflow-scroller ::highlight(cite-on) { color: var(--accent-text); text-decoration: underline 1px currentColor; text-underline-offset: 3px; }
 /* 术语：浅灰虚线，鼠标停上去看译名和解释 */
-::highlight(term) { text-decoration: underline dotted 1.5px var(--text-3); text-underline-offset: 4px; }
-::highlight(ai-mark) { background-color: var(--ai-mark); }
+.reflow-scroller ::highlight(term) { text-decoration: underline dotted 1.5px var(--text-3); text-underline-offset: 4px; }
+.reflow-scroller ::highlight(ai-mark) { background-color: var(--ai-mark); }
 /* 选中一边时，另一边对应的那一截：和选区同一个灰，告诉你「这两处是一回事」 */
-::highlight(sel-link) { background-color: var(--selection); }
+.reflow-scroller ::highlight(sel-link) { background-color: var(--selection); }
 .aitag { position: absolute; transform: translate(calc(-100% - 8px), .25em); display: inline-flex; align-items: center; height: 17px; padding: 0 5px; border-radius: var(--r-xs);
   background: var(--accent-soft); font: 500 11px/1 var(--font-sans); color: var(--accent-text); white-space: nowrap; pointer-events: none; box-shadow: inset 0 0 0 1px var(--stroke); }
 /* 正文边上的类别小标签跟着类别色；中文不小于 12 */
@@ -407,6 +410,21 @@ body.resizing .reader { transition: none; }
 .cp-abs { font-size: var(--fs); line-height: 1.6; margin-top: 8px; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .cp-ft { display: flex; gap: 6px; margin-top: 12px; align-items: center; flex-wrap: wrap; }
 .cp-ft a { text-decoration: none; }
+.cp-more { margin-left: auto; }
+.btn.done svg { color: var(--text); }
+/* PDF 看法的引用编号（2026-12-14 task-ewzem 方向 A）：淡淡一层纸面灰底，停上去深一档加 1.5 像素下划线；方框不接鼠标（不挡选字），悬停和点击由 PdfView 按坐标认 */
+.cite-layer { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+.pdf-cite { position: absolute; border-radius: 3px; background: var(--cite-paper); mix-blend-mode: multiply; }
+.pdf-cite.on { background: var(--cite-paper-hover); box-shadow: inset 0 -1.5px 0 var(--cite-paper-line); }
+.pdf-cite.back { animation: cite-back 1.6s var(--ease); }
+/* 转到的那一条亮一下：照文献库、重排看法的 land（淡灰底加 1.5 像素墨黑框淡掉），纸面上用纸的颜色 */
+.pdf-land { position: absolute; border-radius: var(--r-sm); mix-blend-mode: multiply; animation: land-paper 1.6s var(--ease) forwards; }
+@keyframes land-paper { 0%, 35% { background: var(--land-paper); box-shadow: inset 0 0 0 1.5px var(--land-ring); } 100% { background: transparent; box-shadow: inset 0 0 0 1.5px transparent; } }
+@keyframes cite-back { 0%, 35% { background: var(--land-paper); box-shadow: inset 0 0 0 1.5px var(--land-ring); } 100% { background: var(--cite-paper); } }
+[data-theme="dark"] .pdf-wrap.invert .pdf-cite, [data-theme="dark"] .pdf-wrap.invert .pdf-land { mix-blend-mode: screen; --cite-paper: var(--cite-paper-inv); --cite-paper-hover: var(--cite-paper-hover-inv); --land-paper: var(--cite-paper-inv); --land-ring: var(--land-ring-inv); --cite-paper-line: var(--pdf-link-line-on-inv); }
+.pdf-scroller.on-cite, .pdf-scroller.on-cite .textLayer span { cursor: pointer; }
+/* 编号上 PDF 自带的链接不再自己铺一层悬停底（编号已经深一档） */
+.page:has(.pdf-cite.on) .pdf-link:hover { background: none; }
 
 .reflow-status { margin: 30vh auto 0; max-width: 420px; display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); text-align: center; padding: 0 var(--sp-5); }
 .status-title { font-size: var(--fs-lg); font-weight: 600; display: flex; align-items: center; gap: var(--sp-2); }
@@ -509,14 +527,30 @@ body.resizing .reader { transition: none; }
 .pdf-link { position: absolute; pointer-events: auto; cursor: pointer; border-radius: 2px; }
 .pdf-link:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .box-mode .pdf-link, .ink-mode .pdf-link { pointer-events: none; }
+/* 网址（@cn/pdf-view links.css，2026-12-14 task-blobz）：深色反色的纸是暗底，淡下划线、淡底改成白的、滤色叠加；悬停提示照划线笔记的提示，长网址整条折行 */
+[data-theme="dark"] .pdf-wrap.invert .pdf-links { --pdf-link-blend: screen; --pdf-link-line: var(--pdf-link-line-inv); --pdf-link-hover: var(--pdf-link-hover-inv); --pdf-link-line-on: var(--pdf-link-line-on-inv); }
+.note-tip.url { display: block; max-width: min(480px, calc(100vw - 12px)); -webkit-line-clamp: unset; }
 
 /* 跳走以后回来：阅读区底部正中，滚动时一直在（原文模式在页码小条上面） */
 .back-dock { position: sticky; bottom: 18px; height: 0; display: flex; justify-content: center; z-index: 6; pointer-events: none; }
-.pdf-scroller .back-dock { bottom: 54px; }
+.pdf-wrap > .back-dock { position: absolute; left: 0; right: 0; bottom: 54px; }
 .back-pill { transform: translateY(-100%); pointer-events: auto; display: flex; align-items: center; gap: 2px; height: 36px; padding: 0 4px 0 3px; border-radius: var(--r-md); background: var(--bg-elevated); box-shadow: var(--shadow-pop); animation: pop-in-menu 120ms var(--ease); }
 .bp-go { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: var(--r-sm); font-size: var(--fs); color: var(--text); white-space: nowrap; }
 .bp-go:hover { background: var(--btn-bg-hover); }
 .bp-go .kbd { margin-left: 4px; }
+.bp-go .where { color: var(--text-2); }
+.bp-sep { width: 1px; height: 16px; background: var(--stroke); margin: 0 2px; }
+.bp-n { display: flex; align-items: center; gap: 3px; height: 30px; padding: 0 6px 0 8px; border-radius: var(--r-sm); font-size: var(--fs-sm); color: var(--text-2); }
+.bp-n:hover, .bp-n.on { background: var(--btn-bg-hover); }
+.bp-n b { font-weight: 500; color: var(--text); }
+/* 跳转记录菜单的一行：第几页（固定宽）加那一行的几个词 */
+.jm { display: flex; align-items: center; min-width: 0; }
+.jm-pg { flex: none; width: 52px; }
+.jm-q { color: var(--text-2); font-size: var(--fs-sm); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 250px; }
+.menu-item.hot .jm-q { color: inherit; opacity: .8; }
+/* 触控板两指往右扫：左边缘滑出圆形后退箭头，扫够了变实心（照 Chrome） */
+.swipe-back { position: fixed; width: 40px; height: 40px; border-radius: 50%; background: var(--bg-elevated); box-shadow: var(--shadow-pop); display: flex; align-items: center; justify-content: center; color: var(--text-2); z-index: 7; opacity: 0; transform: translateX(-60px); pointer-events: none; }
+.swipe-back.ready { color: var(--bg-elevated); background: var(--text); }
 
 /* 公式、图、表整块标记：用标记色的框框住（框比内容外扩一点，不压字）；悬停工具条最前面四个色点 */
 .blk.boxed { outline: 2px solid var(--box-c); outline-offset: 6px; border-radius: var(--r-md); }
@@ -593,14 +627,30 @@ body.resizing .reader { transition: none; }
 .btn.tr-prog .num { font-variant-numeric: tabular-nums; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 左右并排时这张卡只盖译页那一栏（原页照常能看）：两页居中、中间隔 16，译页从中线右边 8 起 */
 .tr-banner.on-tr { left: calc(50% + 8px); transform: none; width: min(720px, calc(50% - 48px)); }
-/* 对面那页划过的地方：左边距一道同色竖线，不铺底 */
+/* 对面那页划过的地方：贴着这段的左边一道同色竖线（沿着对上的句子，对不上的沿整段） */
 .pdf-across { position: absolute; width: 3px; border-radius: 2px; opacity: .9; }
 .pdf-across[data-color="yellow"] { background: var(--hl-yellow-dot); }
 .pdf-across[data-color="green"] { background: var(--hl-green-dot); }
 .pdf-across[data-color="blue"] { background: var(--hl-blue-dot); }
 .pdf-across[data-color="red"] { background: var(--hl-red-dot); }
+.pdf-across[data-color="orange"] { background: var(--hl-orange-dot); }
+.pdf-across[data-color="purple"] { background: var(--hl-purple-dot); }
+.pdf-across[data-color="pink"] { background: var(--hl-pink-dot); }
+.pdf-across[data-color="gray"] { background: var(--hl-gray-dot); }
 /* 对面正在框的同一块：虚线框 */
 .box-rect.mirror { border-style: dashed; background: none; }
 .tb-btn.tb-side { gap: 2px; }
 .tb-btn.tb-side .tb-side-k { color: var(--text-2); }
 .tb-btn.tb-side svg { color: var(--text-2); margin-left: 2px; }
+/* 对照里对面那页：划线对上的整句铺同色淡底色（2026-12-13 用户定，demo「PR译文按句标划线」）。浓度照「译文样式 › 高亮」的 15%，叠在字上（multiply）和划线一样 */
+.tr-sent { position: absolute; mix-blend-mode: multiply; border-radius: 2px; }
+.tr-sent[data-color="yellow"] { background: color-mix(in srgb, var(--hl-yellow-dot) 15%, transparent); }
+.tr-sent[data-color="green"] { background: color-mix(in srgb, var(--hl-green-dot) 15%, transparent); }
+.tr-sent[data-color="blue"] { background: color-mix(in srgb, var(--hl-blue-dot) 15%, transparent); }
+.tr-sent[data-color="red"] { background: color-mix(in srgb, var(--hl-red-dot) 15%, transparent); }
+.tr-sent[data-color="orange"] { background: color-mix(in srgb, var(--hl-orange-dot) 15%, transparent); }
+.tr-sent[data-color="purple"] { background: color-mix(in srgb, var(--hl-purple-dot) 15%, transparent); }
+.tr-sent[data-color="pink"] { background: color-mix(in srgb, var(--hl-pink-dot) 15%, transparent); }
+.tr-sent[data-color="gray"] { background: color-mix(in srgb, var(--hl-gray-dot) 15%, transparent); }
+/* 点了一边，另一边闪：和跳到一处划线时同一个 1.2 秒黑框淡出 */
+.tr-sent.flash, .pdf-across.flash { animation: landing-hl 1.2s var(--ease); }

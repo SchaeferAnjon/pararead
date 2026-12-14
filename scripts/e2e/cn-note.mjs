@@ -34,7 +34,7 @@ try {
   await ev(() => [...document.querySelectorAll('.mid-bar .mode-seg .seg-item')][0]?.click())
   await sleep(2500)
   const lines = await ev(() =>
-    [...document.querySelectorAll('.textLayer span')]
+    [...document.querySelectorAll('.textLayer span:not(.tf)')]
       .filter((s) => s.textContent.length > 40 && s.getBoundingClientRect().top > 150 && s.getBoundingClientRect().top < 760)
       .filter((s, i, a) => i === 0 || s.getBoundingClientRect().top - a[0].getBoundingClientRect().top > 120)
       .slice(0, 2)

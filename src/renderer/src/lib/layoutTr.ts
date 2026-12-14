@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type * as PdfJs from 'pdfjs-dist'
 import type { BabelInstallState, LayoutTrState } from '@shared/layoutTr'
+import type { TrPair } from '@shared/sentAlign'
 import { api } from '../api'
 import { openPdfData } from './pdf'
 
@@ -14,9 +15,10 @@ export function useBabelInstall(): BabelInstallState | null {
   return s
 }
 
-export function useLayoutTr(paperId: string, total: number): { state: LayoutTrState | null; docs: Record<string, PdfJs.PDFDocumentProxy> } {
+export function useLayoutTr(paperId: string, total: number): { state: LayoutTrState | null; docs: Record<string, PdfJs.PDFDocumentProxy>; pairs: TrPair[] } {
   const [state, setState] = useState<LayoutTrState | null>(null)
   const [docs, setDocs] = useState<Record<string, PdfJs.PDFDocumentProxy>>({})
+  const [pairs, setPairs] = useState<TrPair[]>([])
   const loading = useRef(new Set<string>())
   const opened = useRef<PdfJs.PDFDocumentProxy[]>([])
   useEffect(() => {
@@ -44,13 +46,23 @@ export function useLayoutTr(paperId: string, total: number): { state: LayoutTrSt
         .catch(() => loading.current.delete(f))
     }
   }, [paperId, state])
+  // 每段的英文和中文（按句铺底色用）：翻好的页有变化（多了、重翻了）就再拿一次
+  const done = state ? [...new Set(Object.values(state.pages).map((v) => v.file))].sort().join() : ''
+  useEffect(() => {
+    if (!done) return
+    let alive = true
+    void api.layoutTrPairs(paperId).then((p) => alive && setPairs(p))
+    return () => {
+      alive = false
+    }
+  }, [paperId, done])
   useEffect(
     () => () => {
       for (const d of opened.current) void d.loadingTask.destroy()
     },
     [paperId]
   )
-  return { state, docs }
+  return { state, docs, pairs }
 }
 
 /** 框选在对照里：从某一页（原页或译页）的画布上截框里那一块 */

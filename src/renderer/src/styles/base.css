@@ -1,6 +1,10 @@
 /* 通用控件：照会议字幕 ui-kit 和 design/unified-2026-10 原型，只用 tokens.css 的变量 */
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; overflow: hidden; }
+/* 跟窗口宽度变的样式用 @container app 判断，不用 @media (max-width)：实测窗口跨过媒体查询的宽度那一下，Chromium 给整页每个元素重算样式、重排字；
+   原文文字层按字对齐以后一页几千个小块，960 拉到 1400 卡一两秒，三栏动画停在半路（2026-12-14 task-7r4di）。
+   容器查询翻转只重算用到它的元素。#root 和窗口一样宽，判断结果和以前的媒体查询一样 */
+#root { container: app / inline-size; }
 /* 窗口是毛玻璃（vibrancy），各区自己画底色 */
 html, body { background: transparent; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: default; }
@@ -45,6 +49,8 @@ svg.lucide { flex: none; }
 .icon-btn.active { background: var(--fill-3); color: var(--text); }
 .icon-btn:disabled { color: var(--text-3); }
 .icon-btn.sm { width: 24px; height: 24px; }
+/* 别的软件的彩色 App 图标（画布笔记，CnIcon）：按钮、菜单里和 lucide 图标同一个大小，不跟着字色 */
+.app-ic { flex: none; display: block; -webkit-user-drag: none; }
 .text-btn { font-size: var(--fs); color: var(--accent-text); padding: 0 var(--sp-1); height: 24px; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--stroke-strong); }
 .text-btn:disabled { color: var(--text-3); text-decoration: none; }
 .kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: var(--r-xs);
@@ -139,6 +145,7 @@ svg.lucide { flex: none; }
 .menu-item:disabled { color: var(--text-3); }
 .menu-item:disabled svg { color: var(--text-3); }
 .menu-sep { height: 1px; background: var(--stroke); margin: 4px 6px; }
+.menu-title { padding: 6px 8px 4px; font-size: var(--fs); font-weight: 600; color: var(--text); }
 .menu-sec { padding: 6px 8px 2px; font-size: var(--fs-sm); font-weight: 500; color: var(--text-2); display: flex; align-items: baseline; gap: 12px; }
 .menu-sec .r { margin-left: auto; font-weight: 400; color: var(--text-3); }
 /* 两行的菜单项（思考强度）：名字一行，下面一句说明，菜单放宽、说明能折行 */

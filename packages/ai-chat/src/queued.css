@@ -39,3 +39,7 @@
 .ai-queue-undo:hover {
   background: var(--fill, var(--fill-1));
 }
+/* 「立即发送」「撤销」两颗挨着（原型 3.5） */
+.ai-queue-row .ai-queue-undo + .ai-queue-undo {
+  margin-left: -2px;
+}

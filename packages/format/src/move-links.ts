@@ -3,7 +3,7 @@
  * 只看路径，不改别的字；指的东西没挪、这篇自己也没挪的链接一个字不动（打开再保存文件不变）。
  */
 import { relativeLink, resolveLink } from './blocks'
-import { mdDest, mdLinks, unescapeDest } from './note-link'
+import { findLinked, findLinkedByPath, mdDest, mdLinks, unescapeDest, wikiTargetOf } from './note-link'
 import { pickEmbed } from './wiki-label'
 
 /** 库里的旧路径 → 新路径；不受影响的返回 null */
@@ -78,5 +78,38 @@ export function renameFileLinks(text: string, notePath: string, from: string, to
     const t = inner.trim()
     if (t === to || pickEmbed(files, notePath, t) !== from) return all
     return `[[${t.slice(0, t.lastIndexOf('/') + 1)}${toName}`
+  })
+}
+
+const safeDecode = (s: string) => {
+  try {
+    return decodeURIComponent(s)
+  } catch {
+    return s
+  }
+}
+
+/**
+ * 挪了文件以后，只写名字或后几截路径的双链和嵌入（[[讲解.html]]、![[图.png]]、[[study project 2/讲解]]）还指着原来那一个。
+ * 照 findLinked 的找法：挪之前认出指的是谁（before、oldNote），挪之后照样认得出它（挪了的换成新路径）就一个字不动；
+ * 认不出了（写的那几截路径对不上了、同名的另一个离这篇更近了）改成新位置上认得出的写法（wikiTargetOf），| 后面的别名、宽度和 # 后面的照留。
+ * 照写着的路径就认得出的（[[课程/ecp/第一讲]]，remapLinks 已经改好的）不动。
+ * oldNote / newNote：这篇挪之前 / 之后的路径（没挪就一样）；before / after：挪之前 / 之后库里的文件；map：挪了的旧路径 → 新路径
+ */
+export function followWikiLinks(text: string, oldNote: string, newNote: string, before: readonly string[], after: readonly string[], map: PathMap): string {
+  if (!text.includes('[[')) return text
+  const have = new Set(after)
+  return text.replace(/\[\[([^\]|#^\n]+)(?=[\]|#^])/g, (all, inner: string) => {
+    const t = inner.trim()
+    if (!t || findLinkedByPath(after, newNote, t)) return all
+    const was = findLinked(before, oldNote, t)
+    if (!was) return all
+    const want = map(was) ?? was
+    if (!have.has(want)) return all
+    // 写了几截路径的（[[study project 2/讲解.html]]）那几截要还对得上：对不上了即使按名字还找得到也改
+    const tail = t.includes('/') ? safeDecode(t).toLowerCase() : ''
+    const fits = !tail || [want, want.replace(/\.md$/i, '')].some((w) => w.toLowerCase() === tail || w.toLowerCase().endsWith('/' + tail))
+    if (fits && findLinked(after, newNote, t) === want) return all
+    return `[[${wikiTargetOf(want, after, newNote)}`
   })
 }

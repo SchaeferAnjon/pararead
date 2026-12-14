@@ -387,9 +387,9 @@ export interface CbButton {
 
 /**
  * 收不收改动（梦游、AI整理、对比标签、日历、画布今日都用这一套）：左边「看改动」或别的（跟 AI 说），中间空着，右边「不要 · 收下」。
- * 「看改动」「不要」无边框；「收下」在最右、胶囊，这一屏只有它一颗时实心（solid，--solid），中间已有实心的那处给描边。28 高。
+ * 「看改动」「不要」无边框（只是提醒、只有一颗「确认」的不给 reject）；「收下」在最右、胶囊，这一屏只有它一颗时实心（solid，--solid），中间已有实心的那处给描边。28 高。
  */
-export function ChangeBar(p: { view?: CbButton; lead?: readonly CbButton[]; reject: CbButton; accept: CbButton; solid?: boolean; logo?: ReactNode; className?: string; testId?: string }) {
+export function ChangeBar(p: { view?: CbButton; lead?: readonly CbButton[]; reject?: CbButton; accept: CbButton; solid?: boolean; logo?: ReactNode; className?: string; testId?: string }) {
   const lead = [...(p.view ? [{ ...p.view, icon: p.view.icon ?? 'git-compare' }] : []), ...(p.lead ?? [])]
   const b = (x: CbButton, cls: string, act: string, fallback?: IconName) => (
     <button key={act} type="button" className={'cn-cb-btn ' + cls} data-act={act} aria-disabled={x.disabled || undefined} data-tip={x.tip} data-side="above" onClick={x.disabled ? undefined : x.onClick}>
@@ -402,7 +402,7 @@ export function ChangeBar(p: { view?: CbButton; lead?: readonly CbButton[]; reje
       {/* 看改动无边框（款式页「收不收改动」那一行：虚线 = btn-ghost）；别的放左边的（跟 AI 说）描边 */}
       {lead.map((x, i) => (i === 0 && p.view ? b(x, 'ghost', 'view') : b(x, 'out', `lead${i}`)))}
       <span className="cn-cb-sp" />
-      {b(p.reject, 'ghost', 'reject', 'close')}
+      {p.reject && b(p.reject, 'ghost', 'reject', 'close')}
       {b(p.accept, p.solid ? 'solid' : 'out', 'accept', 'check')}
     </div>
   )

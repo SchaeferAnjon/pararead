@@ -15,6 +15,7 @@ import type { Material } from './materials'
 import { MentionText } from './mention'
 import type { Mention } from './mentions'
 import { StepRow } from './steps'
+import { type Mid, withMids } from './mid'
 import { AnswerHead, RememberedLine } from './used'
 import './turns.css'
 
@@ -99,6 +100,8 @@ export interface AnswerTurnProps {
   /** 谁答的那一家的标志（不给按 by 的名字认画布笔记那十家） */
   logo?: ReactNode
   steps?: readonly StepView[]
+  /** AI 干活时立即发送的那几句，插在步骤中间（task-irkps） */
+  mids?: readonly Mid[]
   /** 还没出字时那一行（「正在想…」）；不给不画 */
   thinking?: string | null
   /** 正文（Markdown 原文） */
@@ -128,7 +131,7 @@ export function AnswerTurn(p: AnswerTurnProps) {
   return (
     <div className="am" data-testid={p.testId} data-msg={p.msg} data-src={p.src} onContextMenu={p.onContextMenu}>
       <AnswerHead {...(h ?? {})} {...(p.logo ? { logo: p.logo } : {})} used={p.used ?? null} {...(p.onUsed ? { onUsed: p.onUsed } : {})} />
-      {p.steps?.map((s) => (
+      {withMids(p.steps, p.mids, (s) => (
         <StepRow key={s.id} s={s} />
       ))}
       {p.thinking && <div className="thinking">{p.thinking}</div>}

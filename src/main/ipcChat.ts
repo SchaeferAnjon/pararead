@@ -129,6 +129,7 @@ export function registerChat(c: Ctx): { stop(reqId: string): boolean; dispose():
     changed()
   })
   ipcMain.handle('chat:ask', (e, reqId: string, paperId: string, req: ChatAskReq) => chat.ask(e.sender, reqId, paperId, req))
+  ipcMain.handle('chat:interject', (_e, reqId: unknown, mid: unknown) => typeof reqId === 'string' && chat.interject(reqId, mid as { id: string; text: string; mats?: unknown }))
   ipcMain.handle('chat:paste', (_e, bytes: Uint8Array, mime: string) => chat.savePaste(bytes, mime))
   // 底行「+」：系统选图框，选的图拷进 pasted/（测试模式下框不弹，见 testMode.ts）
   ipcMain.handle('chat:pickImages', async (_e, room: number) => {

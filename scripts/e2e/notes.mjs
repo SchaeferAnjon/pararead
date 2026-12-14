@@ -81,7 +81,7 @@ try {
   // 6. 原文（PDF）模式里划线
   await ev(() => [...document.querySelectorAll('.mid-bar .mode-seg .seg-item')][0]?.click())
   await sleep(2500)
-  const line = await ev(() => { const sp = [...document.querySelectorAll('.textLayer span')].find((s) => s.textContent.length > 40 && s.getBoundingClientRect().top > 150 && s.getBoundingClientRect().top < 700); const q = sp.getBoundingClientRect(); return { x: q.x, y: q.y, w: q.width, h: q.height } })
+  const line = await ev(() => { const sp = [...document.querySelectorAll('.textLayer span:not(.tf)')].find((s) => s.textContent.length > 40 && s.getBoundingClientRect().top > 150 && s.getBoundingClientRect().top < 700); const q = sp.getBoundingClientRect(); return { x: q.x, y: q.y, w: q.width, h: q.height } })
   await win.mouse.move(line.x + 4, line.y + line.h / 2)
   await win.mouse.down()
   await win.mouse.move(line.x + Math.min(240, line.w - 6), line.y + line.h / 2, { steps: 8 })

@@ -1,3 +1,5 @@
+import { findCites, surnameCiteRe } from './refs'
+
 // 综述对比表（学术 AI 的一种会话）：几篇论文一行一篇，列是问题、方法、结果、局限和你的批注；
 // 另外两种看法是论文之间的「关系」和同一种数字的「指标」。这里是不碰 AI、不碰数据库的部分，能单测：
 // 原文句子在哪一页、一篇论文在哪些句子里提到另一篇、关系图怎么排。
@@ -154,22 +156,9 @@ export function splitSentences(text: string): string[] {
     .filter((s) => s.length >= 20)
 }
 
-/** 句子里的数字引用 [3]、[1, 4]、[5]–[7]、[2-4] 展开成编号 */
+/** 句子里的数字引用 [3]、[1, 4]、[5]–[7]、[2-4] 展开成编号（认法和正文标引用号同一份：refs.ts 的 findCites） */
 export function citeNums(s: string): number[] {
-  const out = new Set<number>()
-  const re = /\[(\d+(?:\s*[-–,]\s*\d+)*)\](?:\s*[-–]\s*\[(\d+)\])?/g
-  for (let m = re.exec(s); m; m = re.exec(s)) {
-    for (const part of m[1].split(',')) {
-      const [a, b] = part.split(/[-–]/).map((x) => Number(x.trim()))
-      if (b && b >= a && b - a < 50) for (let k = a; k <= b; k++) out.add(k)
-      else out.add(a)
-    }
-    if (m[2]) {
-      const last = Number(m[1].split(/[-–,]/).pop())
-      for (let k = last; k <= Number(m[2]) && k - last < 50; k++) out.add(k)
-    }
-  }
-  return [...out]
+  return [...new Set(findCites(s).flatMap((c) => c.ns.map(Number)))]
 }
 
 /** 参考文献表从哪里开始（整篇拼起来的下标）：最后一个 References 标题 */
@@ -224,7 +213,9 @@ export function mentions(pages: string[], b: { title: string; authors: string[] 
   const marks = titleMarks(b.title)
   const hits: { page: number; text: string; score: number; at: number }[] = []
   const seen = new Set<string>()
-  const nameRe = surname.replace(/[^A-Za-z-]/g, '').length >= 3 ? new RegExp(`\\b${surname.replace(/[^A-Za-z-]/g, '')}\\s+et\\s+al`, 'i') : null
+  // 「Koelstra et al.」「Koelstra and Patras」：和正文认作者-年份引用同一个说法（refs.ts 的 surnameCiteRe）
+  const name = surname.replace(/[^\p{L}'’-]/gu, '')
+  const nameRe = name.length >= 3 ? new RegExp(surnameCiteRe([name]).source.replace(/\)\?$/, ')'), 'iu') : null
   let offset = 0
   for (let i = 0; i < pages.length; i++) {
     if (start >= 0 && offset >= start) break

@@ -838,6 +838,15 @@ export function cellSpans(s: string): { from: number; to: number }[] {
   return out
 }
 
+/**
+ * 表格一格里的换行：md 表格一格只能写一行，换行写成 <br>（<br/>、<br />、大写也认；GitHub、Obsidian 和备忘录导入都这样写）。
+ * 文档里的表格、AI 回答和白板卡里的表格、导出 PDF 都在这里断开画成几行，文件里照原样留着 <br>（task-oc3qr）
+ */
+export const CELL_BR = /<br\s*\/?>/gi
+
+/** 一格里的字按 <br> 断成几行 */
+export const cellLines = (cell: string): string[] => cell.split(CELL_BR)
+
 /** 一格里写的字：竖线转义、换行换成空格 */
 export const tableCellText = (v: string) => v.replace(/\r?\n/g, ' ').replace(/(?<!\\)\|/g, '\\|').trim()
 

@@ -2,7 +2,7 @@
 // 文案走 ParaRead 的九种语言 t()（组件里写 {name}，这里按名字填）；图标照 ICON_NAMES 对到 lucide；样子用 ParaRead 自己的 tokens.css；
 // 引擎、全能开关、贴图、拷贝走 window.api。贴的图存在主进程的数据目录 pasted/ 里，界面上按名字记一份 data URL（没有自定义协议）。
 import { renderToStaticMarkup } from 'react-dom/server'
-import { History, Book, CircleCheck, CircleUser, Folder, ArrowDown, ArrowLeftRight, ArrowUp, Bookmark, Check, ChevronDown, ChevronRight, CircleAlert, CircleHelp, CircleSlash, Copy, Cpu, Ellipsis, Eye, FileCode, FileDown, FileText, FileType, GitCompare, Globe, Image as ImageIcon, LayoutDashboard, Lightbulb, LoaderCircle, MessageSquare, MessagesSquare, Pencil, Play, Plus, Quote, RefreshCw, Reply, Settings, Sparkles, Square, SquareTerminal, StickyNote, Trash2, Undo2, X, type LucideIcon } from 'lucide-react'
+import { History, Book, CircleCheck, CircleUser, Folder, ArrowDown, ArrowLeftRight, ArrowUp, Bookmark, Check, ChevronDown, ChevronRight, CircleAlert, CircleHelp, CircleSlash, Copy, Cpu, Ellipsis, Eye, FileCode, FileDown, FileText, FileType, GitCompare, Globe, Image as ImageIcon, Info, CornerDownLeft, LayoutDashboard, Lightbulb, LoaderCircle, MessageSquare, MessagesSquare, Pencil, Play, Plus, Quote, RefreshCw, Reply, Settings, Sparkles, Square, SquareTerminal, StickyNote, Trash2, Undo2, X, type LucideIcon } from 'lucide-react'
 import { setAiChatHost } from '@cn/ai-chat/context'
 import type { AiErrorView, ChatHost, UiHost } from '@cn/ai-chat/host'
 import { splitFollowups } from '@shared/followups'
@@ -47,6 +47,9 @@ const ICONS: Record<string, LucideIcon> = {
   'file-pdf': FileType,
   globe: Globe,
   history: History,
+  // 立即发送（@cn/ai-chat composer.tsx 的 RunBar、mid.tsx）
+  info: Info,
+  insert: CornerDownLeft,
   'file-code': FileCode,
   loading: LoaderCircle,
   note: StickyNote,

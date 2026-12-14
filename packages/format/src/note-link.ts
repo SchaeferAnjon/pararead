@@ -274,12 +274,11 @@ function tableOf(files: readonly string[]) {
 }
 
 /**
- * 写着的链接目标 → 库里的文件（相对库根，/ 分隔）；找不到是 null。
- * files：库里的文件；notePath：写着这个链接的那篇（AI 回答没有，给空串 = 库根）；written：链接目标（# 后面的已经去掉，%xx 编码过的也行）。
- * ties：同名几篇离得一样近（同样近、路径一样长）时 'first' 照字母挑第一篇（嵌图），'none' 不猜（引用：找不到时有「搜索」）
+ * findLinked 的头两步：照写着的路径认（1 相对这篇所在的文件夹，2 相对库根；大小写不一样也认），不按文件名在全库找。
+ * 挪文件时用它分开「照路径就认得出」的链接和「只写了名字、靠全库找」的链接（move-links.ts 的 followWikiLinks）
  */
-export function findLinked(files: readonly string[], notePath: string, written: string, o: { ties?: 'first' | 'none' } = {}): string | null {
-  const { have, lower, byName } = tableOf(files)
+export function findLinkedByPath(files: readonly string[], notePath: string, written: string): string | null {
+  const { have, lower } = tableOf(files)
   const raw = written.trim().replace(/^\.\//, '')
   if (!raw || /^[a-z][a-z0-9+.-]*:/i.test(raw)) return null
   const variants = [...new Set([raw, decode(raw)])]
@@ -289,7 +288,6 @@ export function findLinked(files: readonly string[], notePath: string, written: 
     tries.push(p)
     if (!hasExt(p)) tries.push(p + '.md')
   }
-  // 1 相对这篇所在的文件夹；2 相对库根
   // 「/」开头的是从库根写的（Obsidian 也这样认），不按这篇的文件夹认
   for (const v of variants) if (notePath && !raw.startsWith('/')) add(join(notePath, v))
   for (const v of variants) add(join('_', v))
@@ -298,6 +296,20 @@ export function findLinked(files: readonly string[], notePath: string, written: 
     const ci = lower.get(p.toLowerCase())
     if (ci) return ci
   }
+  return null
+}
+
+/**
+ * 写着的链接目标 → 库里的文件（相对库根，/ 分隔）；找不到是 null。
+ * files：库里的文件；notePath：写着这个链接的那篇（AI 回答没有，给空串 = 库根）；written：链接目标（# 后面的已经去掉，%xx 编码过的也行）。
+ * ties：同名几篇离得一样近（同样近、路径一样长）时 'first' 照字母挑第一篇（嵌图），'none' 不猜（引用：找不到时有「搜索」）
+ */
+export function findLinked(files: readonly string[], notePath: string, written: string, o: { ties?: 'first' | 'none' } = {}): string | null {
+  const { byName } = tableOf(files)
+  const raw = written.trim().replace(/^\.\//, '')
+  if (!raw || /^[a-z][a-z0-9+.-]*:/i.test(raw)) return null
+  const at = findLinkedByPath(files, notePath, raw)
+  if (at) return at
   // 3 按文件名在全库找；写了几截路径（剪藏/视频/x.md）的先挑后几截对得上的。「/」开头的不找（多半是这台机器上库外的绝对路径）
   if (raw.startsWith('/')) return null
   const want = decode(raw).replace(/^(?:\.\.?\/)+/, '').toLowerCase()

@@ -87,7 +87,7 @@ export function annotationSection(pdf: string, a: Annotation, name?: string): As
   return withDerived(s)
 }
 
-/** 对照、译文看法里框了一块问的：截图放进库里的哪个路径（原文那张不加后缀，译文那张加 .zh，同一个附件文件夹） */
+/** 框了一块问的：截图放进库里的哪个路径（原文那张不加后缀，译文那张加 .zh，同一个附件文件夹） */
 export function boxCropPaths(pdf: string, m: Pick<ChatMessage, 'id' | 'box'>): { src?: string; tr?: string } {
   const b = m.box
   if (!b) return {}
@@ -97,11 +97,13 @@ export function boxCropPaths(pdf: string, m: Pick<ChatMessage, 'id' | 'box'>): {
 
 /**
  * 一篇论文的 AI 问答 → 几段：带着摘录问的一问开一段（页码按摘录在原文里找，pageOf 找不到时记第 1 页），
- * 在对照、译文看法里框了一块问的也开一段：页码、框照原 PDF（两边版面一样），截图照截的那边（译文的图注「我框的 · 译文」，两边都带时原文在前），
+ * 框了一块问的（原文、对照、译文看法）也开一段：页码、框照原 PDF（两边版面一样），截图照截的那边（译文的图注「我框的 · 译文」，两边都带时原文在前），
  * 后面没带摘录的接着问并进同一段；第一次带摘录之前问的（问整篇）也是一段。出错没回答的那一问不写。
  * 小结是第一个回答的第一句（画布笔记是让 AI 另写一句；ParaRead 这一步不为它再问一次 AI）。
+ * cropOk：这张截图已经在库里了（主进程 writeBoxCrops 先写图、写成的才算）。没写成的不写图的链接，框和页码照写，
+ * 画布笔记打开时照框补图（task-up6cz：0.2.7 只写了链接、从没写图，笔记里「图片打不开：我框的」）。
  */
-export function chatSections(pdf: string, msgs: ChatMessage[], pageOf: (quote: string) => number | null): AskSection[] {
+export function chatSections(pdf: string, msgs: ChatMessage[], pageOf: (quote: string) => number | null, cropOk: (path: string) => boolean): AskSection[] {
   const out: AskSection[] = []
   let cur: AskSection | null = null
   for (let i = 0; i < msgs.length; i++) {
@@ -118,9 +120,11 @@ export function chatSections(pdf: string, msgs: ChatMessage[], pageOf: (quote: s
       if (m.box) {
         cur.rect = m.box.rect.map((n) => Math.round(n * 1000) / 1000) as Rect
         const p = boxCropPaths(pdf, m)
-        if (p.src) cur.crop = p.src
-        if (p.tr && p.src) cur.cropTr = p.tr
-        else if (p.tr) ((cur.crop = p.tr), (cur.cropSide = 'tr'))
+        const src = p.src && cropOk(p.src) ? p.src : undefined
+        const tr = p.tr && cropOk(p.tr) ? p.tr : undefined
+        if (src) cur.crop = src
+        if (tr && src) cur.cropTr = tr
+        else if (tr) ((cur.crop = tr), (cur.cropSide = 'tr'))
       }
       out.push(cur)
     }

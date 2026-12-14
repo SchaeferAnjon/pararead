@@ -6,9 +6,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { WebContents } from 'electron'
-import type { AgentBook, Engine, EngineImage, EngineLater, EngineStep } from '@cn/ai-engines'
+import { type AgentBook, createInbox, type Engine, type EngineImage, type EngineLater, type EngineStep, type HostInbox } from '@cn/ai-engines'
 import { checkMaterials, imageNames, type Material, PASTED_NAME, withMaterials } from '@cn/ai-chat/materials'
-import { type ApiId, BG_AGENT_RULE, canSeeImages, type EngineId, fitPick, pickLabel, type ModelOption } from '@cn/ai-engines/shared'
+import { type ApiId, BG_AGENT_RULE, canInterject, canInterjectImages, canSeeImages, type EngineId, fitPick, pickLabel, type ModelOption } from '@cn/ai-engines/shared'
 import { asksFormula, formulaImagesNote, formulaList, type MdFormulaImage, pickFormulaImages } from '@cn/format'
 import { t } from '../shared/i18n'
 import { providerOf } from '../shared/providers'
@@ -66,6 +66,8 @@ export function makeChatAi(c: Ctx, deps: ChatAiDeps) {
   const { db, library, settings } = c
   const pastedDir = join(c.dataDir, 'pasted')
   const asking = new Map<string, AbortController>()
+  /** 正在答的那几问的收件箱（AI 干活时立即发送，task-irkps）：reqId →；放进去时记下这一句在第几步后面 */
+  const inboxes = new Map<string, { inbox: HostInbox; engine: string; add(id: string, text: string, mats?: Material[]): void }>()
   const formulas = makeFormulas({ library, ai: c.ai, log: c.log })
 
   /** 问之前把这篇的公式图转成 LaTeX（一篇一次）；转不成的那几张返回来，带图给 AI。转的时候出错不挡这一问 */
@@ -288,7 +290,34 @@ export function makeChatAi(c: Ctx, deps: ChatAiDeps) {
     const models = deps.models(id)
     const pick = fitPick(id as EngineId, models, { ...(req.pick.model ? { model: req.pick.model } : {}), ...(req.pick.effort ? { effort: req.pick.effort } : {}) })
     const label = pickLabel(pick, models) + (unseen.length > fImgs.length ? ` · ${t('{0} 个公式没看到原图', unseen.length - fImgs.length)}` : '')
-    const meta = (): ChatMeta => ({ pick: { engine: id, ...(pick.model ? { model: pick.model } : {}), ...(pick.effort ? { effort: pick.effort } : {}) }, label, ...(steps.length ? { steps: [...steps] } : {}) })
+    // 立即发送（task-irkps，和画布笔记同一套）：能插的这几家（全能模式才有步骤）给收件箱；读到了改「第 N 步后」，跟着这条回答存下来
+    const mids: NonNullable<ChatMeta['mids']> = []
+    const inbox = canInterject(id as EngineId, { tools: !!s.omni })
+      ? createInbox((mid) => {
+          const m = mids.find((x) => x.id === mid)
+          if (m && !m.seen) Object.assign(m, { seen: true, after: steps.length })
+          send(wc, { reqId, mids: mids.map((x) => ({ ...x })) })
+        })
+      : null
+    if (inbox)
+      inboxes.set(reqId, {
+        inbox,
+        engine: id,
+        add: (mid, said, mats) => {
+          mids.push({ id: mid, text: said, after: steps.length, seen: false, ...(mats?.length ? { mats } : {}) })
+          send(wc, { reqId, mids: mids.map((x) => ({ ...x })) })
+        }
+      })
+    /** 这一问结束：没交出去的退回界面排队，交出去了没回报读到的算读到了 */
+    const closeInbox = () => {
+      if (!inbox) return
+      inboxes.delete(reqId)
+      const left = new Set(inbox.close().map((x) => x.id))
+      const back = mids.filter((x) => left.has(x.id))
+      mids.splice(0, mids.length, ...mids.filter((x) => !left.has(x.id)).map((x) => (x.seen ? x : { ...x, seen: true, after: Math.max(x.after, steps.length) })))
+      if (back.length) send(wc, { reqId, back: back.map((x) => ({ text: x.text, mats: x.mats ?? [] })) })
+    }
+    const meta = (): ChatMeta => ({ pick: { engine: id, ...(pick.model ? { model: pick.model } : {}), ...(pick.effort ? { effort: pick.effort } : {}) }, label, ...(steps.length ? { steps: [...steps] } : {}), ...(mids.length ? { mids: mids.map((x) => ({ ...x })) } : {}) })
     try {
       const r = await deps.engine(id).run({
         prompt,
@@ -302,6 +331,7 @@ export function makeChatAi(c: Ctx, deps: ChatAiDeps) {
         keepSession: true,
         omni: s.omni,
         later: laterFor(wc, paperId, id, () => label),
+        ...(inbox ? { inbox } : {}),
         signal: ac.signal,
         onStep: (st) => {
           const i = steps.findIndex((x) => x.id === st.id)
@@ -315,6 +345,7 @@ export function makeChatAi(c: Ctx, deps: ChatAiDeps) {
         }
       })
       if (r.session) setChatSession(db, paperId, id, r.session, needFull || !!was?.fullIn)
+      closeInbox()
       addChat(db, { id: newId(), paperId, role: 'assistant', content: (r.text || text).replace(/\n{3,}/g, '\n\n'), quote: null, image: null, createdAt: Date.now(), meta: meta() })
       c.cn.chatChanged(paperId)
       send(wc, { reqId, done: true })
@@ -323,6 +354,7 @@ export function makeChatAi(c: Ctx, deps: ChatAiDeps) {
       const msg = err.name === 'AbortError' || ac.signal.aborted ? t('停下了') : String(err.message ?? e)
       // 没答完也记会话号：说「接着做」时接着它聊
       if (err.session) setChatSession(db, paperId, id, err.session, needFull || !!was?.fullIn)
+      closeInbox()
       addChat(db, { id: newId(), paperId, role: 'assistant', content: text, quote: null, image: null, createdAt: Date.now(), meta: { ...meta(), error: msg } })
       c.log(`AI 问答失败 ${reqId}（${id}）：${msg}`)
       send(wc, { reqId, error: msg })
@@ -365,6 +397,20 @@ export function makeChatAi(c: Ctx, deps: ChatAiDeps) {
 
   return {
     ask,
+    /** AI 干活时立即发送（task-irkps）：交给 reqId 那一问；那一问结束了、这家只能排队回 false（界面照旧排队） */
+    interject: (reqId: string, mid: { id: string; text: string; mats?: unknown }): boolean => {
+      const h = inboxes.get(reqId)
+      if (!h || typeof mid?.id !== 'string' || typeof mid.text !== 'string' || mid.text.length > 20_000) return false
+      // 带的引用、图（task-irkps 第二轮，⌘L 带进来的那段）：引用写成 ①② 后面列出每块；图只给能收图的那家，别家回 false 照旧排队
+      const mats = mid.mats === undefined ? undefined : checkMaterials(mid.mats)
+      if (!mid.text.trim() && !mats?.length) return false
+      const names = imageNames(mats)
+      if (names.length && !canInterjectImages(h.engine as EngineId, { tools: true })) return false
+      const images = names.length ? imagesOf(names) : []
+      // 先记下（在第几步后面），再交给引擎：Claude Code 收件箱一来就写进去，读到的回报可能紧跟着来
+      h.add(mid.id, mid.text, mats)
+      return h.inbox.push({ id: mid.id, text: mats?.length ? withMaterials(mid.text, mats) : mid.text, ...(images.length ? { images } : {}) })
+    },
     stop: (reqId: string): boolean => {
       const a = asking.get(reqId)
       a?.abort()

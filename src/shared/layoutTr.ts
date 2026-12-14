@@ -2,8 +2,11 @@
 // BabelDOC 是单独的程序（AGPL-3.0），ParaRead 只经命令行参数、文件和本机端口跟它打交道，不引它的代码（main/babeldoc.ts）。
 import { t } from './i18n'
 
-/** 锁死的 BabelDOC 版本：设计页 51 在这台 Mac 上真跑过；升级前要重测出的 PDF 和命令行参数 */
-export const BABELDOC_VERSION = '0.7.1'
+/**
+ * 锁死的 BabelDOC 版本：升级前要重测出的 PDF 和命令行参数。0.7.1 → 0.8.2（2026-12-13）：译文和原文一样的段 0.8 起整段留原文的字和位置，
+ * 作者行（trFix.ts 回原样）才不会被重排得名字粘在一起、ORCID 图标压字；装过旧版本的启动时自己换（babeldocInstall.ts）
+ */
+export const BABELDOC_VERSION = '0.8.2'
 /** 组件装好后大约多大（Python 环境和依赖约 600 MB，版面模型和字体约 337 MB） */
 export const BABELDOC_MB = 950
 
@@ -143,11 +146,22 @@ export function untranslatedReason(src: string, out: string): string | null {
   return share !== null && share >= SAME_RUNS ? `${Math.round(share * 100)}% 的原文原样留着` : null
 }
 
+// 模型的档位标记（<thinking_mode>、</reasoning_effort>…）；印到页上以后字之间可能多出空格，先去掉空白再认
+const TAG = /<\/?[a-z_]*(?:thinking|effort|reasoning|budget)[a-z_]*>/i
+/**
+ * 译页上印着模型漏出的档位标记（2026-12-14 用户的译页表格里「却<thinking_mode>auto</thinking_mode>」，task-c3zc8），原页上没有：
+ * 这一页算没翻好（新翻的不进缓存、不用缓存再翻；以前翻好的打开时自动重新翻译）
+ */
+export function printedLeak(src: string, out: string): boolean {
+  const flat = (s: string): string => s.replace(/\s+/g, '')
+  return TAG.test(flat(out)) && !TAG.test(flat(src))
+}
+
 /**
  * 翻译出错归哪一类（2026-11-25「翻译不稳定、老出错」）：决定等多久再试、要不要停下整篇、给用户说哪句人话。
  * status 是翻译服务回的 HTTP 状态码（有就先看它）；原话要中英文都认（GlmError 的字跟着界面语言走，服务回的原话多是英文）。
  */
-export type TrErrKind = 'rate' | 'timeout' | 'server' | 'network' | 'empty' | 'auth' | 'balance' | 'layout' | 'scanned' | 'same' | 'other'
+export type TrErrKind = 'rate' | 'timeout' | 'server' | 'network' | 'empty' | 'garbled' | 'auth' | 'balance' | 'layout' | 'scanned' | 'same' | 'other'
 export function trErrKind(msg: string, status?: number): TrErrKind {
   const m = msg ?? ''
   if (status === 429) return /\b1113\b|insufficient|balance|余额/i.test(m) ? 'balance' : 'rate'
@@ -157,6 +171,7 @@ export function trErrKind(msg: string, status?: number): TrErrKind {
   if (/\b429\b|rate[ _-]?limit|too many requests|限流|\b1302\b|overloaded/i.test(m)) return 'rate'
   if (/超时|timed? ?out|timeout|ETIMEDOUT/i.test(m)) return 'timeout'
   if (/empty translation|空译文|没有内容/i.test(m)) return 'empty'
+  if (/not a translation|不是译文/i.test(m)) return 'garbled'
   if (/Scanned PDF/i.test(m)) return 'scanned'
   if (/原样留着|same as (the )?source/i.test(m)) return 'same'
   if (/BabelDOC|Traceback|退出码/i.test(m)) return 'layout'
@@ -176,6 +191,7 @@ export function trWhy(kind: TrErrKind): string {
     server: t('翻译服务暂时出错'),
     network: t('无法连接翻译服务'),
     empty: t('翻译服务返回了空译文'),
+    garbled: t('翻译服务返回的不是译文'),
     auth: t('翻译服务的 Key 无效或未登录'),
     balance: t('翻译服务余额不足'),
     layout: t('排版组件 BabelDOC 出错'),
@@ -198,6 +214,7 @@ export function trWhyShort(why: string): string {
     [trWhy('server')]: t('服务出错'),
     [trWhy('network')]: t('无法连接'),
     [trWhy('empty')]: t('空译文'),
+    [trWhy('garbled')]: t('不是译文'),
     [trWhy('layout')]: t('排版出错'),
     [trWhy('scanned')]: t('当成扫描件'),
     [trWhy('same')]: t('还是原文')

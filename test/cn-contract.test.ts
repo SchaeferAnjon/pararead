@@ -59,7 +59,7 @@ const chat = [
 const pageOf = (q: string) => (q.includes('AffectiveROAD') ? 2 : null)
 
 function sample(): string {
-  const sections = [annotationSection(PDF, confused)!, annotationSection(PDF, doubt)!, ...chatSections(PDF, chat, pageOf)]
+  const sections = [annotationSection(PDF, confused)!, annotationSection(PDF, doubt)!, ...chatSections(PDF, chat, pageOf, () => true)]
   return writeSections(null, PDF, NOTE, sections, new Date(at(17, 0)))
 }
 
@@ -135,7 +135,7 @@ describe('ParaRead 写的配对笔记，画布笔记认得对', () => {
       '',
     ].join('\n')
     const md = sample().replace(/\n*$/, '\n\n## 我自己的想法\n\n我自己的一句话。\n\n') + cnOwn
-    const sections = [annotationSection(PDF, confused)!, annotationSection(PDF, doubt)!, ...chatSections(PDF, chat, pageOf)]
+    const sections = [annotationSection(PDF, confused)!, annotationSection(PDF, doubt)!, ...chatSections(PDF, chat, pageOf, () => true)]
     expect(writeSections(md, PDF, NOTE, sections)).toBe(md)
     const newer = { ...confused, explain: { ...confused.explain!, versions: [...confused.explain!.versions, { focus: 'Bi-LSTM 为什么放在注意力后面', raw: '<one>换个讲法。</one>', at: at(17, 5) }] } }
     const next = writeSections(md, PDF, NOTE, [annotationSection(PDF, newer)!])
@@ -152,7 +152,7 @@ describe('对照看法里框选问的，写进配对笔记', () => {
   const PNG = 'data:image/png;base64,iVBORw0KGgo='
   const box = (side: 'src' | 'tr' | 'both') => ({ page: 9, rect: [0.0451, 0.3302, 0.7801, 0.1403] as [number, number, number, number], side, src: side === 'tr' ? null : PNG, tr: side === 'src' ? null : PNG })
   const ask = (id: string, side: 'src' | 'tr' | 'both') => [msg(id, 'user', 'HDC 为什么要这么高的维度？', { image: PNG, box: box(side) }), msg(`${id}a`, 'assistant', '维度 D 越高，随机向量越接近正交。', { createdAt: at(15, 27) })]
-  const write = (side: 'src' | 'tr' | 'both') => writeSections(null, PDF, NOTE, chatSections(PDF, ask(`bx${side}`, side), () => null))
+  const write = (side: 'src' | 'tr' | 'both') => writeSections(null, PDF, NOTE, chatSections(PDF, ask(`bx${side}`, side), () => null, () => true))
 
   it('只带译文：一张「我框的 · 译文」，.zh 文件；页码链接指原 PDF 第 9 页那块', () => {
     const md = write('tr')

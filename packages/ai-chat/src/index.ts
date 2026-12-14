@@ -37,3 +37,4 @@ export * from './seen'
 export * from './subagents'
 // 输入框里排着的几问（答着的时候又发的）
 export * from './queued'
+export * from './mid'

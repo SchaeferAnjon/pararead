@@ -188,11 +188,44 @@ rm -f "${dir}/running"
   })
 
   // 后台那篇从第一条指令起就在后台 QoS：以前起好再 taskpolicy -b -p，机器忙时 40 次有 4 次没设上（优先级还是 31）；
-  // 以前用 taskpolicy -b 起的又拉不出来（打开这篇时 -B -p 返回 0、优先级还是 4）。现在先起一个等着的 sh，从外面设好再放行
+  // 以前用 taskpolicy -b 起的又拉不出来（打开这篇时 -B -p 返回 0、优先级还是 4）。现在先起一个等着的 zsh，从外面设好再放行。
+  //
+  // 量的是线程的基础优先级（内核的 pth_priority），不是 ps -o pri（当前调度优先级）。2026-12-14 task-ad5lc 实测：
+  // 负载 700 时 ps 偶尔量到 46，同一刻基础优先级 4、最高优先级 4，下一次量又是 4。46 是 XNU 的 MINPRI_RWLOCK
+  // （osfmk/kern/sched.h：BASEPRI_BACKGROUND = 46，「floor when holding rwlock count」）：后台 QoS 的线程拿着内核读写锁
+  // （fork、写文件时）被临时抬到 46，放锁就回 4，免得卡住别的进程；机器忙时它拿着锁轮不上 CPU，抬着的时间长，就被 ps 撞上。
+  // 后台 QoS 改的是基础优先级和上限（都是 4），这两个不受临时抬高影响，才是「设没设上」的真实状态。
+  // 等假解析开工也不设次数上限：以前最多等 200 × 25 毫秒，机器忙时第一篇等 6 秒才开工，到点就去量还没开工的 zsh / nice。
   it.skipIf(process.platform !== 'darwin')('后台解析一开始干活就已在后台 QoS（连起 N 篇，每篇干活的第一刻就查）；打开这篇真离开后台，回文献库再回去', async () => {
-    const pri = (pid: number): number => Number(execFileSync('ps', ['-o', 'pri=', '-p', String(pid)], { encoding: 'utf8' }).trim())
+    // 取这个进程各线程基础优先级里最高的一个；libproc 没有命令行入口，现编一个（编 better-sqlite3 本来就要 cc）
+    const probe = join(dir, 'base-pri')
+    writeFileSync(
+      `${probe}.c`,
+      `#include <stdio.h>
+#include <stdlib.h>
+#include <libproc.h>
+#include <sys/proc_info.h>
+int main(int argc, char **argv) {
+  int pid = atoi(argv[1]), top = -1;
+  uint64_t th[256];
+  int n = proc_pidinfo(pid, PROC_PIDLISTTHREADS, 0, th, sizeof th) / (int)sizeof(uint64_t);
+  for (int i = 0; i < n; i++) {
+    struct proc_threadinfo ti;
+    if (proc_pidinfo(pid, PROC_PIDTHREADINFO, th[i], &ti, sizeof ti) == sizeof ti && ti.pth_priority > top) top = ti.pth_priority;
+  }
+  if (top < 0) {
+    fprintf(stderr, "pid %d 已经退出\\n", pid);
+    return 1;
+  }
+  printf("%d\\n", top);
+  return 0;
+}
+`
+    )
+    execFileSync('/usr/bin/cc', ['-O2', '-o', probe, `${probe}.c`])
+    const base = (pid: number): number => Number(execFileSync(probe, [String(pid)], { encoding: 'utf8' }).trim())
     const until = async (f: () => boolean): Promise<void> => {
-      for (let i = 0; i < 200 && !f(); i++) await sleep(25)
+      while (!f()) await sleep(25)
     }
     const calls = (): number => (existsSync(join(dir, 'calls.log')) ? readFileSync(join(dir, 'calls.log'), 'utf8').split('\n').length : 0)
     const N = Number(process.env.QOS_RUNS ?? 5)
@@ -200,27 +233,25 @@ rm -f "${dir}/running"
     for (let k = 0; k < N; k++) {
       const r = run([], 20_000, { background: true }, 1)
       const n = calls()
-      // 一直跑着的假解析（测完停掉）：脚本第一行就往 calls.log 记一笔，记上了就是已经在干活了
+      // 一直跑着的假解析（测完停掉）：脚本第一行就往 calls.log 记一笔，记上了就是已经在干活了（zsh 已经 exec 成假解析，pid 不变）
       r.q.enqueue(job(`qos${k}`, 'flash', 'long.pdf'))
       try {
         await until(() => calls() > n)
         const q = r.q as unknown as { current: { child: { pid: number } } | null }
-        seen.push(pri(q.current!.child.pid))
+        seen.push(base(q.current!.child.pid))
         if (k === N - 1) {
           const pid = q.current!.child.pid
           r.q.setOpen(`qos${k}`)
-          await until(() => pri(pid) > 4)
-          expect(pri(pid)).toBeGreaterThan(4)
+          await until(() => base(pid) > 4)
           r.q.setOpen(null)
-          await until(() => pri(pid) <= 4)
-          expect(pri(pid)).toBeLessThanOrEqual(4)
+          await until(() => base(pid) === 4)
         }
       } finally {
         r.q.stopAll()
       }
     }
-    // 后台 QoS 的优先级是 4
-    expect(seen.filter((p) => p > 4)).toEqual([])
+    // 后台 QoS 的基础优先级是 4（MAXPRI_THROTTLE）
+    expect(seen.filter((p) => p !== 4)).toEqual([])
   }, 60_000)
 
   it('手动暂停：不起新的，继续后跑完；状态条数这一批几篇、完了几篇，跑完清零', async () => {

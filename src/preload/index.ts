@@ -82,6 +82,7 @@ const api = {
   chatSetPick: inv('chat:setPick'),
   chatSetOmni: inv('chat:setOmni'),
   chatAsk: inv('chat:ask'),
+  chatInterject: inv('chat:interject'),
   chatPaste: inv('chat:paste'),
   chatPasted: inv('chat:pasted'),
   chatPickImages: inv('chat:pickImages'),
@@ -204,7 +205,11 @@ const api = {
   cnMigrate: inv('cn:migrate'),
   cnUndoMigration: inv('cn:undoMigration'),
   cnSettled: inv('cn:settled'),
+  cnMissing: inv('cn:missing'),
+  cnRelink: inv('cn:relink'),
   onCnAnnChanged: on('cn:annChanged'),
+  cnWriteChats: inv('cn:writeChats'),
+  onCnNoteFailed: on('cn:noteFailed'),
   srPreview: inv('sr:preview'),
   srImport: inv('sr:import'),
   getSettings: inv('settings:get'),
@@ -233,6 +238,7 @@ const api = {
   layoutTrRedo: inv('layoutTr:redo'),
   layoutTrRedoAll: inv('layoutTr:redoAll'),
   layoutTrFile: inv('layoutTr:file'),
+  layoutTrPairs: inv('layoutTr:pairs'),
   layoutTrReveal: inv('layoutTr:reveal'),
   layoutTrRemove: inv('layoutTr:remove'),
   onLayoutTr: on('layoutTr:state'),
@@ -267,7 +273,12 @@ const api = {
   onStream: on('ai:stream'),
   onSettings: on('settings:changed'),
   onCommand: on('menu:command'),
-  onSettingsSection: on('settings:section')
+  onSettingsSection: on('settings:section'),
+  // 出错兜底（task-h0ybb）：界面出错报给主进程记进 main.log、重新载入、在访达里显示日志；测试模式下能往一块里注入渲染错误
+  crashReport: (r: unknown): void => ipcRenderer.send('crash:report', r),
+  crashReload: inv('crash:reload'),
+  crashRevealLog: inv('crash:revealLog'),
+  e2e: process.env.E2E === '1'
 }
 
 contextBridge.exposeInMainWorld('api', api)

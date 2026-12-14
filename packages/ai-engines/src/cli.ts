@@ -194,6 +194,12 @@ export function setCustomCli(p: Partial<Record<EngineId, string>>) {
   customPaths = { ...p }
 }
 
+/**
+ * 正在答的一问多久什么都没来算 AI 没回应、停下报错：Key 那几家读流（engine-api.ts）和 Claude Code 命令行（claude-proc.ts，task-ldtae）同一个数。
+ * CN_AI_IDLE_MS：测试改短（假的命令行、假的服务器一直不吐）
+ */
+export const idleMs = () => Number(process.env.CN_AI_IDLE_MS) || 120_000
+
 const MARK = '__CN_SHELL_PATH__'
 
 /**

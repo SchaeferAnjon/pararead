@@ -1,0 +1,555 @@
+{
+ "source": "Meziati Sabour et al., UBFC-Phys: A Multimodal Database For Psychophysiological Studies of Social Stress, IEEE TAFFC 2023, CC BY 4.0. Pages 1-2; Chinese by BabelDOC 0.8.2 + Claude Code (demo PR译文按句标划线, 2026-12-13).",
+ "tracking": {
+  "page": [
+   {
+    "paragraph": [
+     {
+      "input": "UBFC-Phys: A Multimodal DatabaseFor Psychophysiological Studies of Social Stress",
+      "output": "UBFC-Phys：一个用于社会压力心理生理学研究的多模态数据库"
+     },
+     {
+      "input": "Rita Meziati Sabou",
+      "output": "Rita Meziati Sabou"
+     },
+     {
+      "input": "<style id='1'>r </style><style id='3'>, Yannick Benezeth </style><style id='5'>, Pierre De Oliveira </style><style id='7'>, Julien Chapp</style>{v9}<style id='10'>e </style><style id='12'>, and Fan Yang</style>",
+      "output": "<style id='1'>r </style><style id='3'>, Yannick Benezeth </style><style id='5'>, Pierre De Oliveira </style><style id='7'>, Julien Chapp</style>{v9}<style id='10'>e </style><style id='12'>，和 Fan Yang</style>"
+     },
+     {
+      "input": "Abstract—As humans, we experience social stress in countless everyday-life situations. Giving a speech in front of an audience, passing a job interview, and similar experiences all lead us to go through stress states that impact both our psychological and physiological states. Therefore, studying the link between stress and physiological responses had become a critical societal issue, and recently, research in this field has grown in popularity. However, publicly available datasets have limitations. In this article, we propose a new dataset, UBFC-Phys, collected with and without contact from participants living social stress situations. A wristband was used to measure contact blood volume pulse (BVP) and electrodermal activity (EDA) signals. Video recordings allowed to compute remote pulse signals, using remote photoplethysmography (RPPG), and facial expression features. Pulse rate variability (PRV) was extracted from BVPand RPPG signals. Our dataset permits to evaluate the possibility of using video-based physiological measures compared to more conventional contact-based modalities. The goal of this article is to present both the dataset, which we make publicly available, and experimental results of contact and non-contact data comparison, as well as stress recognition. We obtained a stress state recognition accuracy of 85.48 percent, achieved by remote PRV features.",
+      "output": "摘要——作为人类，我们在无数日常生活场景中都会经历社会压力。在观众面前演讲、参加求职面试以及类似经历，都会让我们进入压力状态，进而影响我们的心理和生理状态。因此，研究压力与生理反应之间的联系已成为一个关键的社会问题，该领域的研究近来也越来越受欢迎。然而，现有的公开数据集存在局限。本文提出了一个新数据集 UBFC-Phys，数据采集自在有无接触条件下经历社会压力情境的参与者。研究人员使用腕带测量接触式血容量脉搏（BVP）和皮肤电活动（EDA）信号。视频录制使我们能够通过远程光电容积脉搏波描记法 (RPPG) 计算远程脉搏信号，并提取面部表情特征。脉搏率变异性（PRV）分别从 BVP 和 RPPG 信号中提取。我们的数据集可用于评估，与更传统的接触式测量方式相比，基于视频的生理测量是否可行。本文的目标是介绍这一数据集（我们将公开提供），以及接触式与非接触式数据对比和压力状态识别的实验结果。我们通过远程 PRV 特征获得了 85.48% 的压力状态识别准确率。"
+     },
+     {
+      "input": "Index Terms—Psychophysiology, stress recognition, remote photoplethysmography, pulse rate variability, electrodermal activity",
+      "output": "关键词——心理生理学、压力识别、远程光电容积脉搏波描记法、脉搏率变异性、皮肤电活动"
+     },
+     {
+      "input": "1 INTRODUCTION",
+      "output": "1 引言"
+     },
+     {
+      "input": "<style id='1'>P</style>{v3}is a branch of psychology that links human psychological states with physiological responses. Our psyche is constantly influenced by internal or external stimuli, inducing us to feel different emotions. During this process, the human body reacts through physiologicalsignals that are controlled by the autonomic part of the peripheral nervous system. Psychophysiology is concerned with the Autonomic Nervous System (ANS) activity that is induced when an emotional state is experienced {v4}.",
+      "output": "<style id='1'>心</style>{v3}理生理学是心理学的一个分支，它将人的心理状态与生理反应联系起来。我们的心理时刻受到内部或外部刺激的影响，从而产生各种不同的情绪。在这一过程中，人体会通过外周神经系统中自主部分所控制的生理信号做出反应。心理生理学关注的是体验到情绪状态时所引发的自主神经系统（ANS）活动{v4}。"
+     },
+     {
+      "input": "{v1}Rita Meziati Sabour, Yannick Benezeth, and Fan Yang are with the ImViA Laboratory, UniversityBourgogne Franche-Comt{v2}e, 21000 Dijon, France. E-mail: rita{v3}meziati-sabour@etu.u-bourgogne.fr, {Yannick.Benezeth, fanyang} @u-bourgogne.fr.{v4}Pierre De Oliveira and Julien Chapp{v5}e are with the Psy-DREPI Laboratory, University Bourgogne Franche-Comt{v6}e, 21000 Dijon, France. E-mail: {Pierre.De-Oliveira, julien.chappe}@u-bourgogne.fr. Manuscript received 11 May 2020; revised 8 December 2020; accepted 18 Jan- uary 2021. Date of publication 3 February 2021; date of current version 28 February 2023. (Corresponding author: Rita Meziati Sabour.) Recommended for acceptance by G. Chanel. Digital Object Identifier no. 10.1109/TAFFC.2021.3056960",
+      "output": "{v1}Rita Meziati Sabour、Yannick Benezeth 和 Fan Yang 就职于 ImViA 实验室，勃艮第-弗朗什-孔泰{v2}大学，21000 第戎，法国。电子邮箱：rita{v3}meziati-sabour@etu.u-bourgogne.fr，{Yannick.Benezeth, fanyang} @u-bourgogne.fr。{v4}Pierre De Oliveira 和 Julien Chapp{v5}e 就职于 Psy-DREPI 实验室，勃艮第-弗朗什-孔泰{v6}大学，21000 第戎，法国。电子邮箱：{Pierre.De-Oliveira, julien.chappe}@u-bourgogne.fr。稿件于 2020 年 5 月 11 日收到；2020 年 12 月 8 日修改；2021 年 1 月 18 日录用。出版日期为 2021 年 2 月 3 日；当前版本日期为 2023 年 2 月 28 日。（通讯作者：Rita Meziati Sabour。）推荐录用人：G. Chanel。数字对象标识符编号：10.1109/TAFFC.2021.3056960"
+     },
+     {
+      "input": "IEEE TRANSACTIONS ON AFFECTIVE COMPUTING, VOL. 14, NO. 1, JANUARY-MARCH 2023",
+      "output": "IEEE Transactions on Affective Computing, 第 14 卷，第 1 期，2023 年 1–3 月"
+     },
+     {
+      "input": "This work is licensed under a Creative Commons Attribution 4.0 License. For more information, see https://creativecommons.org/licenses/by/4.0/",
+      "output": "这是一段 CC BY 4.0 许可声明，我按规则直接译出：\n\n本作品依据知识共享署名 4.0 许可协议授权。更多信息参见 https://creativecommons.org/licenses/by/4.0/"
+     }
+    ]
+   },
+   {
+    "paragraph": [
+     {
+      "input": "This article introduces a dataset, named UBFC-Phys,{v1}that was collected to analyze the impact of social stress on physiological responses. Participants experienced stressful situations while they were filmed and were wearing a con- tact bracelet, in order to measure contact and non-contact physiological data. A Form based on the Competitive State Anxiety Inventory (CSAI) {v2}allowed to quantify for every participant three dimensions of self-reported anxiety, namely cognitive anxiety, somatic anxiety and self-confi- dence. The experience followed a rigorous protocol inspired from the well-known Trier Social Stress Test (TSST) {v3}and was conducted through three steps: a rest, a speech and an arithmetic tasks. The two latest tasks were organized follow- ing two levels of difficulty, as explained in Section 2. Physi- ological signals that were measured for the study are RPPG, BVP, remote and contact PRV and EDA. Facial expressions were also extracted from collected videos. This multimodal, large, and publicly shared dataset proposes a total number of 168 videos, contact BVP and EDA signals, as well as self- reported state anxiety scores, and can serve for studies related to affective computing and psychophysiology.",
+      "output": "本文介绍了一个名为 UBFC-Phys{v1}的数据集，该数据集用于分析社会压力对生理反应的影响。受试者在经历压力情境时接受拍摄，并佩戴接触式腕带，以测量接触式和非接触式生理数据。研究采用了基于竞争状态焦虑量表（CSAI）的问卷{v2}，可为每位受试者量化自我报告焦虑的三个维度，即认知焦虑、躯体焦虑和自信心。实验遵循受著名的特里尔社会应激测试（TSST）启发而设计的严格流程{v3}，分为三个步骤：休息、语音任务和算术任务。后两项任务按两个难度等级组织，详见第 2 节。研究测量的生理信号包括 RPPG、BVP、远程与接触式 PRV 以及 EDA。此外，还从采集的视频中提取了面部表情。这个多模态、大规模且公开共享的数据集共包含 168 段视频、接触式 BVP 和 EDA 信号，以及自我报告的状态焦虑评分，可用于情感计算和心理生理学相关研究。"
+     },
+     {
+      "input": "In this study, we show that physiological responses can be assessed during stress using the non-contact RPPG technique. Actually, non-contact PRV measurement can substitute con- tact reference measurement (correlations up to 99.83 percent) in similar experience conditions. Compared to existing data- sets, this study proposes a further non-contact PRV analysis, through statistical and classification results. PRV extracted features were compared to EDA features and facial expres- sions. We obtained interesting results that show that non- contact PRV features can separate statistically the rest state from the stress state, which is supported by an 85.48 percent classification accuracy. In addition to this result, contact PRV and EDA narrowly surpassed remote PRV in recognizing the experience three steps (respective accuracies of 65.71 and 63.09 percent). Remote PRV performed best when it came to classifying the two levels of difficulty (with an accuracy of 69.73 percent). In all the classification tests, remote PRV gave better results than contact PRV.",
+      "output": "本研究表明，在压力状态下可以使用非接触式RPPG技术评估生理反应。实际上，在相似的实验条件下，非接触式 PRV 测量可以替代接触式参考测量（相关性高达 99.83%）。与现有数据集相比，本研究通过统计和分类结果，进一步分析了非接触式 PRV。研究将 PRV 提取的特征与 EDA 特征和面部表情进行了比较。结果很有意义：非接触式 PRV 特征能够在统计上区分静息状态与压力状态，分类准确率为 85.48%。此外，接触式 PRV 和 EDA 在识别三步实验任务方面略微优于远程 PRV（准确率分别为 65.71% 和 63.09%）。远程 PRV 在区分两个难度等级时表现最好（准确率为 69.73%）。在所有分类测试中，远程 PRV 的结果都优于接触式 PRV。"
+     },
+     {
+      "input": "The rest of the article isorganized as follows: data collection, experiment protocol and dataset organization are explained in Section 2. Physiological signal processing as well as PRV, EDA and facial feature extraction are detailed in Section 3. In Sec- tion 4 the obtained results are presented: correlations between non-contact and contact PRV signals and features are com- puted in Section 4.1, stress state and experiment task recogni- tion results using PRV, EDA and facial expression features are compared in Section 4.2, while stress level recognition based on physiological data and self-reported anxiety scores are explored and discussed in Section 4.3. A conclusion, accompa- nied by future work ideas, is given in Section 5.",
+      "output": "> 物理上为项目获取地址\n\nWait, that's not right. Let me redo: the user's message is a translation request. Translating the given English paragraph into zh-CN.\n\nTranslation:\n\n本文其余部分的组织如下：第 2 节介绍数据采集、实验方案和数据集组织。第 3 节详细说明生理信号处理，以及 PRV、EDA 和面部特征提取。第 4 节给出所得结果：第 4.1 节计算非接触式与接触式 PRV 信号及特征之间的相关性，第 4.2 节比较使用 PRV、EDA 和面部表情特征的压力状态与实验任务识别结果，而第 4.3 节则探讨并讨论基于生理数据和自我报告焦虑分数的压力水平识别。第 5 节为结论，并附有未来工作的设想。"
+     },
+     {
+      "input": "2 DATASET PRESENTATION",
+      "output": "2 数据集介绍"
+     },
+     {
+      "input": "2.1 Data Collection",
+      "output": "2.1 数据采集"
+     },
+     {
+      "input": "The experience took place in a laboratoryroom. 68 undergrad- uate psychology students participated in the experience.",
+      "output": "```\n实验在一间实验室房间里进行。68 名本科心理学专业学生参加了实验。\n```"
+     },
+     {
+      "input": "1. https://sites.google.com/view/ybenezeth/ubfc-phys",
+      "output": "1. https://sites.google.com/view/ybenezeth/ubfc-phys"
+     },
+     {
+      "input": "UR ET AL.: UBFC-PHYS: A MULTIMODAL DATABASE FOR PSYCHOPHYSIOLOGICAL STUDIES OF SOCIAL STRES",
+      "output": "UR 等人：UBFC-Phys：面向社会压力心理生理学研究的多模态数据库"
+     }
+    ]
+   }
+  ],
+  "cross_column": [
+   {
+    "paragraph": [
+     {
+      "input": "Living in society confronts uswith various situations that imply human interactions. Social psychology analyzes social phenomena that affect human behavior. Social psy- chophysiology combines social psychology with physiologi- cal signal analysis. In other words, it investigates the relationship between social behavior and physiological responses emitted along with. One particular issue that social psychology is interested in is social stress, which arises from the resistance a person lives when handling social situations. In our everyday life, we are constantly exposed to social stressors, such as giving a speech, talking to a person who has authority and meeting new people.",
+      "output": "生活在社会中，我们会面对各种涉及人际互动的情境。社会心理学分析影响人类行为的社会现象。社会心理生理学将社会心理学与生理信号分析相结合。换言之，它研究社会行为与伴随发生的生理反应之间的关系。社会心理学关注的一个特定问题是社会压力，它源于个体在应对社会情境时所承受的阻力。在日常生活中，我们不断暴露于各种社会压力源之中，例如发表演讲、与有权威的人交谈以及结识新朋友。"
+     },
+     {
+      "input": "When a human is coping with a stressful event, his body transmits involuntary responses, all controlled by the part of the ANS called the Sympathetic Nervous System (SNS). Along with the SNS, the Parasympathetic Nervous System (PNS) works on balancing and regulating physio- logical signals. Heart rate variations, high blood pressure, sweating, are all examples of physiological reactions to stress. These phenomena can be quantified using several signals used in psychophysiological experiments. Among most frequently used signals we can cite the Heart Rate (HR), Blood Volume Pulse (BVP), Heart Rate Variability (HRV), and the ElectroDermal Activity (EDA), also called Galvanic Skin Response (GSR). Interested readers may refer, for example, to {v1}where an interesting review of experimental studies related to emotionaleffects on phys- iological signals that are controlled by the ANS is realized.",
+      "output": "当人应对压力事件时，身体会产生不受意识控制的反应，这些反应都受自主神经系统（ANS）中被称为交感神经系统（SNS）的部分控制。与交感神经系统一起，副交感神经系统（PNS）负责平衡和调节生理信号。心率变化、血压升高和出汗，都是人体对压力的生理反应示例。这些现象可以通过心理生理学实验中使用的多种信号进行量化。在最常用的信号中，可以列举心率（HR）、血容量脉搏（BVP）、心率变异性（HRV）以及皮电活动（EDA），后者也称为皮肤电反应（GSR）。有兴趣的读者可参阅 {v1}，其中对受自主神经系统控制的生理信号在情绪效应下的实验研究作了综述。"
+     }
+    ]
+   },
+   {
+    "paragraph": [
+     {
+      "input": "A few publicly shared datasets are adapted to psychophys- iological studies, and, to the best of our knowledge, no pub- licly available datasets analyze social stress using remote physiological measures. In fact, there exist datasets that are intended for emotion analysis, such as CASME {v1}and CASME{v2}but they target facial expression detection and recognition. Zhang et al. {v3}introduce a multimodal dataset that involved 140 participants who were exposed to emotion eliciting videos. They use various imaging techniques, extract facial expression features and collect several physiological data, such as EDA and heart rate, in order to study the human emotional behavior. Other examples of datasets allow to obtain RPPG signals. This is the case, for instance, of the UBFC-RPPG dataset {v4}which proposes 42 videos along with corresponding contact pulse signals measured from par- ticipants who played a time-sensitive mathematical game. VIPL-HR dataset {v5}was created to train a deep network to estimate heart rate, based on a total number of 3130 visible light and near-infrared videos. Stricker et al. present the PURE dataset {v6}that is constituted of 60 image sequences of 1 min and contact pulse signals, collected from 10 subjects who were asked to perform head motions while they were filmed. In{v7}uncompressed videos and ECG signals are gathered from 17 participants to test video-based HR estimation robust- ness to illumination and motion variations. However, these datasets are adapted for remote PPG computation but do not cover emotion or stress analysis. Some researchers that were interested in stress analysis through physiological responses had to create their own datasets, such as Kurniawan et al. who detect stress using speech and EDA, gathered from 10 participants {v8}. The only studies that have used remotely acquired physiological signals to measure or recognize stress states use private and quite small databases. For example, Bousefsaf et al. worked on mental stress detection among 12 subjects using remote heart rate and EDA {v9}. In {v10}McDuff et al. detect cognitive stress based on contact and",
+      "output": "据我们所知，少数公开共享的数据集被改编用于心理生理学研究，但没有任何公开数据集使用远程生理测量来分析社会压力。事实上，已有一些数据集面向情绪分析，例如 CASME {v1} 和 CASME{v2}，但它们的目标是面部表情检测与识别。Zhang 等人{v3}提出了一个多模态数据集，涉及 140 名参与者，他们观看了情绪诱发视频。他们使用多种成像技术，提取面部表情特征，并收集了多种生理数据，如 EDA 和心率，以研究人类的情绪行为。另一些数据集可用于获取 RPPG 信号。例如 UBFC-RPPG 数据集{v4}，它提供了 42 个视频，以及参与者在玩限时数学游戏时测得的对应接触式脉搏信号。VIPL-HR 数据集{v5}的创建目的是训练深度网络以估计心率，它基于总计 3130 个可见光和近红外视频。Stricker 等人介绍了 PURE 数据集{v6}，该数据集包含 60 个时长 1 分钟的图像序列和接触式脉搏信号，由 10 名受试者采集，受试者在被拍摄时被要求进行头部运动。在{v7}中，从 17 名参与者处采集了未压缩视频和 ECG 信号，用于测试基于视频的 HR 估计在光照与运动变化下的鲁棒性。然而，这些数据集是为远程 PPG 计算而设计的，并未涵盖情绪或压力分析。一些关注通过生理反应进行压力分析的研究者不得不创建自己的数据集，例如 Kurniawan 等人利用语音和 EDA 检测压力，数据来自 10 名参与者{v8}。唯一使用远程采集的生理信号来测量或识别压力状态的研究，所用数据库都是私有且规模较小的。例如，Bousefsaf 等人利用远程心率和 EDA，在 12 名受试者中研究了心理压力检测{v9}。在{v10}中，McDuff 等人基于接触式与"
+     },
+     {
+      "input": "non-contact physiological measurement (the heart rate, the breathing rate and the HRV), from10 participants.",
+      "output": "非接触生理测量（心率、呼吸频率和 HRV）来测量认知压力，参与者为 10 名。"
+     }
+    ]
+   }
+  ],
+  "cross_page": [
+   {
+    "paragraph": [
+     {
+      "input": "The BVP is a quasiperiodic signal that is constituted of successive pulse peaks, generated with the pumping activ- ity of the heart. Pulses naturally occur at non-regular times{v1}. Computing the time intervals between the BVP pulses, leads to a signal called the Pulse Rate Variability (PRV). The reference method to obtain the BVP is Photoplethysmography (PPG), which is a technique that uses a light source and a receptor to quantify the light that is absorbed or reflected by humanskin. In fact, the blood volume in our tissues impacts the amount of light that skin absorbs or reflects. PPG offers the possibility to estimate heart rate in an easy to use, inex- pensive and less-invasive way than Electrocardiograms (ECG). ECG allows to obtain the heart rate, and further deduce the HRV, by measuring the electrical activity of the heart. Several studies focused on the analogy between PRV and HRV, leading to the result that both are linked to the ANS activity, and that the same features can be extracted from the two signals {v2}.",
+      "output": "BVP 是一种准周期信号，由心脏泵血活动产生的连续脉搏波峰构成。脉搏的出现时间本身并不规则{v1}。计算 BVP 脉搏波峰之间的时间间隔，可以得到一种称为脉搏率变异性（PRV）的信号。获取 BVP 的参考方法是光电容积脉搏波描记法（PPG），它利用光源和接收器来量化被人体皮肤吸收或反射的光。事实上，组织中的血容量会影响皮肤吸收或反射的光量。与心电图（ECG）相比，PPG 能以更简便、更便宜、侵入性更低的方式估算心率。ECG 通过测量心脏的电活动，可以获得心率，并进一步推导出 HRV。多项研究关注了 PRV 与 HRV 之间的类比关系，结果表明两者都与 ANS 活动相关，并且可以从两种信号中提取相同的特征{v2}。"
+     },
+     {
+      "input": "Recent researches have introduced Remote Photoplethys- mography (RPPG), which offers the advantage of measuring the same parameters as PPG in a completely remote way. In fact, RPPG is the non-contact equivalent to the reflective mode of PPG using ambient light as a source and a camera as a receptor. The light reflected by the skin is then estimated by capturing subtle skin color variations by the camera as blood volume changes. Several image and signal processing steps allow to obtain a pulse signal, also called the RPPG signal. State-of-the-art RPPG extraction methods include Blind Source Separation (BSS), chrominance-based and deep learning-based approaches. Independent Component Analysis (ICA) and Princi- ple Component Analysis (PCA) are well-known BSS techniques that have been widely used for remote PPG extraction {v1}{v2}. Both methods aim at isolating RPPG signal from the input information captured by the camera, considered as a mixture of intensity, specular and pulse components. De Haan et al. define RPPG signal as a combination of two orthogonal chro- minance signals that they build based on RGB information{v3}. Complementary information about baseline RPPG algo- rithms can be found in {v4}and {v5}. RPPG estimation from facial video sequences using spatiotemporal deep neural net- works has been newly proposed as in {v6}and {v7}. From an RPPG signal, PRV can be computed following the same definition as for the BVP.",
+      "output": "Recent research has introduced Remote Photoplethysmography（RPPG），它的优势是能以完全远程的方式测量与 PPG 相同的参数。事实上，RPPG 是 PPG 反射模式的非接触式等价方法：以环境光为光源，以摄像头为接收器。皮肤反射的光通过摄像头捕捉皮肤颜色的细微变化来估算，这些变化反映了血容量的变化。经过若干图像与信号处理步骤，即可得到脉搏信号，也称 RPPG 信号。当前最先进的 RPPG 提取方法包括盲源分离（BSS）、基于色度的方法和基于深度学习的方法。独立成分分析（ICA）和主成分分析（PCA）是广泛用于远程 PPG 提取的成熟 BSS 技术 {v1}{v2}。两种方法都旨在从摄像头捕获的输入信息中分离出 RPPG 信号，该输入被视为强度、镜面反射和脉搏成分的混合。De Haan 等人将 RPPG 信号定义为两个正交色度信号的组合，这两个信号是基于 RGB 信息构建的 {v3}。关于基线 RPPG 算法的补充信息见 {v4} 和 {v5}。近期又有人提出使用时空深度神经网络从面部视频序列进行 RPPG 估计，见 {v6} 和 {v7}。从 RPPG 信号中，可以按照与 BVP 相同的定义计算出 PRV。"
+     }
+    ]
+   }
+  ]
+ },
+ "srcText": [
+  "UBFC-Phys: A Multimodal Database For\nPsychophysiological Studies of Social Stress\nRita Meziati Sabour , Yannick Benezeth , Pierre De Oliveira , Julien Chapp\u0013e , and Fan Yang\nAbstract—As humans, we experience social stress in countless everyday-life situations. Giving a speech in front of an audience,\npassing a job interview, and similar experiences all lead us to go through stress states that impact both our psychological and\nphysiological states. Therefore, studying the link between stress and physiological responses had become a critical societal issue, and\nrecently, research in this field has grown in popularity. However, publicly available datasets have limitations. In this article, we propose a\nnew dataset, UBFC-Phys, collected with and without contact from participants living social stress situations. A wristband was used to\nmeasure contact blood volume pulse (BVP) and electrodermal activity (EDA) signals. Video recordings allowed to compute remote\npulse signals, using remote photoplethysmography (RPPG), and facial expression features. Pulse rate variability (PRV) was extracted\nfrom BVP and RPPG signals. Our dataset permits to evaluate the possibility of using video-based physiological measures compared to\nmore conventional contact-based modalities. The goal of this article is to present both the dataset, which we make publicly available,\nand experimental results of contact and non-contact data comparison, as well as stress recognition. We obtained a stress state\nrecognition accuracy of 85.48 percent, achieved by remote PRV features.\nIndex Terms—Psychophysiology, stress recognition, remote photoplethysmography, pulse rate variability, electrodermal activity\nÇ\n1 INTRODUCTION\nPSYCHOPHYSIOLOGY is a branch of psychology that links\nhuman psychological states with physiological responses.\nOur psyche is constantly influenced by internal or external\nstimuli, inducing us to feel different emotions. During this\nprocess, the human body reacts through physiological signals\nthat are controlled by the autonomic part of the peripheral\nnervous system. Psychophysiology is concerned with the\nAutonomic Nervous System (ANS) activity that is induced\nwhen an emotional state is experienced [1], [2].\nLiving in society confronts us with various situations that\nimply human interactions. Social psychology analyzes\nsocial phenomena that affect human behavior. Social psy-\nchophysiology combines social psychology with physiologi-\ncal signal analysis. In other words, it investigates the\nrelationship between social behavior and physiological\nresponses emitted along with. One particular issue that\nsocial psychology is interested in is social stress, which\narises from the resistance a person lives when handling\nsocial situations. In our everyday life, we are constantly\nexposed to social stressors, such as giving a speech, talking\nto a person who has authority and meeting new people.\nWhen a human is coping with a stressful event, his\nbody transmits involuntary responses, all controlled by\nthe part of the ANS called the Sympathetic Nervous System\n(SNS). Along with the SNS, the Parasympathetic Nervous\nSystem (PNS) works on balancing and regulating physio-\nlogical signals. Heart rate variations, high blood pressure,\nsweating, are all examples of physiological reactions to\nstress. These phenomena can be quantified using several\nsignals used in psychophysiological experiments. Among\nmost frequently used signals we can cite the Heart Rate\n(HR), Blood Volume Pulse (BVP), Heart Rate Variability\n(HRV), and the ElectroDermal Activity (EDA), also called\nGalvanic Skin Response (GSR). Interested readers may\nrefer, for example, to [3] where an interesting review of\nexperimental studies related to emotional effects on phys-\niological signals that are controlled by the ANS is\nrealized.\nThe BVP is a quasiperiodic signal that is constituted of\nsuccessive pulse peaks, generated with the pumping activ-\nity of the heart. Pulses naturally occur at non-regular times\n[4]. Computing the time intervals between the BVP pulses,\nleads to a signal called the Pulse Rate Variability (PRV). The\nreference method to obtain the BVP is Photoplethysmography\n(PPG), which is a technique that uses a light source and a\nreceptor to quantify the light that is absorbed or reflected by\nhuman skin. In fact, the blood volume in our tissues impacts\nthe amount of light that skin absorbs or reflects. PPG offers\nthe possibility to estimate heart rate in an easy to use, inex-\npensive and less-invasive way than Electrocardiograms\n(ECG). ECG allows to obtain the heart rate, and further\ndeduce the HRV, by measuring the electrical activity of the\nheart. Several studies focused on the analogy between PRV\nand HRV, leading to the result that both are linked to the\nANS activity, and that the same features can be extracted\nfrom the two signals [5].\n\u000f Rita Meziati Sabour, Yannick Benezeth, and Fan Yang are with the ImViA\nLaboratory, University Bourgogne Franche-Comt\u0013e, 21000 Dijon, France.\nE-mail: rita_meziati-sabour@etu.u-bourgogne.fr, {Yannick.Benezeth, fanyang}\n@u-bourgogne.fr.\n\u000f Pierre De Oliveira and Julien Chapp\u0013e are with the Psy-DREPI Laboratory,\nUniversity Bourgogne Franche-Comt\u0013e, 21000 Dijon, France.\nE-mail: {Pierre.De-Oliveira, julien.chappe}@u-bourgogne.fr.\nManuscript received 11 May 2020; revised 8 December 2020; accepted 18 Jan-\nuary 2021. Date of publication 3 February 2021; date of current version 28\nFebruary 2023.\n(Corresponding author: Rita Meziati Sabour.)\nRecommended for acceptance by G. Chanel.\nDigital Object Identifier no. 10.1109/TAFFC.2021.3056960\n622 IEEE TRANSACTIONS ON AFFECTIVE COMPUTING, VOL. 14, NO. 1, JANUARY-MARCH 2023\nThis work is licensed under a Creative Commons Attribution 4.0 License. For more information, see https://creativecommons.org/licenses/by/4.0/",
+  "Recent researches have introduced Remote Photoplethys-\nmography (RPPG), which offers the advantage of measuring\nthe same parameters as PPG in a completely remote way. In\nfact, RPPG is the non-contact equivalent to the reflective\nmode of PPG using ambient light as a source and a camera as\na receptor. The light reflected by the skin is then estimated by\ncapturing subtle skin color variations by the camera as blood\nvolume changes. Several image and signal processing steps\nallow to obtain a pulse signal, also called the RPPG signal.\nState-of-the-art RPPG extraction methods include Blind Source\nSeparation (BSS), chrominance-based and deep learning-based\napproaches. Independent Component Analysis (ICA) and Princi-\nple Component Analysis (PCA) are well-known BSS techniques\nthat have been widely used for remote PPG extraction [6], [7],\n[8]. Both methods aim at isolating RPPG signal from the input\ninformation captured by the camera, considered as a mixture\nof intensity, specular and pulse components. De Haan et al.\ndefine RPPG signal as a combination of two orthogonal chro-\nminance signals that they build based on RGB information\n[9]. Complementary information about baseline RPPG algo-\nrithms can be found in [10] and [11]. RPPG estimation from\nfacial video sequences using spatiotemporal deep neural net-\nworks has been newly proposed as in [12], [13] and [14]. From\nan RPPG signal, PRV can be computed following the same\ndefinition as for the BVP.\nA few publicly shared datasets are adapted to psychophys-\niological studies, and, to the best of our knowledge, no pub-\nlicly available datasets analyze social stress using remote\nphysiological measures. In fact, there exist datasets that are\nintended for emotion analysis, such as CASME [15] and\nCASME2 [16], but they target facial expression detection and\nrecognition. Zhang et al. [17] introduce a multimodal dataset\nthat involved 140 participants who were exposed to emotion\neliciting videos. They use various imaging techniques, extract\nfacial expression features and collect several physiological\ndata, such as EDA and heart rate, in order to study the human\nemotional behavior. Other examples of datasets allow to\nobtain RPPG signals. This is the case, for instance, of the\nUBFC-RPPG dataset [18] which proposes 42 videos along\nwith corresponding contact pulse signals measured from par-\nticipants who played a time-sensitive mathematical game.\nVIPL-HR dataset [19] was created to train a deep network to\nestimate heart rate, based on a total number of 3130 visible\nlight and near-infrared videos. Stricker et al. present the PURE\ndataset [20] that is constituted of 60 image sequences of 1 min\nand contact pulse signals, collected from 10 subjects who were\nasked to perform head motions while they were filmed. In\n[21], 204 uncompressed videos and ECG signals are gathered\nfrom 17 participants to test video-based HR estimation robust-\nness to illumination and motion variations. However, these\ndatasets are adapted for remote PPG computation but do not\ncover emotion or stress analysis. Some researchers that were\ninterested in stress analysis through physiological responses\nhad to create their own datasets, such as Kurniawan et al.\nwho detect stress using speech and EDA, gathered from 10\nparticipants [22]. The only studies that have used remotely\nacquired physiological signals to measure or recognize stress\nstates use private and quite small databases. For example,\nBousefsaf et al. worked on mental stress detection among 12\nsubjects using remote heart rate and EDA [23]. In [24],\nMcDuff et al. detect cognitive stress based on contact and\nnon-contact physiological measurement (the heart rate, the\nbreathing rate and the HRV), from 10 participants.\nThis article introduces a dataset, named UBFC-Phys,1\nthat was collected to analyze the impact of social stress on\nphysiological responses. Participants experienced stressful\nsituations while they were filmed and were wearing a con-\ntact bracelet, in order to measure contact and non-contact\nphysiological data. A Form based on the Competitive State\nAnxiety Inventory (CSAI) [25], allowed to quantify for every\nparticipant three dimensions of self-reported anxiety,\nnamely cognitive anxiety, somatic anxiety and self-confi-\ndence. The experience followed a rigorous protocol inspired\nfrom the well-known Trier Social Stress Test (TSST) [26], and\nwas conducted through three steps: a rest, a speech and an\narithmetic tasks. The two latest tasks were organized follow-\ning two levels of difficulty, as explained in Section 2. Physi-\nological signals that were measured for the study are RPPG,\nBVP, remote and contact PRV and EDA. Facial expressions\nwere also extracted from collected videos. This multimodal,\nlarge, and publicly shared dataset proposes a total number\nof 168 videos, contact BVP and EDA signals, as well as self-\nreported state anxiety scores, and can serve for studies\nrelated to affective computing and psychophysiology.\nIn this study, we show that physiological responses can be\nassessed during stress using the non-contact RPPG technique.\nActually, non-contact PRV measurement can substitute con-\ntact reference measurement (correlations up to 99.83 percent)\nin similar experience conditions. Compared to existing data-\nsets, this study proposes a further non-contact PRV analysis,\nthrough statistical and classification results. PRV extracted\nfeatures were compared to EDA features and facial expres-\nsions. We obtained interesting results that show that non-\ncontact PRV features can separate statistically the rest state\nfrom the stress state, which is supported by an 85.48 percent\nclassification accuracy. In addition to this result, contact PRV\nand EDA narrowly surpassed remote PRV in recognizing the\nexperience three steps (respective accuracies of 65.71 and\n63.09 percent). Remote PRV performed best when it came to\nclassifying the two levels of difficulty (with an accuracy of\n69.73 percent). In all the classification tests, remote PRV gave\nbetter results than contact PRV.\nThe rest of the article is organized as follows: data collection,\nexperiment protocol and dataset organization are explained in\nSection 2. Physiological signal processing as well as PRV, EDA\nand facial feature extraction are detailed in Section 3. In Sec-\ntion 4 the obtained results are presented: correlations between\nnon-contact and contact PRV signals and features are com-\nputed in Section 4.1, stress state and experiment task recogni-\ntion results using PRV, EDA and facial expression features are\ncompared in Section 4.2, while stress level recognition based\non physiological data and self-reported anxiety scores are\nexplored and discussed in Section 4.3. A conclusion, accompa-\nnied by future work ideas, is given in Section 5.\n2 DATASET PRESENTATION\n2.1 Data Collection\nThe experience took place in a laboratory room. 68 undergrad-\nuate psychology students participated in the experience.\n1. https://sites.google.com/view/ybenezeth/ubfc-phys\nSABOUR ET AL.: UBFC-PHYS: A MULTIMODAL DATABASE FOR PSYCHOPHYSIOLOGICAL STUDIES OF SOCIAL STRESS 623"
+ ],
+ "zhText": [
+  "UBFC-Phys：一个用于社会压力心理生理\n学研究的多模态数据库\nRita Meziati Sabour , YannickBenezeth , Pierre De Oliveira , Julien Chapp\u0013e ，和 Fan Yang\n摘要——作为人类，我们在无数日常生活场景中都会经历社会压力。在观众面前演讲、参加求职面试以及类似经历，都会让我们进入\n压力状态，进而影响我们的心理和生理状态。因此，研究压力与生理反应之间的联系已成为一个关键的社会问题，该领域的研究近来\n也越来越受欢迎。然而，现有的公开数据集存在局限。本文提出了一个新数据集 UBFC-Phys，数据采集自在有无接触条件下经历社\n会压力情境的参与者。研究人员使用腕带测量接触式血容量脉搏（BVP）和皮肤电活动（EDA）信号。视频录制使我们能够通过远程\n光电容积脉搏波描记法 (RPPG) 计算远程脉搏信号，并提取面部表情特征。脉搏率变异性（PRV）分别从 BVP 和 RPPG 信号中提取。\n我们的数据集可用于评估，与更传统的接触式测量方式相比，基于视频的生理测量是否可行。本文的目标是介绍这一数据集（我们将\n公开提供），以及接触式与非接触式数据对比和压力状态识别的实验结果。我们通过远程 PRV 特征获得了 85.48% 的压力状态识别\n准确率。\n关键词——心理生理学、压力识别、远程光电容积脉搏波描记法、脉搏率变异性、皮肤电活动\nÇ\n1 引言\n心SYCHOPHYSIOLOGY\n理生理学是心理学的一个分支，它将\n人的心理状态与生理反应联系起来。我们的心理时刻受到内\n部或外部刺激的影响，从而产生各种不同的情绪。在这一过\n程中，人体会通过外周神经系统中自主部分所控制的生理信\n号做出反应。心理生理学关注的是体验到情绪状态时所引发\n的自主神经系统（ANS）活动 [1], [2]。\n生活在社会中，我们会面对各种涉及人际互动的情境。\n社会心理学分析影响人类行为的社会现象。社会心理生理学\n将社会心理学与生理信号分析相结合。换言之，它研究社会\n行为与伴随发生的生理反应之间的关系。社会心理学关注的\n一个特定问题是社会压力，它源于个体在应对社会情境时所\n承受的阻力。在日常生活中，我们不断暴露于各种社会压力\n源之中，例如发表演讲、与有权威的人交谈以及结识新朋友。\n当人应对压力事件时，身体会产生不受意识控制的反应，\n这些反应都受自主神经系统（ANS）中被称为交感神经系统\n（SNS）的部分控制。与交感神经系统一起，副交感神经系\n统（PNS）负责平衡和调节生理信号。心率变化、血压升高\n和出汗，都是人体对压力的生理反应示例。这些现象可以通\n过心理生理学实验中使用的多种信号进行量化。在最常用的\n信号中，可以列举心率（HR）、血容量脉搏（BVP）、心\n率变异性（HRV）以及皮电活动（EDA），后者也称为皮肤\n电反应（GSR）。有兴趣的读者可参阅 [3] ，其中对受自主\n神经系统控制的生理信号在情绪效应下的实验研究作了综述。\nBVP 是一种准周期信号，由心脏泵血活动产生的连续脉\n搏波峰构成。脉搏的出现时间本身并不规则[4]。计算 BVP\n脉搏波峰之间的时间间隔，可以得到一种称为脉搏率变异性\n（PRV）的信号。获取 BVP 的参考方法是光电容积脉搏波\n描记法（PPG），它利用光源和接收器来量化被人体皮肤吸\n收或反射的光。事实上，组织中的血容量会影响皮肤吸收或\n反射的光量。与心电图（ECG）相比，PPG 能以更简便、更\n便宜、侵入性更低的方式估算心率。ECG 通过测量心脏的电\n活动，可以获得心率，并进一步推导出 HRV。多项研究关\n注了 PRV 与 HRV 之间的类比关系，结果表明两者都与\nANS 活动相关，并且可以从两种信号中提取相同的特征 [5]。\n\u000f Rita Meziati Sabour、Yannick Benezeth 和 Fan Yang 就职于\nImViA 实验室，勃艮第-弗朗什-孔泰\u0013大学，21000 第戎，法国。电子邮箱：\nrita_meziati-sabour@etu.u-bourgogne.fr，{Yannick.Benezeth,\nfanyang} @u-bourgogne.fr。\u000f Pierre De Oliveira 和 Julien Chapp\u0013e\n就职于 Psy-DREPI 实验室，勃艮第-弗朗什-孔泰\u0013大学，21000 第戎，法国。\n电子邮箱：{Pierre.De-Oliveira, julien.chappe}@u-bourgogne.fr。稿\n件于 2020 年 5 月 11 日收到；2020 年 12 月 8 日修改；2021 年 1 月 18 日\n录用。出版日期为 2021 年 2 月 3 日；当前版本日期为 2023 年 2 月 28 日。\n（通讯作者：Rita Meziati Sabour。）推荐录用人：G. Chanel。数字对\n象标识符编号：10.1109/TAFFC.2021.3056960\n622 IEEE Transactions on Affective Computing, 第 14 卷，第 1 期，2023 年 1–3 月\n这是一段 CC BY 4.0 许可声明，我按规则直接译出：本作品依据知识共享署名 4.0 许可协议授权。更多信息参见 https://creativecommons.org/licenses/by/4.0/",
+  "Recent research has introduced Remote\nPhotoplethysmography（RPPG），它的优势是能以完全\n远程的方式测量与 PPG 相同的参数。事实上，RPPG 是\nPPG 反射模式的非接触式等价方法：以环境光为光源，以摄\n像头为接收器。皮肤反射的光通过摄像头捕捉皮肤颜色的细\n微变化来估算，这些变化反映了血容量的变化。经过若干图\n像与信号处理步骤，即可得到脉搏信号，也称 RPPG 信号。\n当前最先进的 RPPG 提取方法包括盲源分离（BSS）、基于\n色度的方法和基于深度学习的方法。独立成分分析（ICA）和\n主成分分析（PCA）是广泛用于远程 PPG 提取的成熟 BSS\n技术 [6], [7],[8]。两种方法都旨在从摄像头捕获的输入信息中\n分离出 RPPG 信号，该输入被视为强度、镜面反射和脉搏成\n分的混合。De Haan 等人将 RPPG 信号定义为两个正交色度\n信号的组合，这两个信号是基于 RGB 信息构建的 [9]。关于\n基线 RPPG 算法的补充信息见 [10] 和 [11]。近期又有人提出\n使用时空深度神经网络从面部视频序列进行 RPPG 估计，见\n[12], [13] 和 [14]。从 RPPG 信号中，可以按照与 BVP 相同\n的定义计算出 PRV。\n据我们所知，少数公开共享的数据集被改编用于心理生\n理学研究，但没有任何公开数据集使用远程生理测量来分析\n社会压力。事实上，已有一些数据集面向情绪分析，例如\nCASME [15] 和 CASME2 [16], ，但它们的目标是面部表情\n检测与识别。Zhang 等人 [17] 提出了一个多模态数据集，涉\n及 140 名参与者，他们观看了情绪诱发视频。他们使用多种\n成像技术，提取面部表情特征，并收集了多种生理数据，如\nEDA 和心率，以研究人类的情绪行为。另一些数据集可用于\n获取 RPPG 信号。例如 UBFC-RPPG 数据集 [18] ，它提供\n了 42 个视频，以及参与者在玩限时数学游戏时测得的对应接\n触式脉搏信号。VIPL-HR 数据集 [19] 的创建目的是训练深\n度网络以估计心率，它基于总计 3130 个可见光和近红外视频。\nStricker 等人介绍了 PURE 数据集 [20] ，该数据集包含 60\n个时长 1 分钟的图像序列和接触式脉搏信号，由 10 名受试者\n采集，受试者在被拍摄时被要求进行头部运动。在[21], 204\n中，从 17 名参与者处采集了未压缩视频和 ECG 信号，用于\n测试基于视频的 HR 估计在光照与运动变化下的鲁棒性。然\n而，这些数据集是为远程 PPG 计算而设计的，并未涵盖情绪\n或压力分析。一些关注通过生理反应进行压力分析的研究者\n不得不创建自己的数据集，例如 Kurniawan 等人利用语音\n和 EDA 检测压力，数据来自 10 名参与者 [22]。唯一使用远\n程采集的生理信号来测量或识别压力状态的研究，所用数据\n库都是私有且规模较小的。例如，Bousefsaf 等人利用远程\n心率和 EDA，在 12 名受试者中研究了心理压力检测 [23]。\n在 [24],中，McDuff 等人基于接触式与\n非接触生理测量（心率、呼吸频率和 HRV）来测量认知压力，参\n与者为 10 名。\n本文介绍了一个名为 UBFC-Phys1的数据集，该数据集用\n于分析社会压力对生理反应的影响。受试者在经历压力情境时\n接受拍摄，并佩戴接触式腕带，以测量接触式和非接触式生理\n数据。研究采用了基于竞争状态焦虑量表（CSAI）的问卷\n[25], ，可为每位受试者量化自我报告焦虑的三个维度，即认\n知焦虑、躯体焦虑和自信心。实验遵循受著名的特里尔社会应\n激测试（TSST）启发而设计的严格流程 [26], ，分为三个步骤：\n休息、语音任务和算术任务。后两项任务按两个难度等级组织，\n详见第 2 节。研究测量的生理信号包括 RPPG、BVP、远程\n与接触式 PRV 以及 EDA。此外，还从采集的视频中提取了面\n部表情。这个多模态、大规模且公开共享的数据集共包含\n168 段视频、接触式 BVP 和 EDA 信号，以及自我报告的状态\n焦虑评分，可用于情感计算和心理生理学相关研究。\n本研究表明，在压力状态下可以使用非接触式RPPG技术\n评估生理反应。实际上，在相似的实验条件下，非接触式\nPRV 测量可以替代接触式参考测量（相关性高达 99.83%）。\n与现有数据集相比，本研究通过统计和分类结果，进一步分\n析了非接触式 PRV。研究将 PRV 提取的特征与 EDA 特征和\n面部表情进行了比较。结果很有意义：非接触式 PRV 特征能\n够在统计上区分静息状态与压力状态，分类准确率为 85.48%。\n此外，接触式 PRV 和 EDA 在识别三步实验任务方面略微优\n于远程 PRV（准确率分别为 65.71% 和 63.09%）。远程\nPRV 在区分两个难度等级时表现最好（准确率为 69.73%）。\n在所有分类测试中，远程 PRV 的结果都优于接触式 PRV。\n> 物理上为项目获取地址Wait, that's not right. Let me\nredo: the user's message is a translation request.\nTranslating the given English paragraph into\nzh-CN.Translation:本文其余部分的组织如下：第 2 节介绍数据采\n集、实验方案和数据集组织。第 3 节详细说明生理信号处理，以及\nPRV、EDA 和面部特征提取。第 4 节给出所得结果：第 4.1 节计算\n非接触式与接触式 PRV 信号及特征之间的相关性，第 4.2 节比较\n使用 PRV、EDA 和面部表情特征的压力状态与实验任务识别结果，\n而第 4.3 节则探讨并讨论基于生理数据和自我报告焦虑分数的压力\n水平识别。第 5 节为结论，并附有未来工作的设想。\n2 数据集介绍\n2.1 数据采集\n```实验在一间实验室房间里进行。68 名本科心理学专业学生参\n加了实验。```\n1. https://sites.google.com/view/ybenezeth/ubfc-phys\nSABOUR 等人：UBFC-Phys：面向社会压力心理生理学研究的多模态数据库 S 623"
+ ],
+ "gold": [
+  {
+   "en": 1,
+   "zh": 1,
+   "map": [
+    [
+     0
+    ]
+   ]
+  },
+  {
+   "en": 1,
+   "zh": 1,
+   "map": [
+    [
+     0
+    ]
+   ]
+  },
+  {
+   "en": 11,
+   "zh": 11,
+   "map": [
+    [
+     0
+    ],
+    [
+     1
+    ],
+    [
+     2
+    ],
+    [
+     3
+    ],
+    [
+     4
+    ],
+    [
+     5
+    ],
+    [
+     6
+    ],
+    [
+     7
+    ],
+    [
+     8
+    ],
+    [
+     9
+    ],
+    [
+     10
+    ]
+   ]
+  },
+  {
+   "en": 1,
+   "zh": 1,
+   "map": [
+    [
+     0
+    ]
+   ]
+  },
+  {
+   "en": 4,
+   "zh": 4,
+   "map": [
+    [
+     0
+    ],
+    [
+     1
+    ],
+    [
+     2
+    ],
+    [
+     3
+    ]
+   ]
+  },
+  {
+   "en": 8,
+   "zh": 9,
+   "map": [
+    [
+     0
+    ],
+    [
+     1,
+     2
+    ],
+    [
+     3
+    ],
+    [
+     4
+    ],
+    [
+     5
+    ],
+    [
+     6
+    ],
+    [
+     7
+    ],
+    [
+     8
+    ]
+   ]
+  },
+  {
+   "en": 1,
+   "zh": 1,
+   "map": [
+    [
+     0
+    ]
+   ]
+  },
+  {
+   "en": 2,
+   "zh": 2,
+   "map": [
+    [
+     0
+    ],
+    [
+     1
+    ]
+   ]
+  },
+  {
+   "en": 8,
+   "zh": 8,
+   "map": [
+    [
+     0
+    ],
+    [
+     1
+    ],
+    [
+     2
+    ],
+    [
+     3
+    ],
+    [
+     4
+    ],
+    [
+     5
+    ],
+    [
+     6
+    ],
+    [
+     7
+    ]
+   ]
+  },
+  {
+   "en": 8,
+   "zh": 8,
+   "map": [
+    [
+     0
+    ],
+    [
+     1
+    ],
+    [
+     2
+    ],
+    [
+     3
+    ],
+    [
+     4
+    ],
+    [
+     5
+    ],
+    [
+     6
+    ],
+    [
+     7
+    ]
+   ]
+  },
+  {
+   "en": 4,
+   "zh": 4,
+   "map": [
+    [
+     0
+    ],
+    [
+     1
+    ],
+    [
+     2
+    ],
+    [
+     3
+    ]
+   ]
+  },
+  {
+   "en": 2,
+   "zh": 3,
+   "map": [
+    [
+     0
+    ],
+    [
+     1
+    ]
+   ]
+  },
+  {
+   "en": 1,
+   "zh": 1,
+   "map": [
+    [
+     0
+    ]
+   ]
+  },
+  {
+   "en": 1,
+   "zh": 1,
+   "map": [
+    [
+     0
+    ]
+   ]
+  },
+  {
+   "en": 6,
+   "zh": 6,
+   "map": [
+    [
+     0
+    ],
+    [
+     1
+    ],
+    [
+     2
+    ],
+    [
+     3
+    ],
+    [
+     4
+    ],
+    [
+     5
+    ]
+   ]
+  },
+  {
+   "en": 6,
+   "zh": 6,
+   "map": [
+    [
+     0
+    ],
+    [
+     1
+    ],
+    [
+     2
+    ],
+    [
+     3
+    ],
+    [
+     4
+    ],
+    [
+     5
+    ]
+   ]
+  },
+  {
+   "en": 14,
+   "zh": 14,
+   "map": [
+    [
+     0
+    ],
+    [
+     1
+    ],
+    [
+     2
+    ],
+    [
+     3
+    ],
+    [
+     4
+    ],
+    [
+     5
+    ],
+    [
+     6
+    ],
+    [
+     7
+    ],
+    [
+     8
+    ],
+    [
+     9
+    ],
+    [
+     10
+    ],
+    [
+     11
+    ],
+    [
+     12
+    ],
+    [
+     13
+    ]
+   ]
+  },
+  {
+   "en": 1,
+   "zh": 1,
+   "map": [
+    [
+     0
+    ]
+   ]
+  },
+  {
+   "en": 8,
+   "zh": 8,
+   "map": [
+    [
+     0
+    ],
+    [
+     1
+    ],
+    [
+     2
+    ],
+    [
+     3
+    ],
+    [
+     4
+    ],
+    [
+     5
+    ],
+    [
+     6
+    ],
+    [
+     7
+    ]
+   ]
+  },
+  {
+   "en": 11,
+   "zh": 11,
+   "map": [
+    [
+     0
+    ],
+    [
+     1
+    ],
+    [
+     2
+    ],
+    [
+     3
+    ],
+    [
+     4
+    ],
+    [
+     5
+    ],
+    [
+     6
+    ],
+    [
+     7
+    ],
+    [
+     8
+    ],
+    [
+     9
+    ],
+    [
+     10
+    ]
+   ]
+  }
+ ]
+}

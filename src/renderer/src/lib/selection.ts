@@ -1,4 +1,5 @@
 // 选区和文字偏移的换算。对照模式按「段落元素里的字符偏移」存高亮，原文模式按页内归一化矩形存。
+import { flatten, flatWithMap } from '@shared/sentAlign'
 
 function textNodes(root: Node): Text[] {
   const out: Text[] = []
@@ -53,47 +54,53 @@ export function rangeAt(root: Element, start: number, end: number): Range | null
   return null
 }
 
-// 在一个元素（例如 pdf.js 文字层）里找一段文字，忽略空白和连字符差异
-export function findTextRange(root: Element, needle: string): Range | null {
+/** 一个元素（pdf.js 文字层）里的字按统一写法（sentAlign 的 flatWithMap：去空白和连字符、小写、兼容字换标准字、去引用号）排成一串，带着每个字在哪个文字节点的哪个位置 */
+export interface FlatText {
+  flat: string
+  pos: { node: Text; off: number; len: number }[]
+}
+export function flatText(root: Node): FlatText {
   const nodes = textNodes(root)
-  let flat = ''
-  const map: { node: Text; off: number }[] = []
-  for (const t of nodes) {
-    for (let i = 0; i < t.data.length; i++) {
-      const ch = t.data[i]
-      if (/[\s\-‐]/.test(ch)) continue
-      flat += ch.toLowerCase()
-      map.push({ node: t, off: i })
-    }
+  const all = nodes.map((t) => t.data).join('')
+  const { flat, at } = flatWithMap(all)
+  const pos: FlatText['pos'] = []
+  let k = 0
+  let base = 0
+  for (const i of at) {
+    while (i >= base + nodes[k].data.length) base += nodes[k++].data.length
+    pos.push({ node: nodes[k], off: i - base, len: (all.codePointAt(i) ?? 0) > 0xffff ? 2 : 1 })
   }
-  const n = needle.replace(/[\s\-‐]/g, '').toLowerCase()
-  if (n.length < 2) return null
-  let i = flat.indexOf(n)
-  if (i < 0) {
-    // Scholaread 的原文里有 ⊕、→ 之类符号，文字层可能不同；退一步只找前 30 个字母数字
-    const alnum = n.replace(/[^a-z0-9]/g, '')
-    const flatAlnum: number[] = []
-    let s = ''
-    for (let k = 0; k < flat.length; k++)
-      if (/[a-z0-9]/.test(flat[k])) {
-        s += flat[k]
-        flatAlnum.push(k)
-      }
-    const j = s.indexOf(alnum.slice(0, 30))
-    if (j < 0 || alnum.length < 4) return null
-    const endIdx = Math.min(flatAlnum.length - 1, j + alnum.length - 1)
-    i = flatAlnum[j]
-    const r = document.createRange()
-    r.setStart(map[i].node, map[i].off)
-    const e = map[flatAlnum[endIdx]]
-    r.setEnd(e.node, e.off + 1)
-    return r
-  }
+  return { flat, pos }
+}
+/** flat 里 [a, b) 这几个字在页面上的范围 */
+export function flatRange(t: FlatText, a: number, b: number): Range {
   const r = document.createRange()
-  r.setStart(map[i].node, map[i].off)
-  const e = map[i + n.length - 1]
-  r.setEnd(e.node, e.off + 1)
+  r.setStart(t.pos[a].node, t.pos[a].off)
+  const e = t.pos[b - 1]
+  r.setEnd(e.node, e.off + e.len)
   return r
+}
+
+// 在一个元素（例如 pdf.js 文字层）里找一段文字，忽略空白、连字符、兼容字和引用号的差异
+export function findTextRange(root: Element, needle: string): Range | null {
+  const t = flatText(root)
+  const n = flatten(needle)
+  if (n.length < 2) return null
+  const i = t.flat.indexOf(n)
+  if (i >= 0) return flatRange(t, i, i + n.length)
+  // Scholaread 的原文里有 ⊕、→ 之类符号，文字层可能不同；退一步只找前 30 个字母数字
+  const alnum = n.replace(/[^a-z0-9]/g, '')
+  const flatAlnum: number[] = []
+  let s = ''
+  for (let k = 0; k < t.flat.length; k++)
+    if (/[a-z0-9]/.test(t.flat[k])) {
+      s += t.flat[k]
+      flatAlnum.push(k)
+    }
+  const j = s.indexOf(alnum.slice(0, 30))
+  if (j < 0 || alnum.length < 4) return null
+  const endIdx = Math.min(flatAlnum.length - 1, j + alnum.length - 1)
+  return flatRange(t, flatAlnum[j], flatAlnum[endIdx] + 1)
 }
 
 // 选区矩形合并成行，转成相对页面的 0 到 1 坐标

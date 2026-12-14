@@ -61,6 +61,12 @@
   --selection: light-dark(rgba(90, 95, 240, .24), rgba(113, 118, 255, .4));
   --selection-paper: #d7d9fb; --selection-paper-inv: #3d3f77;
   --find-hit: light-dark(rgba(90, 95, 240, .12), rgba(113, 118, 255, .2));
+  /* 纸面上的引用编号和「亮一下」（2026-12-14 task-ewzem）：纸在深色模式下也是白纸压暗，所以不分深浅；不用选区靛蓝和四个高亮色，
+     免得和自己的划线、对面跟着亮的那层混在一起。-inv 给深色反色的纸（滤色叠加）。
+     停上去的淡底和加深的下划线和网址同一个值，用 @cn/pdf-view links.css 的 --pdf-link-*（2026-12-14 task-blobz 统一） */
+  --cite-paper: rgba(0, 0, 0, .055); --cite-paper-hover: var(--pdf-link-hover); --cite-paper-line: var(--pdf-link-line-on);
+  --land-paper: rgba(0, 0, 0, .07); --land-ring: #1d1d1f;
+  --cite-paper-inv: rgba(255, 255, 255, .08); --cite-paper-hover-inv: var(--pdf-link-hover-inv); --land-ring-inv: #e4e4e7;
 
   /* 状态：只进小圆点和小字 */
   --green: light-dark(#1d9a54, #3fcf7f);

@@ -144,7 +144,7 @@ export function citeOfWiki(inner: string, ctx: CiteCtx): Cite | CiteMiss {
 }
 
 /**
- * 引用到的那几行（1 起，含首尾）；标题：标题那一行到它下面第一段末尾；块：^id 所在的那一段。
+ * 引用到的那几行（1 起，含首尾）；标题：标题那一行到它下面第一块末尾（一段、一张表、一张图，代码块、公式块到收尾那行）；块：^id 所在的那一段。
  * section：标题算整节，到下一个同级或更高一级的标题前（中间的小标题算在里面，代码块里的 # 不算，末尾的空行不算）。
  * ⌘ 悬停、左键点弹的预览浮窗框整节（2026-11-27 用户看对比图选的）；⌘点打开后闪的那一下照旧是标题加第一段
  */
@@ -202,6 +202,12 @@ export function anchorLines(text: string, anchor: CiteAnchor, opts: { section?: 
   let j = i + 1
   while (j < n && blank(j)) j++
   if (j >= n || /^#{1,6}\s/.test(lines[j]!)) return { from: i + 1, to: i + 1 }
+  // 标题下面头一块是代码块、公式块：到收尾的 ``` / $$（里面有空行也算一块，按空行分段会停在半截）
+  const fence = /^\s*(```+|~~~+|\$\$)/.exec(lines[j]!)?.[1]
+  if (fence && !(fence === '$$' && lines[j]!.trim().length > 2 && lines[j]!.trim().endsWith('$$'))) {
+    const close = fence === '$$' ? /\$\$\s*$/ : new RegExp(`^\\s*${fence[0] === '`' ? '`' : '~'}{${fence.length},}\\s*$`)
+    for (let k = j + 1; k < n; k++) if (close.test(lines[k]!)) return { from: i + 1, to: k + 1 }
+  }
   return { from: i + 1, to: para(j).b + 1 }
 }
 

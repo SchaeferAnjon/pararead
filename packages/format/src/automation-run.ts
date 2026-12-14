@@ -5,7 +5,7 @@
  */
 import type { AutoRule, AutoStep, AutoWhen } from './automation'
 import { AUTO_LOG_DIR, AUTO_STEPS, ruleOf, yOf } from './automation'
-import { filterText } from './base-filter'
+import { filterText, type TextLang } from './base-filter'
 import type { FieldType } from './base-types'
 import { parseYaml } from './base-yaml'
 import { HIDDEN_KEYS, readFields } from './props'
@@ -157,8 +157,28 @@ export function fillTemplate(text: string, vars: Record<string, string>): string
 const quoteV = (s: string) => s.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, '$1')
 const EVERY_DAY: Record<string, string> = { last: '最后一天', 最后一天: '最后一天', 月底: '最后一天' }
 
-/** 「当」的一样：新建、「金额」被修改、「分类」改成「报销」、「日期」那天 9:00、每周日 21:00 */
-export function whenLabel(w: AutoWhen): string {
+/**
+ * 说明句用哪种语言（task-99etn）：界面语言由用的地方传进来（这个包不碰 Electron、不认界面设置），默认中文。
+ * 英文照 apps/notes 英文表里「当」「就」菜单的说法（Entry added、Tidy inbox、Ask first）
+ */
+export type AutoLang = TextLang
+
+const EN_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+/** 1st 2nd 3rd 4th … 11th 12th 13th 21st */
+const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`
+
+/** 「当」的一样：新建、「金额」被修改、「分类」改成「报销」、「日期」那天 9:00、每周日 21:00；英文：Entry added、Every Sunday at 21:00 */
+export function whenLabel(w: AutoWhen, lang: AutoLang = 'zh'): string {
+  if (lang === 'en') {
+    if (w.on === 'added') return 'Entry added'
+    if (w.on === 'changed') return w.to === undefined ? `“${colName(w.prop)}” changed` : `“${colName(w.prop)}” set to “${w.to}”`
+    if (w.on === 'date') return `${w.before ? `${w.before} ${w.before === 1 ? 'day' : 'days'} before` : 'On'} “${colName(w.prop)}” at ${w.at ?? '9:00'}`
+    if (w.every === 'day') return `Every day at ${w.at}`
+    if (w.every === 'week') return `Every ${EN_DAYS[weekdayOf(w.day ?? '一') ?? 1]} at ${w.at}`
+    const day = (w.day ?? '1').trim().toLowerCase()
+    const n = Number(day.replace(/[号日]$/, ''))
+    return `Monthly on the ${EVERY_DAY[day] || !Number.isInteger(n) ? 'last day' : ordinal(n)} at ${w.at}`
+  }
   if (w.on === 'added') return '新建'
   if (w.on === 'changed') return w.to === undefined ? `「${colName(w.prop)}」被修改` : `「${colName(w.prop)}」改成「${w.to}」`
   if (w.on === 'date') return `「${colName(w.prop)}」那天${w.before ? `前 ${w.before} 天` : ''} ${w.at ?? '9:00'}`
@@ -172,7 +192,8 @@ export function whenLabel(w: AutoWhen): string {
 }
 
 /** 「就」的一步 */
-export function stepLabel(st: AutoStep): string {
+export function stepLabel(st: AutoStep, lang: AutoLang = 'zh'): string {
+  if (lang === 'en') return stepLabelEn(st)
   switch (st.do) {
     case 'set':
       return Object.entries(st.values)
@@ -201,11 +222,45 @@ export function stepLabel(st: AutoStep): string {
   }
 }
 
+function stepLabelEn(st: AutoStep): string {
+  switch (st.do) {
+    case 'set':
+      return Object.entries(st.values)
+        .map(([k, v]) => `Set “${k}” to “${v}”`)
+        .join(', ')
+    case 'newRow':
+      return 'New entry'
+    case 'ai':
+      return st.ai === 'cell' ? `AI writes the “${st.prop ?? ''}” cell` : st.ai === 'note' ? 'AI creates a linked note' : `AI writes a summary (reads ${st.rows ? 'matching entries' : 'this entry'})`
+    case 'todo':
+      return `Add to-do “${quoteV(st.text)}”`
+    case 'notify':
+      return `Send notification “${quoteV(st.text)}”`
+    case 'command':
+      return `Run ${st.command}`
+    case 'newNote':
+      return `Create “${st.folder ? st.folder + '/' : ''}${quoteV(st.name)}”`
+    case 'tidyInbox':
+      return 'Tidy inbox'
+    case 'ask':
+      return 'Ask first'
+    case 'open':
+      return 'Open it in the right panel'
+    case 'unknown':
+      return `Unrecognized step “${st.key}”`
+  }
+}
+
 /** 一条规则写成一句：当 新加一条 · 如果 分类 为空 · 就 AI 写「分类」这一格 */
-export function ruleSentence(r: AutoRule, typeOf: (col: string) => FieldType = () => 'text'): string {
-  const when = r.when.length ? r.when.map(whenLabel).join('，或 ') : '未选择'
+export function ruleSentence(r: AutoRule, typeOf: (col: string) => FieldType = () => 'text', lang: AutoLang = 'zh'): string {
+  if (lang === 'en') {
+    const when = r.when.length ? r.when.map((w) => whenLabel(w, 'en')).join(', or ') : 'not chosen'
+    const cond = r.if && r.if.items.length ? ` · if ${filterText(r.if, typeOf, 'en')}` : ''
+    return `When ${when}${cond} · then ${r.do.length ? r.do.map((st) => stepLabel(st, 'en')).join(', then ') : 'nothing added'}`
+  }
+  const when = r.when.length ? r.when.map((w) => whenLabel(w)).join('，或 ') : '未选择'
   const cond = r.if && r.if.items.length ? ` · 如果 ${filterText(r.if, typeOf)}` : ''
-  return `当 ${when}${cond} · 就 ${r.do.length ? r.do.map(stepLabel).join('，再 ') : '未添加'}`
+  return `当 ${when}${cond} · 就 ${r.do.length ? r.do.map((st) => stepLabel(st)).join('，再 ') : '未添加'}`
 }
 
 // ---------------------------------------------------------------- 检查

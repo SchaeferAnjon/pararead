@@ -4,15 +4,18 @@ import { isSettled, STATUS_NAME, statusOf } from '@shared/explain'
 import type * as PdfJs from 'pdfjs-dist'
 import type { Annotation, Idea, Paper, ReadPosition, Ink} from '@shared/types'
 import type { LayoutTrState } from '@shared/layoutTr'
+import type { TrPair } from '@shared/sentAlign'
 import { IdeaGutter, useIdeaPeek, type Peek } from './IdeaMarks'
 import { pdfjs } from '../lib/pdf'
-import { SETTLE_MS, usePdfPage } from '@cn/pdf-view'
+import { PdfLinks, SETTLE_MS, textInBox, usePdfLinkHover, usePdfPage } from '@cn/pdf-view'
 import { findTextRange, normRects, selectionText } from '../lib/selection'
+import { sentMarks, type SentMark } from '../lib/sentMarks'
 import { useNotePreview } from '../lib/ui'
 import type { Jump } from './Reader'
 import type { SelInfo } from './Selection'
 import { t } from '@shared/i18n'
 import { useJumpBack, type BackHandle } from './BackPill'
+import { CiteLayer, CiteProvider, usePdfCites } from './PdfCites'
 
 interface Size {
   w: number
@@ -31,8 +34,12 @@ export const INK_COLORS = ['#e5484d', '#2f6fde', '#1d1d1f']
  */
 export interface TrView {
   layout: 'side' | 'stack' | 'mono'
+  /** 左右并排放大后自动上下排的：「适合宽度」照两页并排算，倍数接着用，页不跳大小 */
+  fitPair?: boolean
   state: LayoutTrState | null
   docs: Record<string, PdfJs.PDFDocumentProxy>
+  /** 翻好的页上每段的英文和中文：对面那页按句铺底色用 */
+  pairs: TrPair[]
   pending: (n: number) => React.ReactNode
 }
 export type PageSide = 'src' | 'tr'
@@ -77,13 +84,50 @@ export function PdfView(props: {
   onInkAdd: (k: { page: number; points: [number, number][] }) => void
   onInkErase: (id: string) => void
   backHandle?: BackHandle
+  /** 引用编号小卡里「⋯ › 打开」文献库里已有的那篇 */
+  onOpenPaper?: (id: string) => void
 }) {
   const ideaPeek = useIdeaPeek()
   const { pdf } = props
   const scroller = useRef<HTMLDivElement>(null)
   // 所有页（对照里原页、译页）都在这一层里：捏合时只给它 CSS transform，两边一起跟手
   const content = useRef<HTMLDivElement>(null)
-  const back = useJumpBack(scroller, props.backHandle)
+  // 后退记的是「第几页、视口顶在那页的哪」（换倍数、换排法以后还是那一行），回来以后刚才点的编号再亮一下（PdfCites）
+  const back = useJumpBack(scroller, props.backHandle, {
+    save: () => {
+      const sc = scroller.current
+      if (!sc) return null
+      const top = sc.getBoundingClientRect().top
+      for (const el of sc.querySelectorAll<HTMLElement>('.page')) {
+        const r = el.getBoundingClientRect()
+        if (r.bottom > top) return { page: Number(el.dataset.page), side: el.dataset.side as PageSide, dy: (top - r.top) / r.height }
+      }
+      return null
+    },
+    restore: (a, e) => {
+      const sc = scroller.current
+      const el = pageEl(a.page, a.side)
+      if (!sc || !el) return false
+      sc.scrollTop += el.getBoundingClientRect().top + a.dy * el.getBoundingClientRect().height - sc.getBoundingClientRect().top
+      if (e.key) cites.flashBack(e.key)
+      return true
+    }
+  })
+  const cites = usePdfCites({
+    pdf,
+    scanned: props.paper.scanned,
+    scroller,
+    remember: back.remember,
+    onOpenPaper: (id) => props.onOpenPaper?.(id),
+    // 转到参考文献那一条：滚到视口上方三分之一（只看译文时转到译页）
+    goTo: (n, side, fy) => {
+      const sc = scroller.current
+      const el = pageEl(n, layout === 'mono' ? 'tr' : side) ?? pageEl(n)
+      if (!sc || !el) return
+      const r = el.getBoundingClientRect()
+      sc.scrollTop += r.top + fy * r.height - sc.getBoundingClientRect().top - sc.clientHeight / 3
+    }
+  })
   const [sizes, setSizes] = useState<Size[] | null>(null)
   const [width, setWidth] = useState(0)
   const [visible, setVisible] = useState<Set<number>>(new Set([1, 2]))
@@ -92,11 +136,66 @@ export function PdfView(props: {
   const [chipEdit, setChipEdit] = useState(false)
   const [found, setFound] = useState<Record<string, number[][]>>({})
   const [flashAnn, setFlashAnn] = useState<string | null>(null)
+  // 点了一边的划线（或对面的底色），另一边对应处闪一下：闪哪一边、哪几处划线的；n 每次加一，再点同一处也重新闪
+  const [flashMark, setFlashMark] = useState<{ side: PageSide; ids: string[]; n: number } | null>(null)
+  const flashNo = useRef(0)
+  // 对照里每页对面要画的整句底色和段竖线（键是「页:边」），两页的文字层都好了才算，算过的页滚出去也留着
+  const [marks, setMarks] = useState<Record<string, SentMark[]>>({})
   const [box, setBox] = useState<{ page: number; side: PageSide; x0: number; y0: number; x1: number; y1: number } | null>(null)
   const tr = props.tr
   const layout = tr?.layout
   // 这一页在页面上的那个元素：对照里一页有原页、译页两个
   const pageEl = (n: number, side: PageSide = layout === 'mono' ? 'tr' : 'src'): HTMLElement | null => scroller.current?.querySelector<HTMLElement>(`.page[data-page="${n}"][data-side="${side}"]`) ?? null
+  // 对照（不含只看译文）：算第 n 页两边对面的标记。文字层好了（PageView 的 onText）、划线或段落对应变了时算
+  const annsRef = useRef(props.anns)
+  annsRef.current = props.anns
+  const foundRef = useRef<Record<string, number[][]>>({})
+  const pairs = tr?.pairs
+  const markPage = useCallback(
+    (n: number) => {
+      if (!pairs || layout === 'mono') return
+      const sc = scroller.current
+      const q = (side: PageSide): Element | null => sc?.querySelector(`.page[data-page="${n}"][data-side="${side}"]:not(.pending)`) ?? null
+      const m = sentMarks(q('src'), q('tr'), annsRef.current.filter((a) => a.mode === 'pdf' && a.page === n), pairs, n, foundRef.current)
+      if (!m) return
+      setMarks((old) => {
+        const next = { ...old, [`${n}:src`]: m.src, [`${n}:tr`]: m.tr }
+        return JSON.stringify(old[`${n}:src`]) === JSON.stringify(m.src) && JSON.stringify(old[`${n}:tr`]) === JSON.stringify(m.tr) ? old : next
+      })
+    },
+    [pairs, layout]
+  )
+  const onText = useCallback((n: number) => markPage(n), [markPage])
+  useEffect(() => {
+    if (!tr || layout === 'mono') return
+    const pages = new Set(props.anns.flatMap((a) => (a.mode === 'pdf' && a.page ? [a.page] : [])))
+    for (const key of Object.keys(marks)) pages.add(Number(key.split(':')[0]))
+    for (const n of pages) markPage(n)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.anns, markPage])
+  /** 闪 side 那一边这几处划线对应的东西（划线本身、底色、竖线）；看不见时先滚到窗口中间再闪 */
+  const flashOn = (side: PageSide, ids: string[]): void => {
+    const sc = scroller.current
+    if (!sc) return
+    const els = [...sc.querySelectorAll<HTMLElement>(`.page[data-side="${side}"] [data-anns], .page[data-side="${side}"] .pdf-hl`)].filter((e) => (e.dataset.anns ?? e.dataset.ann ?? '').split(' ').some((id) => ids.includes(id)))
+    // 有底色的只闪底色，没有才闪竖线
+    const bg = els.filter((e) => !e.classList.contains('pdf-across'))
+    const shown = bg.length ? bg : els
+    if (!shown.length) return
+    const box = sc.getBoundingClientRect()
+    const rs = shown.map((e) => e.getBoundingClientRect())
+    const top = Math.min(...rs.map((r) => r.top))
+    const bottom = Math.max(...rs.map((r) => r.bottom))
+    let wait = 0
+    if (top < box.top + 8 || bottom > box.bottom - 8) {
+      sc.scrollBy({ top: (top + bottom) / 2 - (box.top + box.height / 2), behavior: 'smooth' })
+      wait = 380
+    }
+    const n = ++flashNo.current
+    setTimeout(() => setFlashMark({ side, ids, n }), wait)
+    // 闪完（1.2 秒）收掉，免得之后重画时又闪
+    setTimeout(() => setFlashMark((f) => (f?.n === n ? null : f)), wait + 1400)
+  }
   // 手写：正在画的这一笔（页内归一化坐标），橡皮按住时一路擦
   const [drawing, setDrawing] = useState<{ page: number; points: [number, number][] } | null>(null)
   const erasing = useRef(false)
@@ -182,11 +281,11 @@ export function PdfView(props: {
   }, [])
 
   const maxW = sizes ? Math.max(...sizes.map((s) => s.w)) : 600
-  const fit = width ? (layout === 'side' ? (width - 64 - GAP_X) / 2 : width - 64) / maxW : 1
+  const fit = width ? (layout === 'side' || tr?.fitPair ? (width - 64 - GAP_X) / 2 : width - 64) / maxW : 1
   const scale = Math.max(0.3, fit * props.zoom)
   // 一行多高：原文看法一行就是一页；对照里多一行页名，上下排时一行是原页加译页
   const label = tr ? LABEL : 0
-  const rowH = (h: number): number => (layout === 'stack' ? 2 * (label + h) + GAP_Y : label + h)
+  const rowH = (h: number, lay = layout): number => (lay === 'stack' ? 2 * (label + h) + GAP_Y : label + h)
   // 视口上下各多一屏里的页（行）：这些页画画布和文字层
   const nearRows = (st: number, ch: number, sc: number): Set<number> => {
     const vis = new Set<number>()
@@ -199,8 +298,8 @@ export function PdfView(props: {
     return vis
   }
 
-  // 缩放前记住页码和页内位置，布局完滚回去。捏合时记的是手指下那一点（离视口顶 dy、在内容里横着的比例 rx、离视口左 px），放大后它还在手指下
-  const anchor = useRef<{ page: number; frac: number; dy: number; rx: number | null; px: number } | null>(null)
+  // 缩放前记住页码和页内位置，布局完滚回去。捏合时记的是手指下那一点（离视口顶 dy、在手指下那页横着的比例 hx、离视口左 px），放大后它还在手指下
+  const anchor = useRef<{ page: number; frac: number; dy: number; hx: { side: PageSide; fx: number } | null; px: number } | null>(null)
   const pinchAt = useRef<{ x: number; y: number } | null>(null)
   const pageTop = useCallback(
     (n: number) => {
@@ -213,6 +312,8 @@ export function PdfView(props: {
     [sizes, scale, layout]
   )
   const prevScale = useRef(scale)
+  // 换倍数时排法也可能跟着换（左右并排放大后自动上下排）：找钉住的那一页按换之前的排法量
+  const prevLayout = useRef(layout)
   if (prevScale.current !== scale && scroller.current && sizes) {
     const el = scroller.current
     const pin = pinchAt.current
@@ -222,24 +323,36 @@ export function PdfView(props: {
     let y = TOP
     let n = 1
     for (let i = 0; i < sizes.length; i++) {
-      const h = rowH(sizes[i].h * prevScale.current)
+      const h = rowH(sizes[i].h * prevScale.current, prevLayout.current)
       if (y + h + 16 > st) {
         n = i + 1
         break
       }
       y += h + 16
     }
-    // 横着：手指下那一点在所有页那一层里横着的比例（offsetLeft / offsetWidth 不算捏合时拉的 transform，scrollWidth 算）
-    const c = content.current
-    const rx = pin && c ? (el.scrollLeft + pin.x - c.offsetLeft) / Math.max(1, c.offsetWidth) : null
-    anchor.current = { page: n, frac: (st - y - label) / (sizes[n - 1].h * prevScale.current), dy, rx, px: pin?.x ?? 0 }
+    // 横着：手指下的是这一行的哪一页、在那页横着的比例（捏着时整层拉着 transform，比例不受影响）。
+    // 按页记、不按整层记：左右并排放大后自动上下排时，一行从两页变一页，按整层的比例会偏出去
+    let hx: { side: PageSide; fx: number } | null = null
+    if (pin) {
+      // 手指不在页上（两页中间、上下排时页外的空白）：取横着最近的那页
+      const cx = el.getBoundingClientRect().left + pin.x
+      let best = Infinity
+      for (const side of ['src', 'tr'] as const) {
+        const r = pageEl(n, side)?.getBoundingClientRect()
+        if (!r?.width) continue
+        const d = Math.max(0, r.left - cx, cx - r.right)
+        if (d < best) (best = d), (hx = { side, fx: (cx - r.left) / r.width })
+      }
+    }
+    anchor.current = { page: n, frac: (st - y - label) / (sizes[n - 1].h * prevScale.current), dy, hx, px: pin?.x ?? 0 }
     prevScale.current = scale
+    prevLayout.current = layout
     // 换倍数后要画哪几页在这一次就算好（照下面钉住后滚到的位置）：滚出去的页这一次就不排版（PageView 里藏起来），
     // 不然从 100% 捏到 300% 时，100% 时看得到的十来页（对照两边）的文字层都按 300% 排一遍再丢掉，停手那一下卡 150 ms
     const a = anchor.current
     const vis = nearRows(pageTop(a.page) + a.frac * sizes[a.page - 1].h * scale - a.dy, el.clientHeight, scale)
     if (!sameSet(visible, vis)) setVisible(vis)
-  }
+  } else prevLayout.current = layout
   useLayoutEffect(() => {
     // 倍数变了（捏合交出来的、⌘+ / ⌘- / 菜单）：捏合时拉的 transform 和新排的版在同一帧换
     unpinch()
@@ -247,8 +360,8 @@ export function PdfView(props: {
     const a = anchor.current
     const el = scroller.current
     el.scrollTop = pageTop(a.page) + a.frac * sizes[a.page - 1].h * scale - a.dy
-    const c = content.current
-    if (a.rx !== null && c) el.scrollLeft = c.offsetLeft + a.rx * Math.max(1, c.offsetWidth) - a.px
+    const r = a.hx ? pageEl(a.page, a.hx.side)?.getBoundingClientRect() : null
+    if (a.hx && r) el.scrollLeft += r.left + a.hx.fx * r.width - (el.getBoundingClientRect().left + a.px)
     anchor.current = null
   }, [scale, sizes, pageTop])
 
@@ -263,6 +376,7 @@ export function PdfView(props: {
 
   const onScroll = (): void => {
     back.onScroll()
+    cites.onScroll()
     const el = scroller.current
     if (!el || !sizes) return
     const st = el.scrollTop
@@ -319,14 +433,26 @@ export function PdfView(props: {
     if ((e.target as Element).closest('.idea-gut, .idea-peek')) return
     const sel = window.getSelection()
     if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
+      // 点在网址上：交给 links 开，不再当成点了划线
+      if (links.at(e.clientX, e.clientY)) return props.onSelect(null)
       // 点在已有高亮上
       const hit = hitAnn(e.clientX, e.clientY)
+      // 点在引用编号上：转到参考文献那一条（认不出那一条时出小卡）
+      if (!hit && cites.onClick(e)) return props.onSelect(null)
+      // 对照里点了一边的划线，另一边对应处闪；点了对面的底色、竖线，划线那处闪
+      if (hit && tr && layout !== 'mono') flashOn(hit.side === 'tr' ? 'src' : 'tr', [hit.id])
+      const mark = !hit && tr && layout !== 'mono' ? hitMark(e.clientX, e.clientY) : null
+      if (mark) {
+        flashOn(mark.side === 'tr' ? 'src' : 'tr', mark.ids)
+        return props.onSelect(null)
+      }
       if (hit) {
         const el = document.querySelector(`[data-ann="${hit.id}"]`)
         props.onSelect({
           text: hit.text,
           paragraph: '',
           getRect: () => el?.getBoundingClientRect() ?? null,
+          bounds: cellOf(el),
           target: null,
           existing: hit
         })
@@ -345,10 +471,25 @@ export function PdfView(props: {
       text,
       paragraph: paragraphAround(pg, range),
       getRect: () => r.getBoundingClientRect(),
+      bounds: cellOf(pg),
       target: { mode: 'pdf', page: n, rects, ...(pg.dataset.side === 'tr' ? { side: 'tr' as const } : {}) }
     })
   }
 
+  // 对照左右并排时划词工具条只在选区那一页那一栏里（不盖对面那页，点左边的划线是要看右边那句闪）；别的排法不限
+  const cellOf = (el: Element | null): (() => DOMRect | null) | undefined => {
+    const cell = tr && layout === 'side' ? el?.closest('.tr-cell') : null
+    return cell ? () => cell.getBoundingClientRect() : undefined
+  }
+  // 对面画的底色、竖线（竖线只有 3 像素宽，左右各放宽 4 像素好点）
+  const hitMark = (x: number, y: number): { side: PageSide; ids: string[] } | null => {
+    for (const el of scroller.current?.querySelectorAll<HTMLElement>('.tr-sent, .pdf-across') ?? []) {
+      const r = el.getBoundingClientRect()
+      const pad = el.classList.contains('pdf-across') ? 4 : 0
+      if (x >= r.left - pad && x <= r.right + pad && y >= r.top && y <= r.bottom) return { side: (el.closest('.page') as HTMLElement).dataset.side as PageSide, ids: (el.dataset.anns ?? '').split(' ') }
+    }
+    return null
+  }
   const hitAnn = (x: number, y: number): Annotation | null => {
     for (const el of document.querySelectorAll<HTMLElement>('.pdf-hl')) {
       const r = el.getBoundingClientRect()
@@ -401,6 +542,9 @@ export function PdfView(props: {
     const y = e.clientY - r.top
     setBox({ page: Number(pg.dataset.page), side: (pg.dataset.side as PageSide) ?? 'src', x0: x, y0: y, x1: x, y1: y })
   }
+  // 网址能点（@cn/pdf-view 的 links，画布笔记读 PDF 同一套）：PDF 自带的网址链接和字里认出来的（译页上只有字），点了用系统浏览器开（和别处的外链一样）；
+  // 框选、手写、按着 Alt 框一块时不算
+  const links = usePdfLinkHover({ root: scroller, open: (url) => void window.open(url, '_blank'), off: (e) => !!props.boxMode || !!props.inkTool || e.altKey, tipClass: 'pop note-tip url' })
   const preview = useNotePreview(
     useCallback(
       (x: number, y: number) => {
@@ -425,7 +569,12 @@ export function PdfView(props: {
       return
     }
     if (erasing.current) return eraseAt(e)
-    preview.onMove(e)
+    // 一次只出一个悬停提示：停在网址上出网址的提示（links），停在引用编号上出小卡（cites），这两种时都不出划线笔记的提示
+    if (links.at(e.clientX, e.clientY)) {
+      cites.onLeave()
+      preview.onLeave()
+    } else if (!box && !props.inkTool && !props.boxMode && cites.onMove(e)) return preview.onLeave()
+    else preview.onMove(e)
     if (!box) return
     const pg = pageEl(box.page, box.side)
     if (!pg) return
@@ -448,22 +597,18 @@ export function PdfView(props: {
     const x = Math.min(b.x0, b.x1)
     const y = Math.min(b.y0, b.y1)
     out.getContext('2d')!.drawImage(canvas, x * k, y * k, w * k, h * k, 0, 0, out.width, out.height)
-    // 框里的文字：文字层里和框相交的字
+    // 框里的文字：中心在框里的字（和画布笔记同一套，@cn/pdf-view textInBox）
     const pr = pg.getBoundingClientRect()
-    const area = new DOMRect(pr.left + x, pr.top + y, w, h)
-    const words: string[] = []
-    for (const span of pg.querySelectorAll<HTMLElement>('.textLayer span')) {
-      const r = span.getBoundingClientRect()
-      if (r.right > area.left && r.left < area.right && r.bottom > area.top && r.top < area.bottom && span.textContent) words.push(span.textContent)
-    }
+    const layer = pg.querySelector('.textLayer')
+    const text = layer ? textInBox(layer, new DOMRect(pr.left + x, pr.top + y, w, h)) : ''
     const W = pg.clientWidth
     const H = pg.clientHeight
-    props.onBox(out.toDataURL('image/png'), b.page, [x / W, y / H, w / W, h / H], words.join(' ').replace(/\s+/g, ' ').trim(), b.side)
+    props.onBox(out.toDataURL('image/png'), b.page, [x / W, y / H, w / W, h / H], text, b.side)
   }
 
   const jumpTo = (n: number): void => {
     if (!sizes || !scroller.current) return
-    back.remember(t('回到第 {0} 页', page))
+    back.remember({ where: t('第 {0} 页', page) })
     scroller.current.scrollTop = pageTop(Math.min(Math.max(1, n), sizes.length)) - label
   }
 
@@ -482,22 +627,24 @@ export function PdfView(props: {
       const vp = (await pdf.getPage(n)).getViewport({ scale: 1 })
       frac = Math.min(1, Math.max(0, vp.convertToViewportPoint(0, y)[1] / vp.height))
     }
-    back.remember(t('回到第 {0} 页', from))
+    back.remember({ where: t('第 {0} 页', from) })
     scroller.current.scrollTop = pageTop(n) + Math.max(0, frac * sizes[index].h * scale - 40)
   }
 
   return (
     <div className={'pdf-wrap' + (props.invert ? ' invert' : '')}>
       <div
-        className={'pdf-scroller' + (props.boxMode ? ' box-mode' : '') + (props.inkTool ? ` ink-mode ink-${props.inkTool.kind}` : '')}
+        className={'pdf-scroller' + (props.boxMode ? ' box-mode' : '') + (props.inkTool ? ` ink-mode ink-${props.inkTool.kind}` : '') + (cites.over ? ' on-cite' : '')}
         ref={scroller}
         onScroll={onScroll}
         onMouseUp={onMouseUp}
         onMouseDown={onMouseDown}
         onMouseMove={onMouseMove}
-        onMouseLeave={preview.onLeave}
+        onMouseLeave={() => (preview.onLeave(), cites.onLeave())}
       >
         {preview.node}
+        {links.tip}
+        <CiteProvider value={cites.ctx}>
         <div className="pdf-content" ref={content}>
           {sizes?.map((s, i) => {
             const n = i + 1
@@ -515,7 +662,9 @@ export function PdfView(props: {
                 render={visible.has(n)}
                 lastPinch={lastPinch}
                 anns={props.anns.filter((a) => a.mode === 'pdf' && a.page === n && a.side !== 'tr')}
-                across={tr ? props.anns.filter((a) => a.mode === 'pdf' && a.page === n && a.side === 'tr') : []}
+                sents={tr ? marks[`${n}:src`] : undefined}
+                flashMark={flashMark?.side === 'src' ? flashMark : null}
+                onText={tr ? onText : undefined}
                 ideas={props.ideas.filter((x) => x.page === n)}
                 focusIdea={props.focusIdea}
                 peek={ideaPeek}
@@ -525,6 +674,7 @@ export function PdfView(props: {
                 hoverAnn={props.hoverAnn}
                 flashAnn={flashAnn}
                 onFound={(a, rects) => {
+                  foundRef.current = { ...foundRef.current, [a.id]: rects }
                   setFound((f) => ({ ...f, [a.id]: rects }))
                   props.onRectsFound(a, rects)
                 }}
@@ -534,7 +684,7 @@ export function PdfView(props: {
                 shotMirror={!!tr && props.shot?.side === 'tr'}
                 inks={props.inks.filter((k) => k.page === n)}
                 drawing={drawing && drawing.page === n && props.inkTool?.kind === 'pen' ? { points: drawing.points, color: props.inkTool.color } : null}
-                onLink={(dest) => void followLink(dest, n)}
+                onLink={(dest, e) => !cites.onCiteLink(e.currentTarget) && void followLink(dest, n)}
               />
             )
             if (!tr) return src
@@ -553,7 +703,9 @@ export function PdfView(props: {
                 render={visible.has(n)}
                 lastPinch={lastPinch}
                 anns={props.anns.filter((a) => a.mode === 'pdf' && a.page === n && a.side === 'tr')}
-                across={layout === 'mono' ? [] : props.anns.filter((a) => a.mode === 'pdf' && a.page === n && a.side !== 'tr')}
+                sents={layout === 'mono' ? undefined : marks[`${n}:tr`]}
+                flashMark={flashMark?.side === 'tr' ? flashMark : null}
+                onText={layout === 'mono' ? undefined : onText}
                 ideas={[]}
                 focusIdea={null}
                 peek={ideaPeek}
@@ -573,7 +725,7 @@ export function PdfView(props: {
               />
             ) : (
               // 还没翻到：变灰的原页，上面一张小卡说翻到哪了
-              <PageView key="pending" pdf={pdf} n={n} side="tr" pending={<>{tr.pending(n)}</>} w={w} h={h} scale={scale} render={visible.has(n)} lastPinch={lastPinch} anns={[]} across={[]} ideas={[]} focusIdea={null} peek={ideaPeek} onIdeaLibrary={props.onIdeaLibrary} onIdeaRemove={props.onIdeaRemove} found={found} hoverAnn={null} flashAnn={null} onFound={() => {}} box={null} mirror={null} shot={null} shotMirror={false} inks={[]} drawing={null} onLink={() => {}} />
+              <PageView key="pending" pdf={pdf} n={n} side="tr" pending={<>{tr.pending(n)}</>} w={w} h={h} scale={scale} render={visible.has(n)} lastPinch={lastPinch} anns={[]} ideas={[]} focusIdea={null} peek={ideaPeek} onIdeaLibrary={props.onIdeaLibrary} onIdeaRemove={props.onIdeaRemove} found={found} hoverAnn={null} flashAnn={null} onFound={() => {}} box={null} mirror={null} shot={null} shotMirror={false} inks={[]} drawing={null} onLink={() => {}} />
             )
             // 页名：第一行写全「第 9 页 · 原文 / 译文」，往下只在左边写页码
             const first = i === 0 || n === page
@@ -595,8 +747,11 @@ export function PdfView(props: {
             )
           })}
         </div>
-        {back.node && <div className="back-dock">{back.node}</div>}
+        </CiteProvider>
       </div>
+      {/* 后退条钉在阅读区底部（页码小条上面），不随内容滚：放在滚动区里时滚到最后一页会被底部留白顶上去 */}
+      {back.node && <div className="back-dock">{back.node}</div>}
+      {cites.pop}
       {sizes && (chip || chipEdit) && (
         <div className="page-chip num" onMouseEnter={() => setChip(true)}>
           {chipEdit ? (
@@ -614,7 +769,7 @@ export function PdfView(props: {
               }}
             />
           ) : (
-            <button className="chip-btn" onClick={() => setChipEdit(true)} title={t('跳到页')}>
+            <button className="chip-btn" onClick={() => setChipEdit(true)} title={t('转到页')}>
               {page} / {sizes.length}
             </button>
           )}
@@ -656,8 +811,12 @@ const PageView = memo(function PageView(p: {
   side: PageSide
   /** 还没翻到的译页：画变灰的原页，盖上这张卡 */
   pending?: React.ReactNode
-  /** 对面那一页上的标注：这边只在左边距画一道同色的竖线，表示「对面这块划过」 */
-  across: Annotation[]
+  /** 对照里对面那一页的划线在这边对应的：整句同色淡底色、段左竖线（lib/sentMarks.ts 算） */
+  sents?: SentMark[]
+  /** 这一边正在闪的划线（点了对面那处） */
+  flashMark?: { ids: string[]; n: number } | null
+  /** 文字层好了（对照里两页都好了才算对面的标记） */
+  onText?: (page: number) => void
   /** 对面正在框的那一块：这边同一位置画虚线框 */
   mirror: { x0: number; y0: number; x1: number; y1: number } | null
   shotMirror: boolean
@@ -680,17 +839,23 @@ const PageView = memo(function PageView(p: {
   shot: [number, number, number, number] | null
   inks: Ink[]
   drawing: { points: [number, number][]; color: string } | null
-  onLink: (dest: unknown) => void
+  /** 点了 PDF 自己的内部链接；e 是那一下点击（盖着引用编号的链接由 PdfCites 接，不再跟着跳） */
+  onLink: (dest: unknown, e: React.MouseEvent) => void
 }) {
   const holder = useRef<HTMLDivElement>(null)
   const textRef = useRef<HTMLDivElement>(null)
   const [textReady, setTextReady] = useState(0)
-  // 这一页上的链接：页内比例坐标；dest 是 PDF 内部的目标，url 是外部网址
-  const [links, setLinks] = useState<{ r: [number, number, number, number]; dest?: unknown; url?: string }[]>([])
+  // 这一页上跳到文中别处的链接（PDF 内部的目标，页内比例坐标）；网址链接在 PdfLinks 里
+  const [links, setLinks] = useState<{ r: [number, number, number, number]; dest: unknown }[]>([])
 
   // 画布和文字层：看得到才画，换倍数先拉旧图、按新倍数画好再换上，文字层只建一次（画布笔记读 PDF 同一份）
   const onText = useCallback(() => setTextReady((x) => x + 1), [])
-  usePdfPage({ doc: p.pdf, n: p.n, scale: p.scale, render: p.render, holder, text: textRef, TextLayer: pdfjs.TextLayer, lastPinch: p.lastPinch, onText })
+  usePdfPage({ doc: p.pdf, n: p.n, scale: p.scale, render: p.render, holder, text: textRef, TextLayer: pdfjs.TextLayer, OPS: pdfjs.OPS, lastPinch: p.lastPinch, onText })
+  const { onText: tellText } = p
+  const pageNo = p.page ?? p.n
+  useEffect(() => {
+    if (textReady && tellText) tellText(pageNo)
+  }, [textReady, tellText, pageNo])
 
   // 链接是页内比例，和倍数无关：看得到时读一次
   const linksOf = useRef<PdfJs.PDFDocumentProxy | null>(null)
@@ -700,16 +865,16 @@ const PageView = memo(function PageView(p: {
     void (async () => {
       const page = await p.pdf.getPage(p.n)
       const vp1 = page.getViewport({ scale: 1 })
-      const annots = (await page.getAnnotations({ intent: 'display' }).catch(() => [])) as { subtype?: string; rect?: number[]; dest?: unknown; url?: string }[]
+      const annots = (await page.getAnnotations({ intent: 'display' }).catch(() => [])) as { subtype?: string; rect?: number[]; dest?: unknown }[]
       if (cancelled) return
       linksOf.current = p.pdf
       setLinks(
         annots
-          .filter((a) => a.subtype === 'Link' && a.rect && (a.dest || a.url))
+          .filter((a) => a.subtype === 'Link' && a.rect && a.dest)
           .map((a) => {
             const [x1, y1] = vp1.convertToViewportPoint(a.rect![0], a.rect![1]) as number[]
             const [x2, y2] = vp1.convertToViewportPoint(a.rect![2], a.rect![3]) as number[]
-            return { r: [Math.min(x1, x2) / vp1.width, Math.min(y1, y2) / vp1.height, Math.abs(x2 - x1) / vp1.width, Math.abs(y2 - y1) / vp1.height] as [number, number, number, number], dest: a.dest, url: a.url }
+            return { r: [Math.min(x1, x2) / vp1.width, Math.min(y1, y2) / vp1.height, Math.abs(x2 - x1) / vp1.width, Math.abs(y2 - y1) / vp1.height] as [number, number, number, number], dest: a.dest }
           })
       )
     })()
@@ -767,8 +932,8 @@ const PageView = memo(function PageView(p: {
         {p.anns.map((a) =>
           (a.rects?.length ? a.rects : (p.found[a.id] ?? [])).map((r, i) => (
             <div
-              key={a.id + i}
-              className={'pdf-hl' + (a.style === 'underline' ? ' ul' : '') + (a.note || a.label ? ' noted' : '') + (a.label ? ` lb-${a.label}${isSettled(a) ? ' done' : ''}` : '') + (p.hoverAnn === a.id ? ' hover' : '') + (p.flashAnn === a.id ? ' flash' : '')}
+              key={a.id + i + (p.flashMark?.ids.includes(a.id) ? `-f${p.flashMark.n}` : '')}
+              className={'pdf-hl' + (a.style === 'underline' ? ' ul' : '') + (a.note || a.label ? ' noted' : '') + (a.label ? ` lb-${a.label}${isSettled(a) ? ' done' : ''}` : '') + (p.hoverAnn === a.id ? ' hover' : '') + (p.flashAnn === a.id || p.flashMark?.ids.includes(a.id) ? ' flash' : '')}
               data-ann={a.id}
               data-color={a.color}
               style={{ left: `${r[0] * 100}%`, top: `${r[1] * 100}%`, width: `${r[2] * 100}%`, height: `${r[3] * 100}%`, ...(a.label ? {} : { background: HL_BG[a.color] }) }}
@@ -781,19 +946,23 @@ const PageView = memo(function PageView(p: {
           .filter((i) => p.peek.id === i.id || p.focusIdea === i.id)
           .flatMap((i) => ideaRects(i).map((r, k) => <div key={i.id + k} className="pdf-idea-line" style={{ left: `${r[0] * 100}%`, top: `${r[1] * 100}%`, width: `${r[2] * 100}%`, height: `${r[3] * 100}%` }} />))}
       </div>
-      {p.across.length > 0 && (
+      {!!p.sents?.length && (
         <div className="hl-layer">
-          {p.across.map((a) => {
-            const rs = a.rects ?? []
-            if (!rs.length) return null
-            const top = Math.min(...rs.map((r) => r[1]))
-            const bottom = Math.max(...rs.map((r) => r[1] + r[3]))
-            const left = Math.min(...rs.map((r) => r[0]))
-            return <div key={a.id} className="pdf-across" data-color={a.color} title={t('对面那页这一块划过')} style={{ left: `max(6px, calc(${left * 100}% - 12px))`, top: `${top * 100}%`, height: `${(bottom - top) * 100}%` }} />
+          {p.sents.map((m) => {
+            const fl = p.flashMark && m.ids.some((id) => p.flashMark!.ids.includes(id)) ? p.flashMark.n : 0
+            const solo = !m.rects.length
+            return [
+              ...m.rects.map((r, i) => <div key={`${m.key}:${i}:${fl}`} className={'tr-sent' + (fl ? ' flash' : '')} data-color={m.color} data-anns={m.ids.join(' ')} style={{ left: `${r[0] * 100}%`, top: `${r[1] * 100}%`, width: `${r[2] * 100}%`, height: `${r[3] * 100}%` }} />),
+              ...m.bars.map((b, i) => (
+                <div key={`${m.key}:b${i}:${fl}`} className={'pdf-across' + (fl && solo ? ' flash' : '')} data-color={m.color} data-anns={m.ids.join(' ')} title={t('对面那页这一块划过')} style={{ left: `max(6px, calc(${b.left * 100}% - 12px))`, top: `${b.top * 100}%`, height: `${(b.bottom - b.top) * 100}%` }} />
+              ))
+            ]
           })}
         </div>
       )}
+      <CiteLayer text={textRef} ready={textReady} page={pageNo} side={p.side} pending={!!p.pending} />
       <div className="textLayer" ref={textRef} style={p.render ? undefined : { display: 'none' }} />
+      <PdfLinks doc={p.pdf} n={p.n} ready={textReady} text={textRef} hidden={!!p.pending || !p.render} />
       {p.pending && <div className="tr-pending">{p.pending}</div>}
       <div className="idea-layer">
         <IdeaGutter marks={ideaMarks} ideas={p.ideas} focus={p.focusIdea} peek={p.peek} onLibrary={p.onIdeaLibrary} onRemove={p.onIdeaRemove} />
@@ -804,15 +973,10 @@ const PageView = memo(function PageView(p: {
             <a
               key={i}
               className="pdf-link"
-              href={l.url}
-              target={l.url ? '_blank' : undefined}
-              rel="noreferrer"
-              title={l.url ?? undefined}
               style={{ left: `${l.r[0] * 100}%`, top: `${l.r[1] * 100}%`, width: `${l.r[2] * 100}%`, height: `${l.r[3] * 100}%` }}
               onClick={(e) => {
-                if (l.url) return
                 e.preventDefault()
-                p.onLink(l.dest)
+                p.onLink(l.dest, e)
               }}
             />
           ))}

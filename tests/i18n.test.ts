@@ -1,17 +1,17 @@
-import { execFileSync } from 'node:child_process'
-import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { t as shared } from '@cn/ai-engines/shared'
 import { setUiLang } from '../src/shared/i18n'
 
-const ROOT = join(__dirname, '..')
-
 describe('界面语言表', () => {
   afterEach(() => setUiLang('zh'))
 
-  it('八张表覆盖源码和共用 AI 包里所有 t() 的原句，没有多出来的（scripts/i18n.mjs --check 退出码 0）', () => {
-    const out = execFileSync(process.execPath, [join(ROOT, 'scripts/i18n.mjs'), '--check'], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } })
-    expect(out).toMatch(/it：缺 0，多 0/)
+  // 直接调检查函数（scripts/i18n.mjs --check 用的同一个），不另起进程：起进程加扫源码在机器忙时超过 5 秒（2026-12-13 挂过）
+  it('八张表覆盖源码和共用 AI 包里所有 t() 的原句，没有多出来的（scripts/i18n.mjs --check 同一个检查）', async () => {
+    // @ts-expect-error 脚本是 .mjs，没有类型
+    const { checkTables } = (await import('../scripts/i18n.mjs')) as { checkTables: () => { lang: string; missing: string[]; extra: string[] }[] }
+    const tables = checkTables()
+    expect(tables.map((x) => x.lang)).toEqual(['zh-Hant', 'en', 'ja', 'ko', 'de', 'fr', 'es', 'it'])
+    for (const x of tables) expect({ lang: x.lang, missing: x.missing, extra: x.extra }).toEqual({ lang: x.lang, missing: [], extra: [] })
   })
 
   it('共用 AI 包里带 {n|单数|复数} 的译文按数选词，不把占位原样露出来', () => {

@@ -1,0 +1,97 @@
+{
+ "source": "PyMuPDF 量的字框（页内比例）：每处的第一个字的左边、最后一个字的右边、第一个字的竖向中线。UBFC-Phys 第 1 页（CC BY 4.0）不在仓库里，给 E2E_PAPER 时 sent-marks 用。",
+ "papers": {
+  "paper-a.pdf": [
+   {
+    "text": "make it possible",
+    "x0": 0.26886,
+    "x1": 0.37785,
+    "y": 0.21444
+   },
+   {
+    "text": "the main obstacle",
+    "x0": 0.22318,
+    "x1": 0.34542,
+    "y": 0.57436
+   },
+   {
+    "text": "small graph whose edges",
+    "x0": 0.19687,
+    "x1": 0.37904,
+    "y": 0.6741
+   },
+   {
+    "text": "streaming attention update",
+    "x0": 0.31213,
+    "x1": 0.48611,
+    "y": 0.85277
+   }
+  ],
+  "paper-b.pdf": [
+   {
+    "text": "monitored a simulated cockpit",
+    "x0": 0.42033,
+    "x1": 0.61951,
+    "y": 0.22864
+   },
+   {
+    "text": "limited capacity",
+    "x0": 0.35882,
+    "x1": 0.4654,
+    "y": 0.35024
+   },
+   {
+    "text": "random gauges every few seconds",
+    "x0": 0.17374,
+    "x1": 0.40194,
+    "y": 0.46451
+   }
+  ],
+  "formula.pdf": [
+   {
+    "text": "attends to its neighbours",
+    "x0": 0.21202,
+    "x1": 0.41913,
+    "y": 0.18306
+   },
+   {
+    "text": "node features",
+    "x0": 0.42559,
+    "x1": 0.53942,
+    "y": 0.20831
+   }
+  ],
+  "ubfc-phys-p1.pdf": [
+   {
+    "text": "facial expression features",
+    "x0": 0.48849,
+    "x1": 0.64635,
+    "y": 0.28267
+   },
+   {
+    "text": "stress recognition",
+    "x0": 0.58445,
+    "x1": 0.6939,
+    "y": 0.32237
+   },
+   {
+    "text": "contact blood volume pulse",
+    "x0": 0.14664,
+    "x1": 0.31413,
+    "y": 0.26944
+   },
+   {
+    "text": "publicly available datasets",
+    "x0": 0.47776,
+    "x1": 0.63908,
+    "y": 0.24297
+   },
+   {
+    "text": "physiological responses",
+    "x0": 0.51108,
+    "x1": 0.6592,
+    "y": 0.22966
+   }
+  ]
+ }
+}

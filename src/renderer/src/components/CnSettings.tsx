@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronRight, Folder as FolderIcon, FolderOpen, Plus, Undo2 } from 'lucide-react'
+import { Check, ChevronDown, CircleAlert, ChevronRight, Folder as FolderIcon, FolderOpen, Plus, Undo2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { CONFUSED } from '@cn/format'
 import { t, uiLocale } from '@shared/i18n'
@@ -41,6 +41,21 @@ export function CnSettings() {
                 {t('断开')}
               </button>
             </div>
+            {/* 勾着的文件夹在库里挪走、改了名又认不出新位置（task-h0ybb）：列出来，在下面的文件夹里重新勾，旧的移除 */}
+            {v.missingFolders.length > 0 && (
+              <div className="cn-hidden cn-lost" data-testid="cn-lost-folders">
+                <div className="hint">{t('找不到的文件夹')}</div>
+                {v.missingFolders.map((f) => (
+                  <div key={f} className="cn-hidden-row">
+                    <CircleAlert size={12} className="cn-lost-ic" />
+                    <span className="ellipsis">{f}</span>
+                    <button className="btn ghost sm" onClick={() => run(api.cnSetFolders(v.root, v.folders.filter((x) => x !== f)))}>
+                      {t('移除')}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
             {!v.missing && <FolderPicker root={v.root} checked={v.folders} onChange={(f) => run(api.cnSetFolders(v.root, f))} />}
             {v.hidden.length > 0 && (
               <div className="cn-hidden">

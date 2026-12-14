@@ -1,4 +1,5 @@
-import { ArrowDown, ArrowRight, ArrowUp, Bookmark, BookMarked, BookOpen, EyeOff, NotebookText, BookOpenCheck, Check, ChevronDown, Clock, Download, Eye, FileOutput, FileText, Folder as FolderIcon, FolderOpen, FolderPlus, Globe, LayoutGrid, LibraryBig, Link, List, ListChecks, MessagesSquare, PanelLeft, PanelRight, Pencil, Plus, Quote, RefreshCw, Search as SearchIcon, Sheet, Trash2, User, X } from 'lucide-react'
+import { CnIcon } from './CnIcon'
+import { ArrowDown, ArrowRight, ArrowUp, Bookmark, BookMarked, BookOpen, EyeOff, BookOpenCheck, Check, ChevronDown, Clock, Download, Eye, FileOutput, FileText, Folder as FolderIcon, FolderOpen, FolderPlus, Globe, LayoutGrid, LibraryBig, Link, List, ListChecks, MessagesSquare, PanelLeft, PanelRight, Pencil, Plus, Quote, RefreshCw, Search as SearchIcon, Sheet, Trash2, User, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { bibEntry, bibKeys } from '@shared/bib'
 import { CITE_STYLES, citationText, type CiteStyle } from '@shared/cite'
@@ -331,8 +332,9 @@ export function Library(props: {
           : []),
         { label: t('移到文件夹'), icon: <FolderIcon size={16} />, submenu: folderEntries(ids) },
         // 放进画布笔记库（PDF 和配对笔记一起）；已经在库里的：在画布笔记里看它的笔记
-        ...(one && p.kind === 'pdf' && !p.cn ? [{ id: 'place', label: t('添加到画布笔记…'), icon: <BookMarked size={16} /> }] : []),
-        ...(one && p.cn ? [{ id: 'cn-note', label: t('在画布笔记中查看笔记'), icon: <NotebookText size={16} /> }] : []),
+        ...(one && p.kind === 'pdf' && !p.cn ? [{ id: 'place', label: t('添加到画布笔记…'), icon: <CnIcon size={16} /> }] : []),
+        // 笔记还没有：由画布笔记新建、和这篇配对再打开（task-a7qv9）
+        ...(one && p.cn ? [{ id: 'cn-note', label: p.cn.note ? t('在画布笔记中查看笔记') : t('在画布笔记中新建笔记'), icon: <CnIcon size={16} /> }] : []),
         ...(one ? [{ id: 'info', label: t('编辑文献信息…'), icon: <Pencil size={16} />, hint: '⌘I' }] : []),
         { label: t('拷贝引用'), icon: <Quote size={16} />, submenu: citeEntries() },
         p.progress >= 1 ? { id: 'unread', label: t('标记为未读'), icon: <BookOpen size={16} /> } : { id: 'read', label: t('标记为读完'), icon: <BookOpenCheck size={16} /> },

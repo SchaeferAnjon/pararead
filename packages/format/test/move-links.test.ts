@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { folderMap, remapLinks, resolveLink } from '../src'
+import { findLinkedByPath, folderMap, followWikiLinks, remapLinks, resolveLink } from '../src'
 
 const map = folderMap('课程/ecp', '课程/ECP 经济学')
 
@@ -57,5 +57,24 @@ describe('文件夹改名后链接跟着改', () => {
     expect(map('课程/ecp')).toBe('课程/ECP 经济学')
     expect(map('课程/ecp/a.md')).toBe('课程/ECP 经济学/a.md')
     expect(map('课程/ecpx/a.md')).toBeNull()
+  })
+})
+
+describe('followWikiLinks：挪了以后只写名字、写了几截路径的双链和嵌入还指着原来那一个（task-6uzxt）', () => {
+  const before = ['课程/复习.md', '课程/ecp/Lecture05.pdf', '归档/Lecture05.pdf', '项目/sp2/讲解.html', '素材/图.png', '计划.md']
+  const after = ['课程/复习.md', '项目/ml/Lecture05.pdf', '归档/Lecture05.pdf', '项目/已读/讲解.html', '课程/图.png', '计划.md']
+  const map = (p: string) => ({ '课程/ecp/Lecture05.pdf': '项目/ml/Lecture05.pdf', '项目/sp2/讲解.html': '项目/已读/讲解.html', '素材/图.png': '课程/图.png' })[p] ?? null
+
+  it('同名的另一个离得更近了：写上路径；认得出的、别名和宽度照留；写了几截路径对不上了的改', () => {
+    expect(followWikiLinks('[[Lecture05.pdf]] [[Lecture05.pdf#page=2|讲义]]', '课程/复习.md', '课程/复习.md', before, after, map)).toBe('[[ml/Lecture05.pdf]] [[ml/Lecture05.pdf#page=2|讲义]]')
+    expect(followWikiLinks('![[图.png|300]] [[讲解.html]]', '计划.md', '计划.md', before, after, map)).toBe('![[图.png|300]] [[讲解.html]]')
+    expect(followWikiLinks('![[sp2/讲解.html]]', '计划.md', '计划.md', before, after, map)).toBe('![[讲解.html]]')
+  })
+
+  it('照路径认得出的（remapLinks 改好的）、挪之前就认不出的、没有 [[ 的：一个字不动', () => {
+    expect(followWikiLinks('[[项目/ml/Lecture05.pdf]] [[没有这篇]]', '课程/复习.md', '课程/复习.md', before, after, map)).toBe('[[项目/ml/Lecture05.pdf]] [[没有这篇]]')
+    expect(followWikiLinks('纯文字', '计划.md', '计划.md', before, after, map)).toBe('纯文字')
+    expect(findLinkedByPath(after, '课程/复习.md', '图.png')).toBe('课程/图.png')
+    expect(findLinkedByPath(after, '计划.md', '图.png')).toBeNull()
   })
 })

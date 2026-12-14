@@ -1,7 +1,7 @@
 /**
- * 回答头（task-9pkxa 设计页 A5，原型 proto-answer.html）：「✓ 读了第4页 · [标志] Claude Code · Opus 5.5 · High · 指令 4 · 记忆 2 ▾」。
- * 「指令 N · 记忆 N」点开一张小卡：这次回答带了哪几样（自定义指令、文件夹指令、用到的提示词、用到的记忆），每样一行带开头一句，点了跳到设置里那一段；
- * 下面一行「另有软件需要的格式 6 段 · 在设置中打开」。照 ChatGPT 回答下面的「来源」，放在回答上面已有的那一行里，不多占一行。
+ * 回答头（task-9pkxa 设计页 A5，原型 proto-answer.html）：「✓ 读了第4页 · [标志] Claude Code · Opus 5.5 · High · 指令 2 · 记忆 1 ▾」。
+ * 「指令 N · 记忆 N」只数用户自己的（task-5qtcl）：自定义指令、文件夹指令、改过的内置提示词、用到的记忆；软件自带的内置提示词每次都带，不数、不列，一样都没有时不出这颗按钮。
+ * 点开一张小卡：每样一行带开头一句，点了跳到设置里那一段；底下一行右边「在设置中打开」。照 ChatGPT 回答下面的「来源」，放在回答上面已有的那一行里，不多占一行。
  * RememberedLine：AI 这一轮记下了一条，回答下面一行「已记住：周五要交机器学习的编程作业  撤销 · 管理」（照 Claude Code 的「记住了 2 条」）。
  * 只管画：这次用了什么由宿主算好交进来（AnswerUsed），点了去哪、撤销怎么撤由宿主做。家族几个软件都用这一份（画布笔记 AI 对话和读 PDF、ParaRead、画布订阅）。
  */
@@ -22,7 +22,7 @@ export interface AnswerHeadProps {
   icon?: string
   /** 谁答的那一家的标志（不给按 by 的名字认） */
   logo?: ReactNode
-  /** 这次回答用了什么；没有（或一样都没带）不画「指令 · 记忆」 */
+  /** 这次回答用了用户自己的什么；没有（或一样都没带）不画「指令 · 记忆」 */
   used?: AnswerUsed | null
   /** 小卡里点了一行（row.key）或「在设置中打开」（'personal'） */
   onUsed?(key: string): void
@@ -84,7 +84,6 @@ function UsedChip(p: { used: AnswerUsed; lead: boolean; onUsed?(key: string): vo
             <UsedItem key={r.key} r={r} onClick={() => go(r.key)} />
           ))}
           <div className="used-foot">
-            <span>{u.formats ? t('另有格式规则 {n} 段', { n: u.formats }) : ''}</span>
             <button type="button" className="used-lnk" onClick={() => go('personal')}>
               {t('在设置中打开')}
             </button>

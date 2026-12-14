@@ -137,6 +137,11 @@
   white-space: nowrap;
   cursor: pointer;
 }
+.cn-toast-img {
+  flex: none;
+  display: block;
+  -webkit-user-drag: none;
+}
 .cn-toast-btn:disabled {
   opacity: 0.45;
   cursor: default;

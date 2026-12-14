@@ -1,3 +1,4 @@
+import type { FieldType } from '../src/base-types'
 import { describe, expect, it } from 'vitest'
 import {
   type BaseCond,
@@ -57,7 +58,7 @@ describe('筛选面板的条件、小标签（照原型的字）', () => {
     expect(FILTER_OPS.date.map((o) => o.label)).toEqual(['早于', '晚于', '是', '为空', '不为空'])
     expect(FILTER_OPS.status.map((o) => o.label)).toEqual(['是', '不是', '为空'])
     expect(FILTER_OPS.relation.map((o) => o.label)).toEqual(['不为空', '为空', '包含'])
-    expect([relDay(0), relDay(7), relDay(30), relDay(-7)].map(dayLabel)).toEqual(['今天', '7 天后', '30 天后', '7 天前'])
+    expect([relDay(0), relDay(7), relDay(30), relDay(-7)].map((v) => dayLabel(v))).toEqual(['今天', '7 天后', '30 天后', '7 天前'])
     expect(dayLabel('today() + "2w"')).toBe('2 周后')
     expect(dayLabel('2026-12-01')).toBe('2026-12-01')
   })
@@ -85,6 +86,27 @@ describe('筛选面板的条件、小标签（照原型的字）', () => {
     expect(filterText(f, (c) => (c === '状态' ? 'status' : 'date'))).toBe('状态 不是 学完 且 （日期 早于 7 天后 或 日期 为空）')
     expect(filterCount(f)).toBe(3)
     expect(filterEditable(f)).toBe(true)
+  })
+  it('英文界面传 en：小标签、整个筛选、日期都是英文（列名、值是用户的，照写；task-99etn）', () => {
+    const typeOf = (c: string) => (c === '状态' ? 'status' : c === '在读' ? 'check' : c === '分数' ? 'number' : 'date') as FieldType
+    expect(condText({ prop: '状态', op: '!=', value: '学完' }, 'status', 'en')).toBe('状态 is not 学完')
+    expect(condText({ prop: '日期', op: '<=', value: relDay(7) }, 'date', 'en')).toBe('日期 before 7 days from now')
+    expect(condText({ prop: '日期', op: '>', value: relDay(-1) }, 'date', 'en')).toBe('日期 after (exclusive) 1 day ago')
+    expect(condText({ prop: '日期', op: 'empty', value: '' }, 'date', 'en')).toBe('日期 is empty')
+    expect(condText({ prop: '读完', op: 'days', value: '1' }, 'date', 'en')).toBe('读完 in the last 1 day')
+    expect(condText({ prop: 'file.name', op: 'contains', value: '讲' }, 'title', 'en')).toBe('Name contains 讲')
+    expect(condText({ prop: '在读', op: '==', value: 'false' }, 'check', 'en')).toBe('在读 is unchecked')
+    expect(condText({ prop: '分数', op: '>=', value: '8' }, 'number', 'en')).toBe('分数 ≥ 8')
+    expect(dayLabel('today()', 'en')).toBe('Today')
+    expect(dayLabel('today() + "2w"', 'en')).toBe('2 weeks from now')
+    expect(dayLabel('today() - "1M"', 'en')).toBe('1 month ago')
+    const f: BaseFilter = { conj: 'and', items: [{ prop: '状态', op: '!=', value: '学完' }, { conj: 'or', items: [{ prop: '日期', op: '<=', value: relDay(7) }, { prop: '日期', op: 'empty', value: '' }] }] }
+    expect(filterText(f, typeOf, 'en')).toBe('状态 is not 学完 and (日期 before 7 days from now or 日期 is empty)')
+    expect(filterText({ conj: 'not', items: [{ prop: '在读', op: '==', value: 'true' }] }, typeOf, 'en')).toBe('not (在读 is checked)')
+    // 英文里除了用户的列名和值，一个汉字都没有
+    const ops = ['==', '!=', '>', '>=', '<', '<=', 'contains', 'notcontains', 'empty', 'notempty', 'days'] as const
+    for (const type of ['text', 'date', 'number', 'select', 'multi', 'status', 'check', 'url', 'relation'] as FieldType[])
+      for (const op of ops) expect(condText({ prop: 'x', op, value: relDay(3) }, type, 'en')).not.toMatch(/\p{Script=Han}/u)
   })
 })
 

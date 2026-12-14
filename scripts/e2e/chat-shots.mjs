@@ -115,7 +115,7 @@ try {
   // 正文里选一段 ⌘L：输入框顶上是这一段
   // 换到「原文」看法（不等重排：机器忙时 MinerU 还在跑），在 PDF 的文字层上选那一行
   await win.locator('button', { hasText: '原文' }).first().click()
-  const para = win.locator('.textLayer span', { hasText: PHRASE }).first()
+  const para = win.locator('.textLayer span:not(.tf)', { hasText: PHRASE }).first()
   await para.waitFor({ state: 'attached', timeout: 30_000 })
   await para.scrollIntoViewIfNeeded()
   const pb = await para.boundingBox()

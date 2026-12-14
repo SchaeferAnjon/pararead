@@ -17,11 +17,15 @@ export interface SelInfo {
   text: string
   paragraph: string
   getRect: () => DOMRect | null
+  /** 工具条不出这一块（对照左右并排时是选区所在那一页那一栏，不盖对面那页）；没有就是整个中栏 */
+  bounds?: () => DOMRect | null
   target: { mode: 'reflow'; blockId: string; blockHash: string; start: number; end: number; section: string } | { mode: 'pdf'; page: number; rects: number[][]; side?: 'tr' } | null
   existing?: Annotation
   image?: string // 原文模式框选的截图
   /** 对照、译文看法里框的：哪一页、框在页上的比例位置，两边的截图（小条里选截哪一边） */
   shot?: { page: number; frac: [number, number, number, number]; side: 'src' | 'tr'; src: string | null; tr: string | null }
+  /** 原文看法里框的：哪一页、框在页上的比例位置（截图是 image）。问 AI 时和对照里框的一样记成 box，配对笔记里开一段、带「我框的」图 */
+  boxAt?: { page: number; frac: [number, number, number, number] }
 }
 
 type Card = { kind: 'translate' | 'explain'; text: string; done: boolean; error: string | null }
@@ -82,7 +86,7 @@ export function SelectionLayer(props: {
   const image = sel?.shot ? (shotImg ?? sel.image) : sel?.image
   const box = (): ChatBox | undefined => {
     const sh = sel?.shot
-    if (!sh) return undefined
+    if (!sh) return sel?.boxAt && sel.image ? { page: sel.boxAt.page, rect: sel.boxAt.frac, side: 'src', src: sel.image, tr: null } : undefined
     return { page: sh.page, rect: sh.frac, side: shotSide, src: shotSide === 'tr' ? null : sh.src, tr: shotSide === 'src' ? null : sh.tr }
   }
   const sideMenu = async (e: React.MouseEvent): Promise<void> => {
@@ -128,8 +132,11 @@ export function SelectionLayer(props: {
       below = false
       top = r.top - 8 - h
     }
+    const area = sel.bounds?.() ?? mid
+    const lo = Math.max(area.left, mid.left) + 12
+    const hi = Math.min(area.right, mid.right) - 12 - w
     let left = r.left + r.width / 2 - w / 2
-    left = Math.min(Math.max(left, mid.left + 12), mid.right - 12 - w)
+    left = Math.max(Math.min(left, hi), lo)
     setPos({ left, top, below })
   }, [sel, card, noteFor, ideaOpen, tick])
 
@@ -330,7 +337,7 @@ export function SelectionLayer(props: {
 
   const ex = sel.existing
   return (
-    <div ref={boxRef} className={'pop sel-toolbar' + (sel.shot ? ' solid' : '') + ((props.midRef.current?.clientWidth ?? 1000) < 820 ? ' compact' : '')} style={style} onMouseDown={(e) => e.preventDefault()}>
+    <div ref={boxRef} className={'pop sel-toolbar' + (sel.shot ? ' solid' : '') + ((sel.bounds?.()?.width ?? props.midRef.current?.clientWidth ?? 1000) < 820 ? ' compact' : '')} style={style} onMouseDown={(e) => e.preventDefault()}>
       <TBtn icon={<Languages size={16} />} label={t('翻译')} k="T" onClick={() => runAi('translate')} />
       <TBtn icon={<BookOpen size={16} />} label={t('解释')} k="E" onClick={() => runAi('explain')} />
       <span className="tb-sep" />

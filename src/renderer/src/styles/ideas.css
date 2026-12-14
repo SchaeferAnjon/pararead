@@ -25,7 +25,7 @@
 .idea-gut:hover, .idea-gut.on { opacity: 1; background: var(--lb-idea-soft); }
 .idea-gut.on { animation: idea-pulse 1.2s var(--ease) 2; }
 @keyframes idea-pulse { 50% { box-shadow: 0 0 0 4px var(--lb-idea-soft); } }
-::highlight(idea-peek) { text-decoration: underline solid 1.5px color-mix(in srgb, var(--lb-idea) 60%, transparent); text-underline-offset: 5px; }
+.reflow-scroller ::highlight(idea-peek) { text-decoration: underline solid 1.5px color-mix(in srgb, var(--lb-idea) 60%, transparent); text-underline-offset: 5px; }
 .idea-layer { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
 .idea-layer > * { pointer-events: auto; }
 .pdf-idea-line { position: absolute; border-bottom: 1.5px solid color-mix(in srgb, var(--lb-idea) 70%, transparent); }

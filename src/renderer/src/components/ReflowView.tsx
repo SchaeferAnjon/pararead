@@ -1,15 +1,15 @@
 import { shownTrStyle, type TrStyle } from '@shared/trStyles'
-import { BookOpen, Check, Copy, CornerDownRight, ExternalLink, Maximize2, MessageCircleQuestion, Minimize2, Plus, RotateCcw } from 'lucide-react'
+import { Check, Copy, Maximize2, MessageCircleQuestion, Minimize2, RotateCcw } from 'lucide-react'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { alignPosition } from '@shared/chunk'
 import { sensesKey } from '@shared/hash'
-import { CITE_RE, expandCite, findReferences, plain } from '@shared/refs'
+import { citeQuote, findAuthorYear, findCites, findReferences, plain } from '@shared/refs'
 import { termOf, termRegex } from '@shared/terms'
 import { LABEL_NAME } from '@shared/annLabels'
 import { isOpen, isSettled, openCounts, STATUS_NAME, statusOf, summaryOf } from '@shared/explain'
 import { alignOffsets, counterpart, cut, needsMd, pairedMarks, senseable, senseText, toMd, type SenseSentence, type Span } from '@shared/senses'
 import { HL_COLORS, type Annotation, type Block, type HlColor, type Idea, type MajorPoint, type Paper, type ReadPosition, type ReflowDoc, type SettingsView, type Term } from '@shared/types'
-import { api, errText, type ReflowProgress, type SearchHit } from '../api'
+import { api, errText, type ReflowProgress } from '../api'
 import { Markdown } from '../lib/Markdown'
 import { findTextRange, offsetsIn, rangeAt, selectionText } from '../lib/selection'
 import { IdeaGutter, useIdeaPeek } from './IdeaMarks'
@@ -22,6 +22,7 @@ import type { Jump } from './Reader'
 import type { SelInfo } from './Selection'
 import { t } from '@shared/i18n'
 import { useJumpBack, type BackHandle } from './BackPill'
+import { CitePop, useCiteHover } from './CitePop'
 
 type Tr = ReturnType<typeof useTranslations>
 
@@ -70,7 +71,9 @@ export function ReflowView(props: {
   const [zoomed, setZoomed] = useState<string | null>(null)
   const imgSrc = (blockId: string): string | null => scroller.current?.querySelector<HTMLImageElement>(`[data-block="${CSS.escape(blockId)}"] img`)?.src ?? null
   const [simpleBusy, setSimpleBusy] = useState(false)
-  const [cite, setCite] = useState<{ ns: string[]; n: string; range: Range } | null>(null)
+  // 停在引用号上的小卡（和 PDF 看法同一个 CitePop）
+  const citeHover = useCiteHover<{ key: string; ns: string[]; n: string; range: Range }>()
+  const cite = citeHover.pop
   const [tags, setTags] = useState<{ top: number; left: number; label: string; type: string }[]>([])
   // 灵感：正文左边空白处的小灯泡（不画线、不铺底）；悬停出用法，那一句加一条淡紫的线
   const [ideaMarks, setIdeaMarks] = useState<{ id: string; top: number; left: number }[]>([])
@@ -256,6 +259,7 @@ export function ReflowView(props: {
   }
   const onScroll = (): void => {
     back.onScroll()
+    if (cite && !cite.pinned) citeHover.leave()
     const el = scroller.current
     const p = readPos()
     if (!el || !p) return
@@ -337,7 +341,7 @@ export function ReflowView(props: {
   }, [doc])
   const refs = useMemo(() => (doc ? findReferences(doc.blocks) : []), [doc])
   const annRanges = useRef(new Map<string, Range>())
-  const citeRanges = useRef<{ range: Range; inner: string }[]>([])
+  const citeRanges = useRef<{ range: Range; ns: string[]; parts: { n: string; range: Range }[]; quote: string }[]>([])
   const termRanges = useRef<{ range: Range; term: Term }[]>([])
   useEffect(() => {
     const root = scroller.current
@@ -392,19 +396,24 @@ export function ReflowView(props: {
       marks.push({ id: i.id, top: first.top - art0.top + (first.height - 22) / 2, left: col.left - art0.left - 30 })
     }
     setIdeaMarks(marks)
-    // 正文里的引用号 [12]、[3]–[5]
-    const cites: { range: Range; inner: string }[] = []
+    // 正文里的引用号 [12]、[3]–[5]（认法和 PDF 看法同一份 findCites）；参考文献表没编号（作者-年份体）时认 Koelstra et al., 2012
+    const cites: { range: Range; ns: string[]; parts: { n: string; range: Range }[]; quote: string }[] = []
+    const numbered = refs.some((r) => r.numbered)
     if (refs.length)
       for (const el of root.querySelectorAll('.blk.paragraph .src, .blk.caption .src')) {
         const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentElement?.closest('.katex') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) })
         let n: Node | null
         while ((n = w.nextNode())) {
           const t_ = (n as Text).data
-          for (const m of t_.matchAll(CITE_RE)) {
-            const r = document.createRange()
-            r.setStart(n, m.index!)
-            r.setEnd(n, m.index! + m[0].length)
-            cites.push({ range: r, inner: m[1] })
+          for (const m of numbered ? findCites(t_) : findAuthorYear(t_, refs)) {
+            const at = (a: number, b: number): Range => {
+              const r = document.createRange()
+              r.setStart(n!, a)
+              r.setEnd(n!, b)
+              return r
+            }
+            const quote = citeQuote(t_, m.start, m.end)
+            cites.push({ range: at(m.start, m.end), ns: m.ns, parts: m.parts.map((p) => ({ n: p.n, range: at(p.start, p.end) })), quote })
           }
         }
       }
@@ -466,7 +475,7 @@ export function ReflowView(props: {
     for (const nm of names) CSS.highlights.set(nm, new Highlight(...(groups[nm] ?? [])))
     return () => names.forEach((nm) => CSS.highlights.delete(nm))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hlTick, props.hoverAnn, cite, peek.id, props.focusIdea])
+  }, [hlTick, props.hoverAnn, cite?.key, peek.id, props.focusIdea])
 
   const preview = useNotePreview(
     useCallback(
@@ -493,25 +502,47 @@ export function ReflowView(props: {
     )
   )
 
+  // 屏幕上这一点下面的引用号，和点的是里面哪个数（[4, 12] 点在 12 上看第 12 条）
+  const citeAt = (x: number, y: number): { key: string; ns: string[]; n: string; range: Range; quote: string } | null => {
+    const pos = document.caretPositionFromPoint?.(x, y)
+    if (!pos) return null
+    const i = citeRanges.current.findIndex((c) => c.range.isPointInRange(pos.offsetNode, pos.offset))
+    if (i < 0) return null
+    const c = citeRanges.current[i]
+    // 光标落点在数字后面一格也算这个数
+    const part = c.parts.find((p) => p.range.isPointInRange(pos.offsetNode, pos.offset) || (p.range.endContainer === pos.offsetNode && p.range.endOffset === pos.offset))
+    return { key: String(i), ns: c.ns, n: part?.n ?? c.ns[0], range: c.range, quote: c.quote }
+  }
+  // 只信表里写着的编号（按顺序编的不拿来对 [n]）；作者-年份体按姓和年份认出来的就是那几条
+  const entryOf = (n: string): (typeof refs)[number] | null => refs.find((r) => r.n === n && (r.numbered || !refs.some((x) => x.numbered))) ?? null
+  const goRef = (c: { quote: string; key: string; range: Range }, blockId: string): void => {
+    citeHover.close()
+    const blk = (c.range.startContainer.parentElement?.closest('[data-block]') as HTMLElement | null)?.dataset.block
+    back.remember({ where: (blk && props.sections.get(blk)) || '', quote: c.quote, key: c.key })
+    props.onBlock(blockId)
+  }
+  const onCiteMove = (e: React.MouseEvent): void => {
+    preview.onMove(e)
+    if (e.buttons) return
+    const c = citeAt(e.clientX, e.clientY)
+    if (c) citeHover.enter(c)
+    else citeHover.leave()
+  }
+
   const onMouseUp = (e: React.MouseEvent): void => {
     if ((e.target as Element).closest('.hoverbar, .citepop, .idea-gut, .idea-peek')) return
     const sel = window.getSelection()
     if (!sel || sel.isCollapsed || !sel.rangeCount) {
       const pos = document.caretPositionFromPoint?.(e.clientX, e.clientY)
       if (pos) {
-        // 点在引用号上：出引文弹层，按点到的那个编号
-        for (const c of citeRanges.current) {
-          if (c.range.isPointInRange(pos.offsetNode, pos.offset)) {
-            const ns = expandCite(c.inner)
-            const rel = pos.offset - c.range.startOffset - 1
-            const before = c.inner.slice(0, Math.max(0, rel))
-            const idx = before.split(/,/).length - 1
-            const exact = c.inner.split(/\s*,\s*/)[idx]
-            const n = exact && /^\d+$/.test(exact.trim()) ? exact.trim() : ns[0]
-            props.onSelect(null)
-            setCite({ ns, n, range: c.range })
-            return
-          }
+        // 点在引用号上：直接转到参考文献那一条；表里没有这一条时出小卡
+        const c = citeAt(e.clientX, e.clientY)
+        if (c) {
+          props.onSelect(null)
+          const entry = entryOf(c.n)
+          if (entry) goRef(c, entry.blockId)
+          else citeHover.open(c, true)
+          return
         }
         // 点在已有高亮上：出同一条工具条
         for (const [id, r] of annRanges.current) {
@@ -524,12 +555,12 @@ export function ReflowView(props: {
           }
         }
       }
-      setCite(null)
+      citeHover.close()
       setLink(null)
       props.onSelect(null)
       return
     }
-    setCite(null)
+    citeHover.close()
     const range = sel.getRangeAt(0)
     const text = selectionText(sel)
     if (text.length < 2) return props.onSelect(null)
@@ -597,20 +628,7 @@ export function ReflowView(props: {
     }
   })
 
-  if (!doc)
-    return (
-      <ReflowStatus
-        {...props}
-        now={now}
-        simpleBusy={simpleBusy}
-        onSimple={async () => {
-          setSimpleBusy(true)
-          await props.onSimple()
-          setSimpleBusy(false)
-        }}
-      />
-    )
-
+  // hook 都要在下面「还没排好」的提前返回之前（以前在后面，排好的那一刻 hook 数变了，React #310，整个重排面板出错，2026-12-14）
   // 节末那一行：一节最后一块的下面，写这一节还有几处看不懂、有质疑没处理，带「过一遍」
   const secEnds = useMemo(() => {
     const out = new Map<string, { title: string; ids: string[]; confused: number; doubt: number }>()
@@ -626,8 +644,23 @@ export function ReflowView(props: {
     return out
   }, [doc, props.anns])
 
+  if (!doc)
+    return (
+      <ReflowStatus
+        {...props}
+        now={now}
+        simpleBusy={simpleBusy}
+        onSimple={async () => {
+          setSimpleBusy(true)
+          await props.onSimple()
+          setSimpleBusy(false)
+        }}
+      />
+    )
+
+
   return (
-    <div className="reflow-scroller" ref={scroller} onScroll={onScroll} onMouseUp={onMouseUp} onMouseMove={preview.onMove} onMouseLeave={() => (preview.onLeave(), offHot())} onMouseOver={onOver}>
+    <div className="reflow-scroller" ref={scroller} onScroll={onScroll} onMouseUp={onMouseUp} onMouseMove={onCiteMove} onMouseLeave={() => (preview.onLeave(), offHot(), citeHover.leave())} onMouseOver={onOver}>
       {preview.node}
       <article ref={article} className={`reflow display-${settings.display} tr-${shownTrStyle(props.trPreview ?? settings.trStyle, senseOn, settings.senseStyle)} sg-${settings.senseStyle}${side ? ' lay-side' : ''}`}>
         <h1 className="doc-title">{props.paper.title}</h1>
@@ -678,18 +711,22 @@ export function ReflowView(props: {
       {zoomed && <Lightbox src={zoomed} onClose={() => setZoomed(null)} />}
       {cite && (
         <CitePop
-          key={cite.n}
+          key={cite.key + cite.n}
           ns={cite.ns}
           n={cite.n}
-          range={cite.range}
-          refs={refs}
-          onN={(n) => setCite({ ...cite, n })}
-          onClose={() => setCite(null)}
-          onOpenPaper={props.onOpenPaper}
-          onBlock={(id) => {
-            back.remember(t('回到刚才读的地方'))
-            props.onBlock(id)
+          label={refs.some((r) => r.numbered) ? undefined : (n) => String(cite.ns.indexOf(n) + 1)}
+          entry={entryOf(cite.n)}
+          anchor={() => cite.range.getBoundingClientRect()}
+          bounds={() => scroller.current?.getBoundingClientRect() ?? null}
+          onN={citeHover.setN}
+          onGo={() => {
+            const e = entryOf(cite.n)
+            const c = citeRanges.current[Number(cite.key)]
+            if (e && c) goRef({ ...c, key: cite.key }, e.blockId)
           }}
+          onClose={citeHover.close}
+          onOpenPaper={props.onOpenPaper}
+          {...citeHover.popHover}
         />
       )}
     </div>
@@ -776,131 +813,6 @@ function findText(el: Element, needle: string): Range | null {
   return r
 }
 
-const norm = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, '')
-
-// 点正文 [12] 出的弹层：参考文献条目、网上找到的这篇（摘要、DOI），已在文献库就能打开，不在能加进来
-function CitePop(props: { ns: string[]; n: string; range: Range; refs: ReturnType<typeof findReferences>; onN: (n: string) => void; onClose: () => void; onOpenPaper: (id: string) => void; onBlock: (id: string) => void }) {
-  const toast = useToast()
-  const entry = props.refs.find((r) => r.n === props.n)
-  const [hit, setHit] = useState<SearchHit | null | undefined>(undefined)
-  const [mineId, setMineId] = useState<string | null>(null)
-  const [adding, setAdding] = useState<'busy' | 'done' | null>(null)
-  const ref = useRef<HTMLDivElement>(null)
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
-
-  useEffect(() => {
-    if (!entry) return setHit(null)
-    void api
-      .refsLookup(entry.text)
-      .then(async (h) => {
-        setHit(h)
-        const mine = await api.listPapers()
-        const want = norm(h?.title ?? entry.text)
-        const p = mine.find((x) => (h?.doi && x.doi?.toLowerCase() === h.doi.toLowerCase()) || (norm(x.title).length > 12 && want.includes(norm(x.title).slice(0, 40))))
-        setMineId(p?.id ?? null)
-      })
-      .catch(() => setHit(null))
-  }, [entry])
-
-  useLayoutEffect(() => {
-    const r = props.range.getBoundingClientRect()
-    const box = ref.current
-    const host = box?.offsetParent?.getBoundingClientRect()
-    if (!box || !host) return
-    let left = r.left - host.left - 20
-    left = Math.max(12, Math.min(left, host.width - box.offsetWidth - 12))
-    let top = r.bottom - host.top + 8 + (box.offsetParent as HTMLElement).scrollTop
-    if (r.bottom + box.offsetHeight + 16 > window.innerHeight) top = r.top - host.top - box.offsetHeight - 8 + (box.offsetParent as HTMLElement).scrollTop
-    setPos((p) => (p && Math.abs(p.left - left) < 1 && Math.abs(p.top - top) < 1 ? p : { left, top }))
-  })
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') props.onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [props])
-
-  const add = async (): Promise<void> => {
-    if (!hit) return
-    setAdding('busy')
-    try {
-      const r = await api.scholarAdd(hit)
-      if (r.status === 'failed') throw new Error(r.error)
-      setMineId(r.paper.id)
-      setAdding('done')
-      toast(r.linkOnly ? t('没有开放下载的 PDF，已保存为仅链接') : t('已加入文献库'))
-    } catch (e) {
-      setAdding(null)
-      toast.error(t('加入失败：{0}', errText(e)))
-    }
-  }
-
-  return (
-    <div ref={ref} className="citepop" style={pos ?? { left: -9999, top: -9999 }} onMouseDown={(e) => e.stopPropagation()}>
-      <div className="cp-h">
-        <span className="hint">{t('参考文献')}</span>
-        {props.ns.length > 1 ? (
-          <span className="cp-ns">
-            {props.ns.slice(0, 12).map((n) => (
-              <button key={n} className={'cp-n num' + (n === props.n ? ' on' : '')} onClick={() => props.onN(n)}>
-                {n}
-              </button>
-            ))}
-          </span>
-        ) : (
-          <span className="hint num">[{props.n}]</span>
-        )}
-      </div>
-      {!entry ? (
-        <div className="hint" style={{ marginTop: 6 }}>
-          {t('参考文献表中未找到第 {0} 条。', props.n)}
-        </div>
-      ) : (
-        <>
-          <div className="cp-t">{hit?.title ?? entry.text}</div>
-          {hit && <div className="hint">{[authorsShort(hit.authors), hit.venue, hit.year].filter(Boolean).join(' · ')}</div>}
-          {hit === undefined && <Skeleton lines={[90, 60]} />}
-          {hit && (hit.tldr || hit.abstract) && <div className="cp-abs">{hit.tldr || hit.abstract}</div>}
-          {hit === null && <div className="hint" style={{ marginTop: 6 }}>{t('网上未找到这篇的信息，以上是参考文献原文。')}</div>}
-          <div className="cp-ft">
-            {mineId ? (
-              <span className="tag ok">
-                <Check size={12} />
-                {t('已在文献库')}
-              </span>
-            ) : (
-              hit && (
-                <button className="btn sm" disabled={adding !== null} onClick={() => void add()}>
-                  {adding === 'busy' ? <span className="spin spin-12" /> : <Plus size={14} />}
-                  {t('加入文献库')}
-                </button>
-              )
-            )}
-            <span className="spacer" />
-            <button className="btn sm ghost" title={t('跳到参考文献表里这一条')} onClick={() => (props.onBlock(entry.blockId), props.onClose())}>
-              <CornerDownRight size={14} />
-              {t('参考文献')}
-            </button>
-            {(hit?.doi || hit?.url) && (
-              <a className="btn sm" href={hit.doi ? `https://doi.org/${hit.doi}` : hit.url!}>
-                <ExternalLink size={14} />
-                {hit.doi ? 'DOI' : t('网页')}
-              </a>
-            )}
-            {mineId && (
-              <button className="btn sm" onClick={() => props.onOpenPaper(mineId)}>
-                <BookOpen size={14} />
-                {t('打开')}
-              </button>
-            )}
-          </div>
-        </>
-      )}
-    </div>
-  )
-}
 
 function ReflowStatus(p: Parameters<typeof ReflowView>[0] & { now: number; simpleBusy: boolean; onSimple: () => void }) {
   const r = p.paper.reflow

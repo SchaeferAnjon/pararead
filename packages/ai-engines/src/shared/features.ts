@@ -8,10 +8,11 @@ import { ANTHROPIC_EFFORTS, API_DEFAULT, canSeeImages, isApi, isEngineId, isLoca
 
 /**
  * 跟着这里走的功能：AI 对话（浮窗、边读边问、/ 命令）、梦游（整理、周记、可视化）、看图问（视频框一块问、拍导图）、小活（视频摘要、起名、插件快问）、
- * 出卡（读 PDF 问过的改成 Anki 卡，task-tz7y3；选择器在设置 › 读PDF「改写成卡用哪家AI」，没选跟默认）
+ * 出卡（读 PDF 问过的改成 Anki 卡，task-tz7y3；选择器在设置 › 读PDF「改写成卡用哪家AI」，没选跟默认）、
+ * 手写转成文字（白板上的手写认成一张文字卡，task-276m4；没选是 Claude 的 Sonnet，能选本机模型）
  */
-export type AiFeature = 'chat' | 'dream' | 'vision' | 'quick' | 'cards'
-export const FEATURES: AiFeature[] = ['chat', 'dream', 'vision', 'quick', 'cards']
+export type AiFeature = 'chat' | 'dream' | 'vision' | 'quick' | 'cards' | 'ink'
+export const FEATURES: AiFeature[] = ['chat', 'dream', 'vision', 'quick', 'cards', 'ink']
 
 export interface AiPick {
   engine: EngineId
@@ -63,6 +64,21 @@ const CODEX_EFFORTS = ['low', 'medium', 'high'].map(effortOption)
  * Gemini、OpenCode 看拉到的模型（task-m55m7）：OpenCode 的模型带它自己那几档（variants），选了才传；Gemini 没有
  */
 export const hasEffort = (e: EngineId) => e === 'claude' || e === 'codex' || e === 'anthropic'
+
+/**
+ * AI 干活时能不能立即发送（task-irkps，调研 41mi）：AI 做完手上这一步、下一次问模型之前读到，不打断、已经做的步骤不丢。
+ * tools：这一问给了工具（画布笔记的 AI 对话、读 PDF、旁支总给；ParaRead 只在全能模式下有）。只聊天、不给工具的一问没有步骤，插不进去，只能排队。
+ * Claude Code（stream-json 起，全能模式常驻、关着时这一问答完才关标准输入）、Codex（turn/start 并进正在答的一轮）、
+ * OpenCode 和 Key 那几家（动手走自带的 OpenCode，对同一个会话再发一次 session/prompt）能；
+ * Gemini 不能：它中途再收一句会把正在做的这一轮取消（0.64.0 源码），只能排队。本机模型只聊天
+ */
+export const canInterject = (e: EngineId, o: { tools: boolean }) => o.tools && (e === 'claude' || e === 'codex' || e === 'opencode' || isApi(e))
+
+/**
+ * 立即发送的那句带着图时能不能插（task-irkps 第二轮）：Claude Code 往标准输入写的那一行能带图块；别家插话只送字，带图的那句照旧排队。
+ * 引用（⌘L、⇧⌘L 带进来的那段字）是字，能插的都能插
+ */
+export const canInterjectImages = (e: EngineId, o: { tools: boolean }) => canInterject(e, o) && e === 'claude'
 
 /** 输入框底行模型菜单里的一项：id 是命令行认的；空串是这家自己的默认模型（不传 --model） */
 export interface ModelOption {
@@ -208,9 +224,28 @@ export function normalizePrefs(x: unknown, legacyEngine?: EngineId): AiPrefs {
  */
 export function resolvePick(p: AiPrefs, feature: AiFeature): AiPick {
   const own = p.features[feature]
+  if (feature === 'ink') return inkPick(p.default, own)
   const pick = own ?? p.default
   if (feature === 'vision' && !canSeeImages(pick.engine)) return { engine: 'claude', model: CLAUDE_DEFAULT }
   return pick
+}
+
+/** 手写转成文字能用的：能看图的（Claude Code、Claude API、OpenAI API）和本机模型（Ollama、LM Studio 的看图模型，比如 Qwen3-VL） */
+export const canReadInk = (id: EngineId) => canSeeImages(id) || isLocal(id)
+
+/** Claude 的 Sonnet：Claude Code 用别名 sonnet，Claude API 用型号 */
+const SONNET: Partial<Record<EngineId, string>> = { claude: 'sonnet', anthropic: ANTHROPIC_DEFAULT }
+
+/**
+ * 手写转成文字用哪家（识别评估 41mg：Sonnet 中文 74%、英文 99%、公式 96%，Opus 不比它准、贵 3 倍）：自己选了照选的（选的不能看图换成 Claude Code 的 Sonnet）；
+ * 没选时默认那家是 Claude（Claude Code、Claude API）用它的 Sonnet，OpenAI 照默认的，别的（不能看图的、本机模型）用 Claude Code 的 Sonnet。
+ * 这一家这台 Mac 上用不了时主进程（ink-text.ts）再挑，都没有用 macOS 自带的文字识别
+ */
+function inkPick(def: AiPick, own: AiPick | undefined): AiPick {
+  if (own) return canReadInk(own.engine) ? own : { engine: 'claude', model: 'sonnet' }
+  const sonnet = SONNET[def.engine]
+  if (sonnet) return { engine: def.engine, model: sonnet }
+  return canSeeImages(def.engine) ? def : { engine: 'claude', model: 'sonnet' }
 }
 
 /** 模型的名字：拉到的列表里的（「Sonnet 5.5」），列表里没有时 Claude Code 用自带的叫法，再没有写型号本身 */

@@ -13,7 +13,7 @@ import { trackDrag } from '@cn/design/drag-end'
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { type AiPick, CLAUDE_DEFAULT, convPick, DEFAULT_EFFORT, ENGINE_LABEL, type EngineId, type EngineInfo, hasEffort, isEngineId, pickLabel, pickReq, t as tNow } from '@cn/ai-engines/shared'
-import { AiPicker, engineFamily } from './ai-picker'
+import { AiPicker, engineFamily, PickMenu } from './ai-picker'
 import { countLine, MAX_MATERIALS, markOf, type Material, numberOf, renumberMarks, shiftMarks } from './materials'
 import { type AtItem, atQuery, eraseMention, liveMentions, type Mention, snapOut, tokenOf } from './mentions'
 import { AtMenu, MentionLayers, MentionText } from './mention'
@@ -304,8 +304,14 @@ export interface AiInputProps {
   running: boolean
   sendDisabled?: boolean
   sendTip?: string
+  /** 发送键、回车。AI 在答时（running）宿主照 queue 决定这一句是立即发送还是排队 */
   onSend(): void
   onStop(): void
+  /**
+   * AI 干活时的两种发法（task-irkps 方向 A）：给了它，AI 在答时问框顶上一行写「↵ 立即发送　Tab 排队」，有字时发送键是描边的停止 + 实心的立即发送（⌄ 菜单里能选排队），
+   * Tab 排队（@、/ 菜单开着时照旧先给菜单）；only 是只能排队的引擎名（Gemini）：那一行写「Gemini 仅支持排队　↵ 排队」，发送键不带 ⌄。不给照旧（答着时只有停止）
+   */
+  queue?: SendWays | null
   onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>): void
   onChange?(text: string): void
   onNotice(text: string): void
@@ -439,6 +445,115 @@ export function useAt(c: Composer, given: ((q: string) => AtItem[]) | null | und
   }
 }
 
+/** AI 干活时的两种发法（AiInputProps.queue） */
+export interface SendWays {
+  /** 排队（Tab、⌄ 菜单里的「排队」） */
+  onQueue(): void
+  /** 只能排队时这家的名字（Gemini）；能立即发送时不给 */
+  only?: string | null
+  /** 这一问没有步骤、插不进去（只聊天的一问，ParaRead 全能模式关着时）：只能排队，但不是这家做不到，不写「仅支持排队」 */
+  queueOnly?: boolean
+  /**
+   * 带图的那句只能排队时这家的名字（task-irkps 第二轮：Codex、OpenCode 插话只送字，Claude Code 能带图）：框里有图时那一行写「Codex 带图时仅支持排队」、
+   * 实心那颗是排队；能带图、或只能排队的不给
+   */
+  noImages?: string | null
+}
+
+/**
+ * AI 在答时问框最上面那一行（原型 .ai-runbar）：两种发法的键，12/18 --t3、键 --t2；只能排队的引擎前面 info 图标和「Gemini 仅支持排队」，键靠右。
+ * 视频框一块问（只回答、没有步骤）也用它，写「↵ 排队」
+ */
+export function RunBar(p: { only?: string | null; queueOnly?: boolean; noImages?: string | null }) {
+  const { t } = useUi()
+  const only = p.queueOnly || !!p.only || !!p.noImages
+  return (
+    <div className="ai-runbar" data-testid="ai-runbar">
+      {(p.only || p.noImages) && (
+        <span className="only" data-testid="ai-runbar-only">
+          <Icon name="info" size={12} />
+          <span>{p.only ? t('{name} 仅支持排队', { name: p.only }) : t('{name} 带图时仅支持排队', { name: p.noImages! })}</span>
+        </span>
+      )}
+      <span className="keys">
+        {only ? (
+          <span>
+            <kbd>↵</kbd>
+            {t('排队', { ctx: '发送' })}
+          </span>
+        ) : (
+          <>
+            <span>
+              <kbd>↵</kbd>
+              {t('立即发送')}
+            </span>
+            <span>
+              <kbd>Tab</kbd>
+              {t('排队', { ctx: '发送' })}
+            </span>
+          </>
+        )}
+      </span>
+    </div>
+  )
+}
+
+/** AI 在答、框里有字时的发送键：描边的停止 + 实心的立即发送（右边 ⌄ 出菜单「立即发送 ↵ / 排队 Tab」）；只能排队时实心那颗是排队、不带 ⌄ */
+function SendGroup(p: { ways: SendWays; onSend(): void; onStop(): void }) {
+  const { t } = useUi()
+  const [menu, setMenu] = useState(false)
+  const more = useRef<HTMLButtonElement>(null)
+  const pick = (f: () => void) => () => {
+    setMenu(false)
+    f()
+  }
+  return (
+    <span className="sendgrp" data-testid="ai-sendgrp">
+      <button className="send stop2" aria-label={t('停止')} data-tip={t('停止')} data-side="above" onClick={p.onStop}>
+        <Icon name="primitive-square" size={12} />
+      </button>
+      {p.ways.only || p.ways.queueOnly ? (
+        <button className="send" aria-label={t('排队', { ctx: '发送' })} data-tip={t('排队', { ctx: '发送' })} data-side="above-left" data-testid="ai-queue-btn" onClick={p.onSend}>
+          <Icon name="arrow-up" size={14} />
+        </button>
+      ) : (
+        <span className="split">
+          <button className="send" aria-label={t('立即发送')} data-tip={t('立即发送')} data-side="above" data-testid="ai-steer-btn" onClick={p.onSend}>
+            <Icon name="arrow-up" size={14} />
+          </button>
+          <button ref={more} className={'more' + (menu ? ' open' : '')} aria-label={t('更多发送选项')} data-tip={menu ? undefined : t('更多发送选项')} data-side="above-left" aria-haspopup="menu" aria-expanded={menu} data-testid="ai-send-more" onMouseDown={(e) => e.preventDefault()} onClick={() => setMenu((v) => !v)}>
+            <Icon name="chevron-down" size={12} />
+          </button>
+        </span>
+      )}
+      {menu && (
+        <PickMenu anchor={more} width={168} label={t('更多发送选项')} up right onClose={() => setMenu(false)}>
+          <div className="send-menu" data-testid="ai-send-menu">
+            <button className="it" role="menuitem" onMouseDown={(e) => e.preventDefault()} onClick={pick(p.onSend)}>
+              <span className="ck">
+                <Icon name="arrow-up" size={14} />
+              </span>
+              <span className="nm">{t('立即发送')}</span>
+              <span className="r">
+                <kbd>↵</kbd>
+              </span>
+            </button>
+            <button className="it" role="menuitem" onMouseDown={(e) => e.preventDefault()} onClick={pick(p.ways.onQueue)}>
+              <span className="ck">
+                <Icon name="history" size={14} />
+              </span>
+              <span className="nm">{t('排队', { ctx: '发送' })}</span>
+              <span className="r">
+                <kbd>Tab</kbd>
+              </span>
+            </button>
+          </div>
+        </PickMenu>
+      )}
+    </span>
+  )
+}
+
 /** 开着的 AI 输入框：右键「问 AI 这张图」附进看得见的那个（网页图拖进对话） */
 const inputs = new Map<HTMLElement, { current: Composer }>()
 
@@ -497,9 +612,18 @@ export function AiInput(p: AiInputProps) {
   const row = useTightRow()
   // ---------- @ 点名文档（useAt：视频问框的输入框也用这一套） ----------
   const at = useAt(c, p.at, root, p.onChange)
+  /** 框里有字或材料（AI 在答时发送键才带上立即发送 / 排队） */
+  const typed = !!c.text.trim() || c.mats.length > 0
+  /** 框里有图、这家插话不收图：这一句只能排队（task-irkps 第二轮） */
+  const imgQueue = !!p.queue?.noImages && c.mats.some((m) => m.kind === 'image')
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (at.onKeyDown(e)) return
     p.onKeyDown(e)
+    // AI 在答：Tab 排队（宿主的 / 菜单开着时它先接了 Tab，这里不再管；输入法组字时的 Tab 是输入法的）
+    if (e.key === 'Tab' && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && !e.defaultPrevented && !e.nativeEvent.isComposing && e.keyCode !== 229 && p.running && p.queue && typed) {
+      e.preventDefault()
+      p.queue.onQueue()
+    }
   }
   if (p.slim) {
     const wake = p.slim.onWake
@@ -574,6 +698,7 @@ export function AiInput(p: AiInputProps) {
         )}
         {at.menu}
         {p.children}
+        {p.running && p.queue && <RunBar only={p.queue.only ?? null} {...(p.queue.queueOnly ? { queueOnly: true } : {})} {...(imgQueue ? { noImages: p.queue.noImages! } : {})} />}
         {shelf && <Shelf c={c} lead={p.lead ?? null} />}
         {p.above}
         <div className={'aiin-tx ment-host' + (at.layers ? ' ment' : '')}>
@@ -636,7 +761,9 @@ export function AiInput(p: AiInputProps) {
           <span className="k" data-testid="ai-hint">
             {hint}
           </span>
-          {p.running ? (
+          {p.running && p.queue && typed ? (
+            <SendGroup ways={imgQueue ? { ...p.queue, queueOnly: true } : p.queue} onSend={p.onSend} onStop={p.onStop} />
+          ) : p.running ? (
             <button className="send" aria-label={t('停止')} onClick={p.onStop}>
               <Icon name="primitive-square" size={12} />
             </button>
@@ -656,7 +783,12 @@ export function AiInput(p: AiInputProps) {
 /**
  * 底行「谁来答 · 模型 · effort」三颗写全名放不下时（task-c22p9，AI 栏 350 宽三颗都被省略成半截）：
  * 快捷键提示先让（CSS 按宽藏），再让谁来答只留标志（悬停看名字），还放不下模型名才省略；effort 不缩。
- * 量的是三颗都写全名要多宽（藏起来的那个名字用记下的宽），比这一行宽就 tight
+ * 量的是三颗都写全名要多宽（藏起来的那个名字用记下的宽），比这一行宽就 tight。
+ *
+ * 量出来的「要多宽」不能跟着 tight 变（task-h0ybb，ParaRead 0.2.7 点开右栏整窗变空）：以前名字被挤到 0 宽时（右栏从 0 展开到 400 的
+ * 动画里，这一行有一帧只有 153 宽）当成「没有名字」少算了模型名，tight 时算出来放得下、不 tight 时又放不下，画一次翻一次，
+ * React 连着更新 50 次报 #185、整棵树卸掉。现在名字只要还在（没被 display:none 藏起来）就按 scrollWidth 算全宽，
+ * 再加一点回差（tightNext），两种状态量出来一样，不会来回翻。
  */
 function useTightRow() {
   const [ft, ref] = useState<HTMLDivElement | null>(null)
@@ -672,7 +804,9 @@ function useTightRow() {
     for (const el of ft.children as HTMLCollectionOf<HTMLElement>) {
       if (el.classList.contains('k') || !el.offsetWidth) continue
       const lb = el.querySelector<HTMLElement>(':scope > .lb')
-      if (lb && lb.offsetWidth) {
+      // 名字被 tight 藏了（display:none，宽和 scrollWidth 都是 0）≠ 名字被挤窄（clientWidth 小、scrollWidth 还是全宽）
+      const shown = !!lb && getComputedStyle(lb).display !== 'none'
+      if (lb && shown) {
         need += el.offsetWidth + lb.scrollWidth - lb.clientWidth
         if (el.classList.contains('eng')) engW.current = lb.scrollWidth + (parseFloat(getComputedStyle(el).columnGap) || 0)
       } else {
@@ -681,8 +815,7 @@ function useTightRow() {
       n++
     }
     need += gap * Math.max(0, n - 1)
-    const next = need > ft.clientWidth
-    setTight((cur) => (cur === next ? cur : next))
+    setTight((cur) => tightNext(cur, need, ft.clientWidth))
   }
   useLayoutEffect(() => measure.current())
   useLayoutEffect(() => {
@@ -692,6 +825,11 @@ function useTightRow() {
     return () => ro.disconnect()
   }, [ft])
   return { ref, tight }
+}
+
+/** 底行要多宽（need）比这一行（width）宽就 tight；已经 tight 时要宽出 2 像素才放开（宽度取整差 1 像素也不来回翻） */
+export function tightNext(cur: boolean, need: number, width: number): boolean {
+  return cur ? need > width - 2 : need > width
 }
 
 // ---------- 输入框下面那一排开关：记笔记 ·《记进哪篇》▾ · 旁支 ｜ 全能模式（task-wejy8 用户 559「这三个按钮能放到同一排」） ----------
@@ -789,8 +927,8 @@ function SwitchRow(p: { note: NoteLineProps | null; omni: OmniProps | null }) {
   const sig = [note?.target ?? '', note ? 1 : 0, note?.noSide ? 1 : 0, omni ? 1 : 0, t('记笔记')].join('|')
   const fold = useFold(row, sig)
   const target = note?.target ? <span className="nm">{`《${noteName(note.target, 15)}》`}</span> : <span className="dim">{t('选择笔记')}</span>
-  // 悬停写记进哪篇的全名（只剩 ▾ 时靠它）；还没选写「记录到笔记」
-  const targetTip = note?.target ? `《${note.target}》` : t('记录到笔记')
+  // 悬停写回答记进哪篇（全名，只剩 ▾ 时靠它）；还没选写「记录到笔记」
+  const targetTip = note?.target ? t('记录到《{name}》', { name: note.target }) : t('记录到笔记')
   return (
     <div ref={row} className="ai-sws" data-testid="ai-switches" data-fold={fold ? 1 : 0}>
       {note && (

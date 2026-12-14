@@ -144,7 +144,7 @@ function General({ s, set }: P) {
   return (
     <>
       <FSec title={t('语言')}>
-        <Row label={t('界面语言')} hint={t('换了以后窗口会重新加载')}>
+        <Row label={t('界面语言')} hint={t('换了以后窗口会重新载入')}>
           <Pick value={s.uiLang} options={[{ id: 'auto', label: t('跟随系统') }, ...UI_LANGS.map((l) => ({ id: l as string, label: UI_LANG_NAMES[l] }))]} onChange={(v) => set({ uiLang: v })} />
         </Row>
       </FSec>

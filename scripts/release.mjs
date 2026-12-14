@@ -33,7 +33,9 @@ const fail = (msg) => {
 // 打的包要和提交对得上：工作区干净（整个 canvas-notes 仓库，共用包也打进包里），发布仓库里还没有这个版本
 if (run('git', ['status', '--porcelain'])) fail('工作区有没提交的改动')
 const head = run('git', ['rev-parse', 'HEAD'])
-if (spawnSync('gh', ['release', 'view', tag, '--repo', REPO], { cwd: ROOT }).status === 0) fail(`${REPO} 里已经有 ${tag}`)
+// 草稿不算（上一次传了一半、或要换成重新打的包：编好后照 DEVELOPMENT.md 把草稿里的文件逐个换掉再发布）
+const existing = spawnSync('gh', ['release', 'view', tag, '--repo', REPO, '--json', 'isDraft', '--jq', '.isDraft'], { cwd: ROOT, encoding: 'utf8' })
+if (existing.status === 0 && existing.stdout.trim() !== 'true') fail(`${REPO} 里已经有 ${tag}`)
 
 if (publish) {
   // 只上传第 2 步核对过的那一份，不重新打包

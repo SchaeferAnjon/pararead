@@ -11,14 +11,15 @@ export interface MenuEntry {
   icon?: ReactNode
   hint?: ReactNode
   desc?: ReactNode // 第二行说明（思考强度的每一档），有它的菜单放宽、能折行
-  type?: 'separator' | 'section' | 'note' // note：一段不能点的说明
+  type?: 'separator' | 'section' | 'note' | 'title' // note：一段不能点的说明；title：菜单顶上加粗的标题（跳转记录）
   enabled?: boolean
   checked?: boolean // 有 checked 字段的项留出勾的位置
   danger?: boolean
   submenu?: MenuEntry[]
 }
 
-type At = { x: number; y: number } | { el: Element; align?: 'left' | 'right' }
+// el：贴着这个元素，默认在下面、左对齐；above 先放上面（阅读区底部的后退条），center 和它居中对齐
+type At = { x: number; y: number } | { el: Element; align?: 'left' | 'right' | 'center'; above?: boolean }
 
 interface Open {
   items: MenuEntry[]
@@ -68,8 +69,8 @@ function place(at: At, w: number, h: number): { left: number; top: number } {
   let top: number
   if ('el' in at) {
     const r = at.el.getBoundingClientRect()
-    left = at.align === 'right' ? r.right - w : r.left
-    top = r.bottom + 4
+    left = at.align === 'right' ? r.right - w : at.align === 'center' ? r.left + r.width / 2 - w / 2 : r.left
+    top = at.above && r.top - h - 6 >= 8 ? r.top - h - 6 : r.bottom + 4
     if (top + h > vh - 8) top = Math.max(8, r.top - h - 4)
   } else {
     left = at.x
@@ -138,6 +139,7 @@ function MenuPanel(props: { items: MenuEntry[]; at: At; onPick: (id: string | nu
         {items.map((it, i) => {
           if (it.type === 'separator') return <div key={i} className="menu-sep" />
           if (it.type === 'section') return <div key={i} className="menu-sec">{it.label}</div>
+          if (it.type === 'title') return <div key={i} className="menu-title">{it.label}</div>
           if (it.type === 'note') return <div key={i} className={'menu-note' + (hasTicks ? ' ticked' : '')} title={typeof it.label === 'string' ? it.label : undefined}>{it.label}</div>
           const off = it.enabled === false
           return (

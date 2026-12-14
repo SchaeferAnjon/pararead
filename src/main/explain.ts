@@ -111,7 +111,7 @@ export function registerExplain(c: Ctx, syncTouch: () => void): { saved: (a: Ann
       const refs = findReferences(place.blocks)
       const nums = citedIn(a.text).length ? citedIn(a.text) : citedIn(place.blocks[place.i].md)
       for (const n of nums.slice(0, 4)) {
-        const r = refs.find((x) => x.n === n)
+        const r = refs.find((x) => x.n === n && x.numbered)
         if (r) out.push({ n: out.length + 1, title: r.text.slice(0, 220), authors: [], year: Number(/\b(19|20)\d{2}\b/.exec(r.text)?.[0]) || null, venue: null, url: null, cited: `[${n}]` })
       }
     }

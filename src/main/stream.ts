@@ -44,6 +44,13 @@ export function makeStreamer(ai: Ai, db: DB, log: (m: string) => void) {
           if (!showsThinking(o.think)) return
           reasoning += r
           send({ reqId, reasoning: r })
+        },
+        // 本机 Claude Code 的回答中途断了、重问（ccStream）：界面上已经出来的字和思考清掉
+        onRestart: () => {
+          log(`AI 回答中途断了，丢掉重问 ${reqId}`)
+          reasoning = ''
+          thinkEnd = null
+          send({ reqId, restart: true })
         }
       }
     )

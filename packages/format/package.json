@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./app-files": "./src/app-files.ts"
+    "./app-files": "./src/app-files.ts",
+    "./test/emphasis-samples": "./test/emphasis-samples.ts"
   },
   "dependencies": {
     "node-diff3": "^4.0.0"

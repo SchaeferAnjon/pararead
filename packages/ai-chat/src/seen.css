@@ -63,6 +63,12 @@
   flex: none;
   color: var(--acc, var(--accent));
 }
+/* 那一句前面的小字「当前」（画布笔记）：11 --t3，和名字隔 6（.seen-main 的 gap） */
+.seen-lead {
+  flex: none;
+  font-size: 11px;
+  color: var(--t3, var(--text-3));
+}
 .seen-nm {
   min-width: 0;
   overflow: hidden;

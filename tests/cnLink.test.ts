@@ -1,11 +1,12 @@
 // ParaRead × 画布笔记联动（src/main/cnLink.ts、src/shared/cnLink.ts）：库里那篇配对笔记是唯一一份。
 // 用一个临时「画布笔记库」（真 git 仓库）和内存里的数据库，读写都用画布笔记读同一篇用的 @cn/format 核对。
 import { execFileSync } from 'node:child_process'
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, renameSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CONFUSED, DEFAULT_KINDS, DOUBT_MARK, highlightsOf, kindsJson, KINDS_FILE, openConfused, parseReadAt, parseReadingNote, prop, READ_AT_FILE, upsertHighlight } from '@cn/format'
+import { CONFUSED, DEFAULT_KINDS, DOUBT_MARK, highlightsOf, kindsJson, KINDS_FILE, linkTo, notePathFor, openConfused, parseReadAt, parseReadingNote, prop, READ_AT_FILE, upsertHighlight } from '@cn/format'
 
 vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
@@ -15,10 +16,12 @@ vi.mock('electron', () => ({
   app: { getPath: () => tmpdir() }
 }))
 
-import { CnLink } from '../src/main/cnLink'
-import { getAnnotation, listAnnotations, openDb, saveAnnotation, type DB } from '../src/main/db'
+import { CnLink, followMove, movedPrefix } from '../src/main/cnLink'
+import { addChat, getAnnotation, listAnnotations, listChats, openDb, saveAnnotation, type DB } from '../src/main/db'
+import { writePairedNote } from '../src/main/pairedNote'
+import { chatSections, writeSections } from '../src/shared/pairedNote'
 import { annOfHl, cnFilter, inCnFolder, kindOf, parseCnFilter, rectOf, reconcile, shareable, withKind } from '../src/shared/cnLink'
-import type { Annotation, CnVault } from '../src/shared/types'
+import type { Annotation, ChatBox, CnVault } from '../src/shared/types'
 import type { Ctx } from '../src/main/ctx'
 
 const PDF = '课程/ecp/Paper One.pdf'
@@ -325,6 +328,59 @@ describe('勾上的文件夹里的 PDF 列进文献库', () => {
   })
 })
 
+// task-h0ybb：用户在画布笔记里把「课程/study project 2」挪到「项目/study project 2」，ParaRead 还记着旧路径：盯笔记文件夹报 ENOENT、打开是空白，
+// 再划线会在旧位置新建文件夹和一篇空笔记
+describe('库里的文件夹挪走、改名以后跟上', () => {
+  const sha = (s: string) => createHash('sha256').update(s).digest('hex')
+  const moveFolder = () => {
+    mkdirSync(join(vault, '项目'), { recursive: true })
+    renameSync(join(vault, '课程/ecp'), join(vault, '项目/ecp'))
+  }
+
+  it('挪走的是哪个文件夹：从后往前一样的几段跟着挪，文件名也改了的不算', () => {
+    expect(movedPrefix('课程/study project 2/a.pdf', '项目/study project 2/a.pdf')).toEqual({ from: '课程', to: '项目' })
+    expect(movedPrefix('课程/ecp/a.pdf', '课程/ecp 2/a.pdf')).toEqual({ from: '课程/ecp', to: '课程/ecp 2' })
+    expect(movedPrefix('a.pdf', '收件箱/a.pdf')).toEqual(null)
+    expect(movedPrefix('课程/a.pdf', '课程/b.pdf')).toEqual(null)
+    expect(followMove(['课程/ecp', '课程/ecp/x.pdf', '课程/线代', '课程'], { from: '课程/ecp', to: '项目/ecp' })).toEqual(['项目/ecp', '项目/ecp/x.pdf', '课程/线代', '课程'])
+  })
+
+  it('PDF 跟着文件夹挪了：按文件名和内容找回来，记的路径、勾着的文件夹、藏起来的都跟上；笔记写到新位置，旧文件夹不会被建回来', () => {
+    addPaper('p1', sha('%PDF-1.4 one'), { root: vault, path: PDF })
+    settings.cnVaults = [{ root: vault, folders: ['课程/ecp'], hidden: ['课程/ecp/Old.pdf'] }]
+    moveFolder()
+    const link = cn.linkOf('p1')
+    expect(link).toEqual({ root: vault, pdf: '项目/ecp/Paper One.pdf', note: '项目/ecp/Paper One 笔记.md' })
+    expect((db.prepare('SELECT vault_path FROM papers WHERE id = ?').get('p1') as { vault_path: string }).vault_path).toBe('项目/ecp/Paper One.pdf')
+    expect(settings.cnVaults[0]).toEqual({ root: vault, folders: ['项目/ecp'], hidden: ['项目/ecp/Old.pdf'] })
+    save(ann('a1'))
+    expect(existsSync(join(vault, '项目/ecp/Paper One 笔记.md'))).toBe(true)
+    expect(existsSync(join(vault, '课程/ecp'))).toBe(false)
+  })
+
+  it('同名但内容不一样的不认；文件名也改了的列库时按内容找回来', async () => {
+    addPaper('p1', sha('%PDF-1.4 one'), { root: vault, path: PDF })
+    moveFolder()
+    renameSync(join(vault, '项目/ecp/Paper One.pdf'), join(vault, '项目/ecp/renamed.pdf'))
+    mkdirSync(join(vault, '别处'), { recursive: true })
+    writeFileSync(join(vault, '别处/Paper One.pdf'), '%PDF-1.4 another')
+    expect(cn.linkOf('p1')).toBe(null)
+    await cn.scan()
+    expect((db.prepare('SELECT vault_path FROM papers WHERE id = ?').get('p1') as { vault_path: string }).vault_path).toBe('项目/ecp/renamed.pdf')
+  })
+
+  it('找不回来：linkOf 回 null（不往旧路径写），设置里列出找不到的文件夹，阅读页拿到原来的路径好提示重新选', () => {
+    addPaper('p1', sha('%PDF-1.4 one'), { root: vault, path: PDF })
+    rmSync(join(vault, '课程'), { recursive: true })
+    expect(cn.linkOf('p1')).toBe(null)
+    expect(cn.missing('p1')).toEqual({ path: PDF })
+    expect(cn.state().vaults[0].missingFolders).toEqual(['课程/ecp'])
+    save(ann('a1'))
+    expect(existsSync(join(vault, '课程'))).toBe(false)
+    expect(listAnnotations(db, 'p1').map((a) => a.id)).toEqual(['a1'])
+  })
+})
+
 describe('添加到画布笔记', () => {
   it('PDF 拷进那个文件夹、笔记写上划线和读到哪，这一条指到库里那份；一次提交', async () => {
     addPaper('p2', 'HASH-TWO', null, { title: 'Two', fileName: 'Two.pdf' })
@@ -388,5 +444,126 @@ describe('从旧版迁过来（一次，能撤回，老数据留着）', () => {
     writeFileSync(join(vault, NOTE), note() + '\n我自己加的一句。\n')
     expect(await cn.undoMigration()).toEqual({ notes: 0, kept: 1 })
     expect(note()).toContain('我自己加的一句。')
+  })
+})
+
+describe('框一块问的截图写进库（task-up6cz：0.2.7 笔记里有图的链接、库里没有图）', () => {
+  // 两张不一样的小图（内容只用来比字节）
+  const SRC = 'data:image/png;base64,' + Buffer.from('png-src-crop').toString('base64')
+  const TR = 'data:image/png;base64,' + Buffer.from('png-tr-crop').toString('base64')
+  const bytes = (d: string) => Buffer.from(d.replace(/^data:image\/\w+;base64,/, ''), 'base64')
+
+  /** 在对照里框一块问一句、AI 答了 */
+  function ask(paperId: string, id: string, box: ChatBox, at = 2000): void {
+    addChat(db, { id, paperId, role: 'user', content: '你给我讲一下这个表', quote: null, image: box.src ?? box.tr, box, createdAt: at })
+    addChat(db, { id: `${id}a`, paperId, role: 'assistant', content: 'Table 3 列出了每个模态的特征。后面是细节。', quote: null, image: null, createdAt: at + 1 })
+  }
+  const both = (page = 5): ChatBox => ({ page, rect: [0.1, 0.2, 0.5, 0.3], side: 'both', src: SRC, tr: TR })
+
+  /** 笔记里的图：说明、按笔记的位置解出来的库里路径 */
+  const imgsOf = (md: string, note: string) => [...md.matchAll(/!\[([^\]]*)\]\(([^)]+)\)/g)].map((m) => ({ cap: m[1]!, path: linkTo(note, m[2]!) }))
+
+  /** 放一篇 PDF 进库、指过去 */
+  function linked(id: string, pdf: string): string {
+    mkdirSync(join(vault, pdf, '..'), { recursive: true })
+    writeFileSync(join(vault, pdf), `%PDF-1.4 ${id}`)
+    addPaper(id, `HASH-${id}`, { root: vault, path: pdf })
+    return notePathFor(pdf)
+  }
+
+  for (const pdf of ['Root Paper.pdf', '课程/ecp/Paper Two.pdf', '项目/study project 2/论文/情绪识别 Emo/Emo-14 (2018) ASCERTAIN v2.pdf']) {
+    it(`笔记里每张「我框的」图在库里都有，链接按笔记的位置解出来就是那个文件：${pdf.split('/').length - 1} 层深`, async () => {
+      const n = linked('px', pdf)
+      ask('px', 'msg-EFaJIWRxyz', both())
+      cn.writeChats('px')
+      const md = readFileSync(join(vault, n), 'utf8')
+      const imgs = imgsOf(md, n)
+      expect(imgs.map((i) => i.cap)).toEqual(['我框的', '我框的 · 译文'])
+      for (const [i, data] of [[imgs[0]!, SRC], [imgs[1]!, TR]] as const) {
+        expect(i.path.startsWith('附件/')).toBe(true)
+        expect(existsSync(join(vault, i.path)), i.path).toBe(true)
+        expect(readFileSync(join(vault, i.path)).equals(bytes(data))).toBe(true)
+      }
+      // 画布笔记读这一段：图、框、页码都在
+      const s = parseReadingNote(md, n).find((x) => x.qas?.length)!
+      expect(s).toMatchObject({ page: 5, rect: [0.1, 0.2, 0.5, 0.3], crop: imgs[0]!.path, cropTr: imgs[1]!.path })
+      // 图和笔记一起提交进库的 Git
+      await cn.settled()
+      const tracked = git('ls-files').split('\n')
+      for (const i of imgs) expect(tracked).toContain(i.path)
+    })
+  }
+
+  it('写图失败：不留坏链接（框、页码照写，画布笔记能照框补图），报错；再写一次图和链接都补上', () => {
+    const n = linked('pf', '项目/study project 2/论文/Fail Paper.pdf')
+    ask('pf', 'msg-failone', both(2))
+    // 「附件」是个文件，建不了文件夹
+    writeFileSync(join(vault, '附件'), 'not a folder')
+    expect(cn.writeChats('pf').error?.message).toMatch(/截图未能保存到画布笔记库/)
+    const md = readFileSync(join(vault, n), 'utf8')
+    expect(imgsOf(md, n)).toEqual([])
+    const s = parseReadingNote(md, n).find((x) => x.qas?.length)!
+    expect(s).toMatchObject({ page: 2, rect: [0.1, 0.2, 0.5, 0.3] })
+    expect(s.qas![0]!.a).toContain('Table 3')
+    renameSync(join(vault, '附件'), join(dir, 'blocker'))
+    expect(cn.writeChats('pf').error).toBeNull()
+    const imgs = imgsOf(readFileSync(join(vault, n), 'utf8'), n)
+    expect(imgs).toHaveLength(2)
+    for (const i of imgs) expect(existsSync(join(vault, i.path))).toBe(true)
+  })
+
+  it('答完一问写笔记失败：界面收到出错（带论文），能点重试', async () => {
+    vi.useFakeTimers()
+    try {
+      Object.assign(settings, { chatToNote: true })
+      linked('pq', 'Quick Paper.pdf')
+      ask('pq', 'msg-quick', both(1))
+      writeFileSync(join(vault, '附件'), 'not a folder')
+      cn.chatChanged('pq')
+      vi.advanceTimersByTime(1100)
+      const calls = (cn as unknown as { c: Ctx }).c.broadcast as unknown as { mock: { calls: unknown[][] } }
+      const hit = calls.mock.calls.find((x) => x[0] === 'cn:noteFailed')
+      expect(hit?.[1]).toMatchObject({ paperId: 'pq' })
+      expect(String((hit?.[1] as { message: string }).message)).toMatch(/截图/)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('0.2.7 写下的坏链接：再写这一篇时图照链接的位置补上，链接不变', () => {
+    const pdf = '项目/study project 2/论文/情绪识别 Emo/Old Paper.pdf'
+    const n = linked('po', pdf)
+    ask('po', 'msg-oldbroken', both(5))
+    // 旧版的样子：链接写了、图没写
+    writeFileSync(join(vault, n), writeSections(null, pdf, n, chatSections(pdf, listChats(db, 'po'), () => 5, () => true)))
+    const before = imgsOf(readFileSync(join(vault, n), 'utf8'), n)
+    expect(before).toHaveLength(2)
+    for (const i of before) expect(existsSync(join(vault, i.path))).toBe(false)
+    cn.writeChats('po')
+    const after = imgsOf(readFileSync(join(vault, n), 'utf8'), n)
+    expect(after).toEqual(before)
+    for (const i of after) expect(existsSync(join(vault, i.path))).toBe(true)
+  })
+
+  it('放进画布笔记库、开发用的 pairedNote:write：图一样写进库（同一段代码）', async () => {
+    addPaper('pp', 'HASH-PP', null, { title: 'Placed', fileName: 'Placed (v2).pdf' })
+    writeFileSync(join(data, 'papers', 'pp.pdf'), '%PDF-1.4 placed')
+    ask('pp', 'msg-placed', { page: 3, rect: [0.1, 0.1, 0.2, 0.2], side: 'src', src: SRC, tr: null })
+    mkdirSync(join(vault, '项目/a/b'), { recursive: true })
+    await cn.place('pp', vault, '项目/a/b')
+    const n = '项目/a/b/Placed (v2) 笔记.md'
+    const imgs = imgsOf(readFileSync(join(vault, n), 'utf8'), n)
+    expect(imgs.map((i) => i.cap)).toEqual(['我框的'])
+    expect(existsSync(join(vault, imgs[0]!.path))).toBe(true)
+    await cn.settled()
+    expect(git('ls-files').split('\n')).toContain(imgs[0]!.path)
+
+    // 另一个库、开发用的写笔记接口
+    const other = join(dir, 'other')
+    mkdirSync(join(other, '论文/深/一层'), { recursive: true })
+    const w = writePairedNote((cn as unknown as { c: Ctx }).c, 'pp', other, '论文/深/一层/Placed (v2).pdf')
+    const imgs2 = imgsOf(readFileSync(join(other, w.note), 'utf8'), w.note)
+    expect(imgs2).toHaveLength(1)
+    expect(existsSync(join(other, imgs2[0]!.path))).toBe(true)
   })
 })
