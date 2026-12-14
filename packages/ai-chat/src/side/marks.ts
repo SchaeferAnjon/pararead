@@ -46,14 +46,14 @@ export function closeRun(s: string, i: number): number {
 /** 那一句的尾巴挪到紧跟着的收尾标点后面（标点在同一段的下一个文本节点里也算，比如那句以加粗结尾） */
 function withClose(nodes: Text[], to: [number, number]): [number, number] {
   let [k, i] = to
-  const home = nodes[k]!.parentElement?.closest(BLOCK) ?? null
+  const home = blockOf(nodes[k]!)
   for (;;) {
     const s = nodes[k]!.data
     const j = closeRun(s, i)
     if (j > i) to = [k, j]
     if (j < s.length) return to
     const next = nodes[k + 1]
-    if (!next || (next.parentElement?.closest(BLOCK) ?? null) !== home) return to
+    if (!next || blockOf(next) !== home) return to
     k++
     i = 0
   }
@@ -123,8 +123,29 @@ export const groupMark = (g: { key: string; quote: string; sides: { id: string }
   cur: !!open && g.sides.some((s) => s.id === open),
 })
 
-/** 块级的（段落、列表项、表格、单独一行的公式……）：一个 span 不能把它包进去，往里一层包 */
-const BLOCK = 'p, li, ul, ol, div, table, thead, tbody, tr, td, th, pre, blockquote, h1, h2, h3, h4, h5, h6, .katex-display'
+/**
+ * 块级的（段落、列表项、表格、单独一行的公式、图卡、按钮……）：一个 span 不能把它包进去。照真排出来的样子认（display 不是 inline 开头的），
+ * 不照标签名单认：名单外的块（图头里 display:flex 的按钮、整行公式里的 .katex）以前被当成行内的字包进 span，
+ * 图头一排按钮挤进一个行内框里只能竖着排、整行公式不再居中（task-h8qlh）。flex、grid 里的每一项也算（排的时候它们都成了块）
+ */
+function isBlock(el: Element): boolean {
+  const d = getComputedStyle(el).display
+  if (!d.startsWith('inline') && d !== 'contents') return true
+  const up = el.parentElement
+  return !!up && /flex|grid/.test(getComputedStyle(up).display)
+}
+
+/** node 往上最近的那个块（同一段话的字都在同一个块里） */
+function blockOf(n: Node): Element | null {
+  for (let el = n instanceof Element ? n : n.parentElement; el; el = el.parentElement) if (isBlock(el)) return el
+  return null
+}
+
+/**
+ * 不拆开的：公式、回答里的图、按钮、输入框、图片这些不是一句一句的字。排在行里的整个包进去（行内公式下面照样有线）；
+ * 块级的不划（图卡、按钮：包进 span 会变形，往里塞 span 会把图头拆散），只有整行公式往里一层划它排好的那几截（.katex 本身不动，照旧居中）
+ */
+const ATOM = '.katex, .katex-mathml, .md-fig, svg, math, iframe, img, video, audio, canvas, object, embed, button, input, select, textarea'
 
 /** node 整个在 range 里 */
 function inside(range: Range, node: Node): boolean {
@@ -156,10 +177,21 @@ function wrap(range: Range, side: string, undo: (() => void)[], cur = false): HT
       spans.push(span)
       run = []
     }
+    // flex、grid 里一项一个 span：几项并进一个 span 会少掉它们之间的空、排法也变了
+    const flexy = parent instanceof Element && /flex|grid/.test(getComputedStyle(parent).display)
     for (const child of [...parent.childNodes]) {
       if (!range.intersectsNode(child)) flush()
-      else if (!inside(range, child) || (child instanceof Element && child.matches(BLOCK))) {
-        // 只有一部分在里面、或者是块级的：往里一层
+      else if (!(child instanceof Element)) {
+        if (flexy) flush()
+        if (inside(range, child)) run.push(child)
+        if (flexy) flush()
+      } else if (child.matches(ATOM) && !isBlock(child)) {
+        // 排在行里的（行内公式）和前后的字包进同一个 span，只露一半的也整个包
+        run.push(child)
+      } else if (child.matches(ATOM) && !child.matches('.katex')) {
+        flush()
+      } else if (isBlock(child) || !inside(range, child)) {
+        // 块级的、或者只有一部分在里面：往里一层
         flush()
         walk(child)
       } else run.push(child)
@@ -214,7 +246,7 @@ export function applyMarks(root: Element, marks: Mark[]): () => void {
     const last: Text = startNode === endNode ? first : endNode
     // 那一句正好从一个行内元素（加粗、链接）的头开始、到它的尾结束：把整个元素算进来，包成一个 span
     const edge = (n: Node, side: 'firstChild' | 'lastChild') => {
-      while (n.parentNode && n.parentNode !== root && !(n.parentNode instanceof Element && n.parentNode.matches(BLOCK)) && n.parentNode[side] === n) n = n.parentNode
+      while (n.parentNode instanceof Element && n.parentNode !== root && !isBlock(n.parentNode) && n.parentNode[side] === n) n = n.parentNode
       return n
     }
     const range = document.createRange()

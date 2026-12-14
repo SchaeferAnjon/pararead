@@ -74,7 +74,7 @@ const selection = () =>
     const s = window.getSelection()
     const r = s.rangeCount ? s.getRangeAt(0).getBoundingClientRect() : null
     const tb = document.querySelector('.sel-toolbar')?.getBoundingClientRect()
-    return { text: s.toString().replace(/\s/g, ''), r: r && { t: r.top, b: r.bottom, l: r.left, rr: r.right }, tb: tb && { t: tb.top, b: tb.bottom, l: tb.left, r: tb.right } }
+    return { text: s.toString().replace(/\s/g, ''), r: r && { t: r.top, b: r.bottom, l: r.left, rr: r.right }, tb: tb && { t: tb.top, b: tb.bottom, l: tb.left, r: tb.right }, vh: innerHeight }
   })
 
 const clear = async () => {
@@ -135,7 +135,7 @@ async function drag(name, { from, edge, to, ends = [], want, within, maxLen }) {
 function toolbarNear(name, s) {
   const gap = s.tb && s.r ? Math.min(Math.abs(s.tb.b - s.r.t), Math.abs(s.tb.t - s.r.b)) : Infinity
   const overlap = s.tb && s.r ? s.tb.r > s.r.l && s.tb.l < s.r.rr : false
-  ok(`${name}：划词工具条在选区旁边（上下 60 像素以内、横向和选区重叠）`, gap <= 60 && overlap, s.tb ? `差 ${Math.round(gap)} 像素` : '没有工具条')
+  ok(`${name}：划词工具条在选区旁边（上下 60 像素以内、横向和选区重叠）`, gap <= 60 && overlap, s.tb ? `差 ${Math.round(gap)} 像素（选区上下 ${Math.round(s.r.t)}–${Math.round(s.r.b)}，工具条 ${Math.round(s.tb.t)}–${Math.round(s.tb.b)}，窗口高 ${s.vh}）` : '没有工具条')
 }
 
 async function click(name, text, count, check) {

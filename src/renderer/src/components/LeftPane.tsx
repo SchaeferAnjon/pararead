@@ -10,7 +10,7 @@ import { CONFUSED, type HlKind } from '@cn/format'
 import { kindOf, nameOfKind } from '@shared/cnLink'
 import { isSettled, summaryOf } from '@shared/explain'
 import { LabelChips } from './ExplainBody'
-import { Markdown } from '../lib/Markdown'
+import { CleanMarkdown, Markdown } from '../lib/Markdown'
 import { showMenu } from '../lib/menu'
 import type { useTranslations } from '../lib/translations'
 import { Empty, Segmented, Switch } from '../lib/ui'
@@ -58,6 +58,8 @@ type Props = {
   onPage: (p: number) => void
   onAnn: (a: Annotation) => void
   onHoverAnn: (id: string | null) => void
+  /** 悬停卡上点了「在笔记中查看」：翻到这一条、展开、亮一下（at 是点的时刻，换了才再翻） */
+  focusNote?: { id: string; at: number } | null
   onExport: () => void
   terms: Term[] | null
   termsBusy: boolean
@@ -226,6 +228,29 @@ function Notes(props: Props) {
   // 按含义筛（重点、定义、想引用……，和画布笔记右栏同一个做法）
   const [keys, setKeys] = useState<Set<string>>(new Set())
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
+  const [flash, setFlash] = useState<string | null>(null)
+
+  // 「在笔记中查看」：筛掉了的先放开，原文展开，滚到这一条、亮一下（刚点的才翻：过后切回这一栏不再翻）
+  const focus = props.focusNote
+  useEffect(() => {
+    if (!focus || Date.now() - focus.at > 2000) return
+    setKind('all')
+    setKeys(new Set())
+    setExpanded((s) => new Set(s).add(focus.id))
+    setFlash(focus.id)
+    // 左栏刚打开时有 200 毫秒的展开动画：等它停了再滚。只滚左栏自己（scrollIntoView 会连带滚动外面藏着溢出的几层，整窗往上挪）
+    const go = setTimeout(() => {
+      const e = document.querySelector<HTMLElement>(`.note-item[data-note="${focus.id}"]`)
+      const box = e?.closest<HTMLElement>('.left-body')
+      if (!e || !box) return
+      // 筛选那一排吸在顶上：从它下面算；这一条比左栏还高时顶头放
+      const r = e.getBoundingClientRect()
+      const top = (box.querySelector('.lp-bar')?.getBoundingClientRect().bottom ?? box.getBoundingClientRect().top) + 8
+      box.scrollTop += r.top - top - Math.max(0, (box.getBoundingClientRect().bottom - top - r.height) / 2)
+    }, 260)
+    const off = setTimeout(() => setFlash((f) => (f === focus.id ? null : f)), 1900)
+    return () => (clearTimeout(go), clearTimeout(off))
+  }, [focus])
 
   const groups = useMemo(() => {
     const list = props.anns.filter((a) => (!keys.size || keys.has(kindOf(a))) && (kind === 'all' || (kind === 'note' ? !!a.note : a.label === kind)))
@@ -316,7 +341,7 @@ function Notes(props: Props) {
             {list.map((a) => (
               <div
                 key={a.id}
-                className="note-item"
+                className={'note-item' + (flash === a.id ? ' flash' : '')}
                 data-note={a.id}
                 onMouseEnter={() => props.onHoverAnn(a.id)}
                 onMouseLeave={() => props.onHoverAnn(null)}
@@ -355,7 +380,7 @@ function Notes(props: Props) {
                     {summaryOf(a)}
                   </div>
                 )}
-                {a.note && <div className="note-text">{a.note}</div>}
+                {a.note && <CleanMarkdown text={a.note} className="md note-text" />}
                 {a.style !== 'box' && (
                   <div className="hint num note-kind" data-kind={kindOf(a)}>
                     <span className="hl-dot" data-color={a.color} />

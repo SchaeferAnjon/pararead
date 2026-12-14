@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "读 PDF 一页怎么画（看得到才画、换比例先拉旧图、停手再按新比例重画、文字层只建一次、按画布上每个字的真实位置对齐、拖选经过空白处不跳、在读到的字里找）和页上的网址能点（PDF 自带的链接和字里认出来的）：画布笔记的 PdfTab、ParaRead 的 PdfView 共用。不引 Electron，pdf.js 由宿主传进来",
+  "description": "读 PDF 一页怎么画（看得到才画、换比例先拉旧图、停手再按新比例重画、文字层只建一次、按画布上每个字的真实位置对齐、拖选经过空白处不跳、在读到的字里找）、页上的网址能点（PDF 自带的链接和字里认出来的）和划线笔记的悬停卡（note-card.tsx）：画布笔记的 PdfTab、ParaRead 的 PdfView 共用。不引 Electron，pdf.js 由宿主传进来",
   "license": "GPL-3.0-or-later",
   "exports": {
     ".": "./src/index.ts"

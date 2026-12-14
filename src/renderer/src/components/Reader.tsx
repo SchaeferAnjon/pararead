@@ -1,5 +1,6 @@
 import { ALargeSmall, Check, ChevronDown, Columns2, Rows2, ChevronLeft, ChevronUp, Cloud, FileOutput, GripVertical, Highlighter, Info, Languages, Minimize2, PanelLeft, PanelRight, PictureInPicture2, RefreshCw, ScanText, Search, SquarePen, X, Zap, Eraser, Pencil } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { stripModelTags } from '@cn/ai-engines/shared'
 import type * as PdfJs from 'pdfjs-dist'
 import { sectionsOf, squash } from '@shared/chunk'
 import type { Annotation, Block, ChatBox, HlColor, Idea, MajorPoint, Paper, ReadMode, ReadPosition, ReflowDoc, SettingsView, Tier, Term, Ink, AnnLabel } from '@shared/types'
@@ -731,6 +732,15 @@ export function Reader(props: {
     setLeftCollapsed(!leftCollapsed)
     void api.setSettings({ leftCollapsed: !leftCollapsed })
   })
+  // 划线笔记悬停卡（NoteCard.tsx）：卡头的含义名；「在笔记中查看」= 左栏换到「笔记」（收着就打开）、翻到这一条
+  const [noteFocus, setNoteFocus] = useState<{ id: string; at: number } | null>(null)
+  const showNote = useEvent((a: Annotation) => {
+    setLeftTab('notes')
+    if (leftOff) toggleLeft()
+    setNoteFocus({ id: a.id, at: Date.now() })
+  })
+  const selAnn = sel?.existing?.id ?? null
+  const noteHost = useMemo(() => ({ kinds, onShow: showNote, openId: selAnn }), [kinds, showNote, selAnn])
   /** 重新选择找不到的那份 PDF：选好了重新载入这一篇（库里的配对笔记跟着新位置） */
   const relinkPdf = useEvent(async () => {
     try {
@@ -945,7 +955,7 @@ export function Reader(props: {
       clearSignal={clearSignal}
       onSaveNote={async (quote, answer) => {
         const now = Date.now()
-        const a: Annotation = { id: crypto.randomUUID().slice(0, 12), paperId, mode: 'reflow', color: settings.lastColor, text: quote, note: answer, page: null, rects: null, blockId: null, blockHash: null, start: null, end: null, section: t('AI 问答'), createdAt: now, updatedAt: now }
+        const a: Annotation = { id: crypto.randomUUID().slice(0, 12), paperId, mode: 'reflow', color: settings.lastColor, text: quote, note: stripModelTags(answer), page: null, rects: null, blockId: null, blockHash: null, start: null, end: null, section: t('AI 问答'), createdAt: now, updatedAt: now }
         await api.annSave(a)
         setAnns((l) => [...l, a])
         toast(t('已保存为笔记'))
@@ -1080,6 +1090,7 @@ export function Reader(props: {
               setJump({ nonce: jumpSeq++, kind: 'page', page: p })
             }}
             onAnn={goTo}
+            focusNote={noteFocus}
             onHoverAnn={setHoverAnn}
             onExport={() => void exportNotes()}
           />
@@ -1300,6 +1311,7 @@ export function Reader(props: {
                 tr={mode === 'dual' || mode === 'mono' ? { layout: mode === 'mono' ? 'mono' : dualLayout, fitPair: mode === 'dual' && settings.dualLayout === 'side' && dualZoomed, state: trSt, docs: lt.docs, pairs: lt.pairs, pending: (n) => <PendingCard n={n} inst={babel} state={trSt} paperId={paperId} /> } : undefined}
                 backHandle={backHandle}
                 onOpenPaper={props.onOpenPaper}
+                notes={noteHost}
                 pdf={pdf}
                 paper={paper}
                 anns={anns}
@@ -1404,6 +1416,7 @@ export function Reader(props: {
               onAsk={askAi}
               onAskImage={askImage}
               onOpenPaper={props.onOpenPaper}
+              notes={noteHost}
               onBlock={goBlock}
               onReadPdf={() => switchMode('pdf')}
               onRetry={() => void api.retryReflow(paperId).then(() => api.getPaper(paperId).then(setPaper))}

@@ -163,3 +163,11 @@
 .sagents .sag-act:hover {
   background: var(--fill2, var(--fill-2));
 }
+/* 做完那一行的「⋯」（task-1n6dq）：20 方，开着时铺一层底 */
+.sagents .sag-row .sag-more {
+  width: 20px;
+  height: 20px;
+}
+.sagents .sag-more.open {
+  background: var(--fill2, var(--fill-2));
+}

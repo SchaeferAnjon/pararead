@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ACTION_MS, createToastStore, DEFAULT_MS, LEAVE_MS, TOAST_GAP, toastBox } from '../src/toast-store'
+import { ACTION_MS, createToastStore, DEFAULT_MS, LEAVE_MS, paneToastBox, TOAST_CENTER_GAP, TOAST_CENTER_MAX, TOAST_GAP, toastBox } from '../src/toast-store'
 
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
@@ -112,5 +112,42 @@ describe('同一句话只显示一条', () => {
     s.show({ key: 'notice', text: '同一段在外部被修改' })
     s.show({ key: 'other', text: '已保存' })
     expect(dedupe(s.list()).map((x) => x.key)).toEqual(['board', 'other'])
+  })
+})
+
+describe('弹在哪一栏（偏好「提示按四类放」，task-vv9nd）', () => {
+  it('不写 at：弹出那一刻的当前栏；没告诉过是 left', () => {
+    const s = createToastStore()
+    s.show({ key: 'a', text: '已保存' })
+    expect(s.list()[0]!.at).toBe('left')
+    let now = 'center'
+    s.setAt(() => now)
+    s.show({ key: 'b', text: '已导出 PDF' })
+    expect(s.list().find((x) => x.key === 'b')!.at).toBe('center')
+  })
+
+  it('同一句再说一次（组件每次画都报）不挪栏；换了一句才照现在的栏重新认；写了 at 照写的', () => {
+    const s = createToastStore()
+    let now = 'center'
+    s.setAt(() => now)
+    s.show({ key: 'n', text: '已关闭「周记」' })
+    now = 'g1'
+    s.show({ key: 'n', text: '已关闭「周记」' })
+    expect(s.list()[0]!.at).toBe('center')
+    s.show({ key: 'n', text: '已插入《周记》' })
+    expect(s.list()[0]!.at).toBe('g1')
+    s.show({ key: 'n', text: '已插入《周记》', at: 'bar' })
+    expect(s.list()[0]!.at).toBe('bar')
+  })
+
+  it('中间栏：底部正中，宽最宽 520（左右至少各留 16），下沿离底 12', () => {
+    const b = paneToastBox({ left: 300, top: 40, width: 900, bottom: 860 }, true)
+    expect(b).toMatchObject({ left: 300 + (900 - TOAST_CENTER_MAX) / 2, width: TOAST_CENTER_MAX, bottom: 860 - TOAST_CENTER_GAP, top: 40 + TOAST_GAP, folded: false })
+    expect(paneToastBox({ left: 0, top: 0, width: 400, bottom: 800 }, true).width).toBe(368)
+  })
+
+  it('右栏一组：左右各让 8；有输入框时下沿在输入框上面 8，没有在这一组底上面 8', () => {
+    expect(paneToastBox({ left: 1000, top: 60, width: 400, bottom: 860, floorTop: 760 }, false)).toMatchObject({ left: 1008, width: 384, bottom: 752, top: 68 })
+    expect(paneToastBox({ left: 1000, top: 60, width: 400, bottom: 860 }, false)).toMatchObject({ bottom: 852 })
   })
 })

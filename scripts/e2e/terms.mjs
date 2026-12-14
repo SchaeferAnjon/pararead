@@ -39,7 +39,7 @@ try {
     await win.mouse.move(pt.x, pt.y)
     await sleep(700)
   }
-  const tip = await win.locator('.note-tip').textContent().catch(() => '')
+  const tip = await win.locator('[data-testid="note-card"]').innerText().catch(() => '')
   ok('鼠标停在术语上：出译名和解释', !!pt && tip.length > 6, tip.replace(/\n/g, ' ｜ '))
   console.log(await shot(win, 'terms-panel'))
 

@@ -95,11 +95,10 @@ export function ChatToc(props: {
       const room = sc.clientHeight - 32
       const n = list.length
       const gap = n > 1 ? Math.floor((room - 16 - n * 2) / (n - 1)) : GAP_MAX
-      if (gap >= GAP_MIN) setFit({ gap: Math.min(GAP_MAX, gap), slim: false })
-      else {
-        const m = list.filter((x) => x.kind !== 'h').length
-        setFit({ gap: Math.max(GAP_MIN, Math.min(GAP_MAX, m > 1 ? Math.floor((room - 16 - m * 2) / (m - 1)) : GAP_MAX)), slim: true })
-      }
+      const m = list.filter((x) => x.kind !== 'h').length
+      const next = gap >= GAP_MIN ? { gap: Math.min(GAP_MAX, gap), slim: false } : { gap: Math.max(GAP_MIN, Math.min(GAP_MAX, m > 1 ? Math.floor((room - 16 - m * 2) / (m - 1)) : GAP_MAX)), slim: true }
+      // 一样就不换（边答边出字时每帧都量一次：以前每次都换一个新对象，目录条每帧白重画一次，task-b1xpz）
+      setFit((f) => (f.gap === next.gap && f.slim === next.slim ? f : next))
     }
     const rescan = () => {
       raf = 0

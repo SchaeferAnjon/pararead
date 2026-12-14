@@ -22,6 +22,7 @@ import { randomUUID } from 'node:crypto'
 import type { EngineAgent, EngineLater, EngineLaterReply, EngineOutcome, EngineRun, EngineStep } from './engines'
 import { cliEnv, idleMs } from './cli'
 import { ClaudeText } from './claude-text'
+import { claudePrime } from './claude-prime'
 
 /**
  * 起 Claude Code 时多给的环境变量（task-9pkxa 核过）：Claude Code 自己的「自动记忆」默认开着（code.claude.com/docs/en/memory：
@@ -127,8 +128,10 @@ export interface ClaudeProcOpts {
   cwd: string
   /** 常驻（全能模式）：stream-json 一条一条写；不给就是一问一答 */
   live: boolean
-  /** 标准输入是 stream-json（常驻的一定是；全能模式关着、能立即发送时也是，这一问答完就关） */
+  /** 标准输入是 stream-json（常驻的一定是；全能模式关着、能立即发送时也是，这一问答完就关；要垫一句时也是） */
   stream?: boolean
+  /** 新的一段对话（没有 --resume）：第一问先垫一句、真正的那一问放第二轮（claude-prime.ts，task-42rth）；要 stream */
+  prime?: boolean
   /** 进程退出以后收拾（MCP 配置文件、写文件前问的小服务） */
   cleanup(): void
   hooks: GateHooks
@@ -166,6 +169,10 @@ export class ClaudeProc {
   private idle: ReturnType<typeof setTimeout> | null = null
   /** 命令行最近一次报的重试（system/api_retry），之后来了别的就清掉；没回应停下时写进原因 */
   private retry: string | null = null
+  /** 在垫第一句（claude-prime.ts）：垫的那一轮的行它吃掉，答完再写第一问 */
+  private primed: ((m: ClaudeLine) => boolean) | null = null
+  /** 垫的那一轮还没答完：真正的那一问、插话都先不写（插话留在收件箱里，写了第一问再一起写） */
+  private priming = false
   /** 有会话号了（第一行 init）：常驻的登记在 registry 里，下一问找得到它 */
   onSession?: (id: string) => void
 
@@ -297,15 +304,23 @@ export class ClaudeProc {
       round.reject = (e) => (off(), reject(e))
       this.arm(round)
       if (!this.stream) return void this.child.stdin!.end(typeof content === 'string' ? content : '')
-      this.write({ type: 'user', uuid, message: { role: 'user', content }, parent_tool_use_id: null })
-      this.pump(round)
+      const ask = () => {
+        this.priming = false
+        this.write({ type: 'user', uuid, message: { role: 'user', content }, parent_tool_use_id: null })
+        this.pump(round)
+      }
+      if (!this.o.prime) return ask()
+      // 只垫第一问：之后的一问照常写
+      this.o.prime = false
+      this.priming = true
+      this.primed = claudePrime((l) => this.child.stdin!.write(l), ask)
     })
   }
 
   /** 收件箱里的插话写进去（这一问还在答、最后一个结果还没收下时）；写进去就算收下了，答完它这一问才收尾 */
   private pump(round: Round) {
     const inbox = round.r.inbox
-    if (!inbox || round.done || round.final || this.closing || this.closed || round.r.signal.aborted) return
+    if (!inbox || this.priming || round.done || round.final || this.closing || this.closed || round.r.signal.aborted) return
     for (const it of inbox.take()) {
       const uuid = randomUUID()
       round.mids.set(uuid, it.id)
@@ -393,6 +408,7 @@ export class ClaudeProc {
       this.onSession?.(m.session_id)
     }
     this.progress(m)
+    if (this.primed?.(m)) return
     if (m.type === 'system') return this.onSystem(m)
     // 子 Agent 自己的几步：只记成它那一行「在做哪一步」、写了哪些文件，不进对话
     if (m.parent_tool_use_id) {

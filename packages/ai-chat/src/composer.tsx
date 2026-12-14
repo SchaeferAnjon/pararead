@@ -817,7 +817,15 @@ function useTightRow() {
     need += gap * Math.max(0, n - 1)
     setTight((cur) => tightNext(cur, need, ft.clientWidth))
   }
-  useLayoutEffect(() => measure.current())
+  // 这一行的字变了才量（谁来答、模型、effort 换了）；宽度变了由下面的 ResizeObserver 量。
+  // 以前每次重画都量一遍（getComputedStyle、offsetWidth 强制排版）：AI 边答边出字时整个面板一帧重画一次，每帧都多排一次整窗的版（task-b1xpz）
+  const seenText = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    const text = ft?.textContent ?? null
+    if (text === seenText.current) return
+    seenText.current = text
+    measure.current()
+  })
   useLayoutEffect(() => {
     if (!ft) return
     const ro = new ResizeObserver(() => measure.current())
@@ -886,8 +894,9 @@ const NAME_MIN = 56
  */
 function useFold(row: RefObject<HTMLDivElement | null>, sig: string): boolean {
   const [fold, setFold] = useState(false)
-  const [, redraw] = useReducer((n: number) => n + 1, 0)
+  const [drawn, redraw] = useReducer((n: number) => n + 1, 0)
   const seen = useRef({ sig: '', w: 0 })
+  // 篇名变了、宽度变了（redraw）、刚收起来才量；以前每次重画都量（clientWidth、scrollWidth 强制排版），边答边出字时每帧一次（task-b1xpz）
   useLayoutEffect(() => {
     const el = row.current
     if (!el) return
@@ -898,7 +907,7 @@ function useFold(row: RefObject<HTMLDivElement | null>, sig: string): boolean {
     const nm = el.querySelector<HTMLElement>('.tgt .nm')
     const squeezed = !!nm && nm.scrollWidth > nm.clientWidth + 1 && nm.clientWidth < NAME_MIN
     if (!fold && (el.scrollWidth > w + 1 || squeezed)) setFold(true)
-  })
+  }, [sig, fold, drawn])
   useLayoutEffect(() => {
     const el = row.current
     if (!el) return

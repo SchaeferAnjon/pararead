@@ -39,7 +39,8 @@ function run(o: { omni: boolean; prompt: string; env?: Record<string, string>; s
     onStep: (s) => steps.push(s),
     onText: (d) => (text += d),
   })
-  process.env = saved
+  // 环境变量留到这一问答完：Opus 先从垫好的底分出去（task-42rth），进程是等一会儿才起的
+  void p.finally(() => (process.env = saved)).catch(() => undefined)
   return { p, inbox, seen, steps, text: () => text, argv: () => JSON.parse(readFileSync(argv, 'utf8').trim().split('\n')[0]!) as string[] }
 }
 

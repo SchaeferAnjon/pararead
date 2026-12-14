@@ -71,6 +71,7 @@ const api = {
   explainPending: inv('explain:pending'),
   cancelSenses: inv('senses:cancel'),
   aiSelection: inv('ai:selection'),
+  aiWarm: inv('ai:warm'),
   aiAbort: inv('ai:abort'),
   chatList: inv('chat:list'),
   chatContext: inv('chat:context'),

@@ -168,7 +168,7 @@ export function AskBoxView(p: { at: { cx: number; top: number; bottom: number };
       )}
       {onBar.length > 0 && <span className="sepv" />}
       {onBar.length > 0 && (
-        <span className="mine" role="group" aria-label={t('我的命令')}>
+        <span className="mine" role="group" aria-label={t('技能')}>
           {onBar.map((c) =>
             btn(
               c.id,

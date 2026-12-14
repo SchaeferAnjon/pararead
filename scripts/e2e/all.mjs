@@ -1,7 +1,7 @@
 // 端到端走查一次全跑（先 pnpm run build）：每个脚本一个新数据目录、一个自己的浏览器插件接收口，同时跑 --workers 个（默认 2），
 // 最后列出过了几个、挂了几个，每个的输出在 <输出目录>/<名字>.log。超时（默认 15 分钟）的算挂。
 //   E2E_PAPER=<双栏英文论文> E2E_PAPER2=<另一篇> DEEPSEEK_API_KEY=… node scripts/e2e/all.mjs [--workers=2] [--only=a,b] [--out=<目录>]
-// 默认不跑的：packaged、windows（要装好的包，E2E_APP）、mineru-install（下载约 2 GB）、claude-code（要本机 claude 登录着，花订阅），
+// 默认不跑的：packaged、windows（要装好的包，E2E_APP）、mineru-install（下载约 2 GB）、claude-code（要本机 claude 登录着，真调用、花 Claude 额度，一遍约 10 次），
 // langs（找漏翻的工具，参数是语言和两个数据目录，不分过不过）、layout-tr（真装约 950 MB 的 BabelDOC、真翻 13 页），
 // bg-perf、tr-bench（量速度的工具：真 MinerU 排十几篇、真 BabelDOC 真翻整篇，几分钟到几十分钟）、dual-perf（量对照放大、拖动的帧率，只出数），
 // 用 --only 点名才跑。connector、word、inspiration、writing 用固定端口（27485、27484），只在别的都跑完后一个一个跑。

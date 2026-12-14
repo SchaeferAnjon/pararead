@@ -1,4 +1,4 @@
-import { BookOpen, ChevronDown, Copy, Languages, Lightbulb, MessageCircleQuestion, MessageSquareReply, NotebookPen, Sparkles, StickyNote, Trash2, Underline } from 'lucide-react'
+import { BookOpen, Check, ChevronDown, Copy, Languages, Lightbulb, MessageCircleQuestion, MessageSquareReply, NotebookPen, Pencil, Sparkles, StickyNote, Trash2, Underline } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { type Annotation, type AnnLabel, type ChatBox, type HlColor, type IdeaHow, type Paper } from '@shared/types'
 import type { ShotSide } from '@shared/layoutTr'
@@ -9,7 +9,8 @@ import { firstPlainKind, kindOf, withKind } from '@shared/cnLink'
 import { IdeaCapture, type IdeaDraft } from './IdeaCard'
 import { LABEL_NAME } from '@shared/annLabels'
 import { api, streamRequest } from '../api'
-import { Markdown } from '../lib/Markdown'
+import { CleanMarkdown } from '../lib/Markdown'
+import { stripModelTags } from '@cn/ai-engines/shared'
 import { Kbd, Skeleton, useDebounced, useEvent } from '../lib/ui'
 import { t } from '@shared/i18n'
 
@@ -26,6 +27,8 @@ export interface SelInfo {
   shot?: { page: number; frac: [number, number, number, number]; side: 'src' | 'tr'; src: string | null; tr: string | null }
   /** 原文看法里框的：哪一页、框在页上的比例位置（截图是 image）。问 AI 时和对照里框的一样记成 box，配对笔记里开一段、带「我框的」图 */
   boxAt?: { page: number; frac: [number, number, number, number] }
+  /** 悬停卡上点了「编辑」：直接出 existing 的笔记卡，在改的状态 */
+  editNote?: boolean
 }
 
 type Card = { kind: 'translate' | 'explain'; text: string; done: boolean; error: string | null }
@@ -66,11 +69,14 @@ export function SelectionLayer(props: {
 
   useEffect(() => {
     setCard(null)
-    setNoteFor(null)
+    setNoteFor(sel?.editNote ? (sel.existing ?? null) : null)
     setIdeaOpen(false)
     setCopied(false)
     setShotSide(sel?.shot?.side ?? 'src')
     setShotImg(null)
+    // 选了字、工具条出来（多半要点「解释」）：本机 Claude Code 先把解释的底垫好，点下去不用多等一轮（task-42rth）。
+    // 只认选字（框图、点开已有笔记的不算）；主进程那边一天只垫一次，别的服务、不会漏的模型不做事
+    if (sel && !sel.image && !sel.existing && sel.text.trim()) void api.aiWarm().catch(() => undefined)
   }, [sel])
   useEffect(() => {
     const sh = sel?.shot
@@ -132,6 +138,10 @@ export function SelectionLayer(props: {
       below = false
       top = r.top - 8 - h
     }
+    // 上下都放不下（点开的笔记卡、结果卡比较高，划线在窗口中间）：往上挪到窗口里，不让下半截出窗。
+    // 只管卡：光是划词工具条时照 0.2.8 贴着选区下沿（选区比窗口还高时在窗口外，往下滚就跟上来）；挪进窗口它就离开了选区，
+    // 盖在选中的字上（2026-12-14 select-drag「140% 跨栏」差 515 像素，task-8nwdq）
+    if (preferBelow && top + h > window.innerHeight - 12) top = Math.max(mid.top + 12, window.innerHeight - 12 - h)
     const area = sel.bounds?.() ?? mid
     const lo = Math.max(area.left, mid.left) + 12
     const hi = Math.min(area.right, mid.right) - 12 - w
@@ -257,7 +267,9 @@ export function SelectionLayer(props: {
     return (
       <div ref={boxRef} className="pop note-pop" style={style}>
         <NoteEditor
+          key={noteFor.id}
           a={noteFor}
+          edit={!!sel.editNote}
           kinds={props.kinds}
           onSave={(t_) => props.onUpdate({ ...noteFor, note: t_ })}
           onKind={(k) => {
@@ -321,7 +333,7 @@ export function SelectionLayer(props: {
         </div>
         {image ? <img className="card-shot" src={image} alt={t('框选的截图')} /> : <div className="card-quote">{sel.text}</div>}
         <div className="card-body">
-          {card.text ? <Markdown text={card.text} className="md" /> : !card.error && <Skeleton lines={[100, 90, 60]} />}
+          {card.text ? <CleanMarkdown text={card.text} className="md" /> : !card.error && <Skeleton lines={[100, 90, 60]} />}
           {card.error && (
             <div className="inline-err">
               <span className="dot sm err" />
@@ -420,31 +432,46 @@ function TBtn(p: { icon: React.ReactNode; label: string; k?: string; onClick: ()
   )
 }
 
-function NoteEditor(p: { a: Annotation; kinds: HlKind[]; onSave: (t: string) => Promise<void>; onKind: (k: HlKind) => void; onDelete: () => void }) {
-  const [text, setText] = useState(p.a.note)
+/**
+ * 点开的笔记卡：有笔记时先按 Markdown 排好给你看（和悬停卡、解释框同一个 CleanMarkdown，漏进来的「<answer>」一类标签不显示），能选字；
+ * 「编辑」换成文本框（存的是原来的字，标签也在里面，你自己删了才没）；没笔记、或从悬停卡点「编辑」来的直接是文本框。输入即存。
+ */
+function NoteEditor(p: { a: Annotation; kinds: HlKind[]; edit: boolean; onSave: (t: string) => Promise<void>; onKind: (k: HlKind) => void; onDelete: () => void }) {
+  // 存下的字带着漏进来的「<answer>」一类标签时，文本框里给去掉的（不改就不存，改了存的是去掉的）
+  const [text, setText] = useState(() => stripModelTags(p.a.note))
+  const [editing, setEditing] = useState(p.edit || !p.a.note.trim())
   const save = useDebounced((t_: string) => void p.onSave(t_), 300)
   const ref = useRef<HTMLTextAreaElement>(null)
-  useEffect(() => ref.current?.focus(), [])
+  useEffect(() => {
+    const el = ref.current
+    if (!editing || !el) return
+    el.focus()
+    el.setSelectionRange(el.value.length, el.value.length)
+  }, [editing])
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
     el.style.height = 'auto'
     el.style.height = Math.min(el.scrollHeight, 12 * 13 * 1.6 + 8) + 'px'
-  }, [text])
+  }, [text, editing])
   return (
     <div className="note-editor">
       <div className="card-quote" data-color={p.a.color}>
         {p.a.text}
       </div>
-      <textarea
-        ref={ref}
-        value={text}
-        placeholder={t('写笔记，自动保存')}
-        onChange={(e) => {
-          setText(e.target.value)
-          save(e.target.value)
-        }}
-      />
+      {editing ? (
+        <textarea
+          ref={ref}
+          value={text}
+          placeholder={t('写笔记，自动保存')}
+          onChange={(e) => {
+            setText(e.target.value)
+            save(e.target.value)
+          }}
+        />
+      ) : (
+        <CleanMarkdown text={text} className="md note-view" />
+      )}
       <div className="note-foot">
         {p.kinds
           .filter((k) => k.key !== CONFUSED)
@@ -454,6 +481,17 @@ function NoteEditor(p: { a: Annotation; kinds: HlKind[]; onSave: (t: string) => 
             </button>
           ))}
         <div className="spacer" />
+        {editing ? (
+          text.trim() && (
+            <button className="icon-btn" title={t('完成')} onClick={() => setEditing(false)}>
+              <Check size={16} />
+            </button>
+          )
+        ) : (
+          <button className="icon-btn" title={t('编辑')} onClick={() => setEditing(true)}>
+            <Pencil size={16} />
+          </button>
+        )}
         <button className="icon-btn" title={t('删除')} onClick={p.onDelete}>
           <Trash2 size={16} />
         </button>

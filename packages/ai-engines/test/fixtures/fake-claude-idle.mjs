@@ -4,6 +4,8 @@
 // 〔工具〕叫一个 Bash，FAKE_TOOL_MS 以后才回结果，再答；〔出错〕直接回一个出错的 result；别的：答「定下了五件事」那一段。
 // 有 --input-format（stream-json，全能模式、带图）时一行一条用户消息，不然话从标准输入一次给完。
 // 软件另外问的几样照真的回：--version、auth status、问有哪些模型（control_request initialize），MeetCaption 的端到端放在临时家目录里当本机 Claude Code 用。
+import { answerPrime, isPrime } from './fake-prime.mjs'
+
 const argv = process.argv.slice(2)
 if (argv[0] === '--version') {
   process.stdout.write('2.1.346 (Claude Code)\n')
@@ -75,6 +77,10 @@ process.stdin.on('data', (d) => {
       out({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: { models: [{ value: 'claude-opus-5-5', displayName: 'Opus 5.5', supportedEffortLevels: ['low', 'medium', 'high'] }], claude_code_version: '2.1.346' } } })
     if (m.type !== 'user') continue
     const c = m.message.content
+    if (isPrime(c)) {
+      answerPrime(out, session, m.uuid)
+      continue
+    }
     void answer(typeof c === 'string' ? c : c.map((b) => b.text ?? '').join(''), m.uuid)
   }
 })

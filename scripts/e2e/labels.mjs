@@ -45,7 +45,7 @@ try {
   ok('打了标签的地方不铺底色，只有线', (await ev(() => ['yellow', 'green', 'blue', 'red'].reduce((n, c) => n + (CSS.highlights.get(`hl-${c}`)?.size ?? 0), 0))) === 0)
   await win.mouse.move(p0.x + 120, p0.y + 14)
   await sleep(700)
-  const tip = await win.locator('.note-tip').textContent().catch(() => '')
+  const tip = await win.locator('[data-testid="note-card"]').innerText().catch(() => '')
   ok('鼠标停上去看到标签', tip.includes('看不懂'), tip)
   await win.mouse.move(60, 700)
   console.log(await shot(win, 'labels-text'))

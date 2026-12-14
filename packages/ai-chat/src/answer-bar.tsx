@@ -274,7 +274,7 @@ export function AnswerBar(p: AnswerBarProps) {
   )
 }
 
-function MenuRow({ it, logo, close, reply }: { it: AbMenuItem | AbReply; logo?: ReactNode; close(): void; reply?: boolean }) {
+export function MenuRow({ it, logo, close, reply }: { it: AbMenuItem | AbReply; logo?: ReactNode; close(): void; reply?: boolean }) {
   return (
     <button
       type="button"

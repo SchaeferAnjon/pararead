@@ -1,6 +1,7 @@
 /**
- * 全家族的弹出提示（2026-12-10 用户定，偏好「提示弹在左栏底部」，task-ga8e5）：会自己消失或点一下就关的提示
- * （已保存、已关闭「…」· 撤销、记进了《…》、失败、冲突）一律弹在左栏最下面，几条往上叠。
+ * 全家族的弹出提示（2026-12-10 task-ga8e5 起；2026-12-14 用户定「提示按四类放」，task-vv9nd）：会自己消失或点一下就关的提示
+ * （已保存、已关闭「…」· 撤销、已插入《…》、失败）弹在你刚点的那一栏底部，几条往上叠：左栏的在左栏最下面，中间栏的在中间栏底部正中，
+ * 右栏一组的在那一组底部；后台做完的（同步、导入、插件后台）在底栏那一格（at: 'bar'）。不知道是哪一栏的（家族里只有一栏的软件）照旧在左栏。
  * 这一份只管有哪几条、谁先谁后、多久收起（不依赖 React 和 DOM，单测 packages/design/test/toast-store.test.ts）；
  * 画出来和摆在哪是 toast.tsx。规范见 DESIGN.md「组件 › 弹出提示」、DESIGN.v3.md 1.11。
  */
@@ -29,6 +30,11 @@ export interface ToastAction<Icon extends string = string> {
 export interface ToastSpec<Node = unknown, Icon extends string = string> {
   /** 同一个 key 只留一条：新的盖掉旧的（同一处来的提示） */
   key?: string
+  /**
+   * 弹在哪：'left' 左栏、'center' 中间栏、右栏一组的名字（软件自己认）、'bar' 底栏那一格、'inline' 自己画（这里只管计时，useToastItem 读）。
+   * 不写：弹出那一刻的当前栏（setAt 给的，用户最后点的那一栏）；没给 setAt 的软件是 'left'。弹出以后不跟着换栏挪，换了一句才重新认
+   */
+  at?: string
   tone?: ToastTone
   /** 不写照 tone 给（ok 对勾、error 叉、warn 三角、info 圆 i）；null 不要图标 */
   icon?: Icon | null
@@ -58,6 +64,8 @@ export interface ToastSpec<Node = unknown, Icon extends string = string> {
 
 export interface ToastItem<Node = unknown, Icon extends string = string> extends ToastSpec<Node, Icon> {
   id: string
+  /** 认好的位置（spec.at，或弹出那一刻的当前栏） */
+  at: string
   /** 越大越新；新的在最下面，旧的往上叠 */
   seq: number
   /** 正在淡出（还画着，没有 testId、不收点击） */
@@ -79,6 +87,8 @@ export function createToastStore<Node = unknown, Icon extends string = string>()
   let seq = 0
   let uid = 0
   const subs = new Set<() => void>()
+  /** 现在是哪一栏（软件告诉的）；不写的提示弹在这里 */
+  let atNow: () => string = () => 'left'
   const timers = new Map<string, Timer>()
   const paused = new Set<string>()
   const emit = () => {
@@ -106,6 +116,9 @@ export function createToastStore<Node = unknown, Icon extends string = string>()
     if (old) {
       const fresh = sigOf(old) !== sigOf(spec)
       Object.assign(old, spec)
+      // 同一句话再说一次（组件每次画都报一遍）不挪栏；换了一句才照现在的栏重新认
+      if (spec.at !== undefined) old.at = spec.at
+      else if (fresh) old.at = atNow()
       // 盖掉以前那一条时没给的项要清掉（上一句带「撤销」、这一句不带）
       for (const k of ['icon', 'sub', 'actions', 'ms', 'close', 'nonce', 'full', 'tone', 'testId', 'className', 'onHover', 'onClose', 'onTextClick'] as const) if (!(k in spec)) delete old[k]
       if (fresh) {
@@ -115,7 +128,7 @@ export function createToastStore<Node = unknown, Icon extends string = string>()
       emit()
       return old.id
     }
-    const it: ToastItem<Node, Icon> = { ...spec, id: `t${++uid}`, seq: ++seq }
+    const it: ToastItem<Node, Icon> = { ...spec, at: spec.at ?? atNow(), id: `t${++uid}`, seq: ++seq }
     items.push(it)
     arm(it)
     emit()
@@ -139,6 +152,10 @@ export function createToastStore<Node = unknown, Icon extends string = string>()
   return {
     show,
     close,
+    /** 软件告诉这里「现在是哪一栏」（画布笔记：用户最后点的那一栏）；不写 at 的提示弹在那一栏 */
+    setAt(f: () => string) {
+      atNow = f
+    },
     /** 鼠标停在上面：不计时；移开从头再计 */
     hover(id: string, on: boolean) {
       const it = items.find((x) => x.id === id)
@@ -230,4 +247,31 @@ export function toastBox(r: ToastRects, winW: number): ToastBox {
   }
   const w = Math.min(r.lastSideW || TOAST_SIDE_W, Math.max(200, winW / 2))
   return { left: r.railRight + TOAST_GAP, width: Math.max(0, w - 2 * TOAST_GAP), bottom: r.barTop - TOAST_GAP, top: r.titleBottom + TOAST_GAP, folded: true }
+}
+
+/** 中间栏那一叠最宽多少（宽照字，居中） */
+export const TOAST_CENTER_MAX = 520
+/** 中间栏那一叠的下沿离中间这一块的底 */
+export const TOAST_CENTER_GAP = 12
+
+/** 中间栏、右栏一组（窗口坐标）：floorTop 是这一块底下要让开的那一样（右栏 AI 的输入框）的上沿 */
+export interface ToastPaneRect {
+  left: number
+  top: number
+  width: number
+  bottom: number
+  floorTop?: number | null
+}
+
+/**
+ * 中间栏（center）：底部正中，宽照字、最宽 520（左右至少各留 16），下沿离底 12。
+ * 右栏一组：同左栏那一条，左右各让 8，下沿在这一组底上面 8；有输入框（AI）时在输入框上面 8。最高叠到这一块顶下面 8
+ */
+export function paneToastBox(r: ToastPaneRect, center: boolean): ToastBox {
+  const floor = Math.min(r.floorTop ?? Infinity, r.bottom)
+  if (center) {
+    const width = Math.max(0, Math.min(TOAST_CENTER_MAX, r.width - 32))
+    return { left: r.left + (r.width - width) / 2, width, bottom: floor - TOAST_CENTER_GAP, top: r.top + TOAST_GAP, folded: false }
+  }
+  return { left: r.left + TOAST_GAP, width: Math.max(0, r.width - 2 * TOAST_GAP), bottom: floor - TOAST_GAP, top: r.top + TOAST_GAP, folded: false }
 }

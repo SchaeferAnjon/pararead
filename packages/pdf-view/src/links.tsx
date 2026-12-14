@@ -72,19 +72,30 @@ export function textLinks(layer: HTMLElement, page: HTMLElement): PageLink[] {
   })
 }
 
-/** 同一行的几块并成一块（一个词一个 span，一个网址在一行里也是好几块） */
-function lineBoxes(rects: DOMRect[]): DOMRect[] {
-  const out: DOMRect[] = []
+/** 屏幕上的一块（DOMRect 也行） */
+export interface Edges {
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
+
+/**
+ * 同一行的几块并成一块（上下重叠超过矮的那块一半算同一行），按先后：一个网址、一道划线在一行里是好几块（一个词一个 span，
+ * 量 Range 时外层、里层的 span 和字本身还各出一块、叠在一起），并成一行一块。网址方框、画布笔记读 PDF 的划线共用
+ */
+export function lineBoxes(rects: Iterable<Edges>): (Edges & { width: number; height: number })[] {
+  const out: (Edges & { width: number; height: number })[] = []
   for (const r of rects) {
-    const same = out.find((o) => Math.min(o.bottom, r.bottom) - Math.max(o.top, r.top) > Math.min(o.height, r.height) * 0.5)
-    if (!same) out.push(DOMRect.fromRect(r))
+    const same = out.find((o) => Math.min(o.bottom, r.bottom) - Math.max(o.top, r.top) > Math.min(o.bottom - o.top, r.bottom - r.top) * 0.5)
+    if (!same) out.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.right - r.left, height: r.bottom - r.top })
     else {
-      const left = Math.min(same.left, r.left)
-      const top = Math.min(same.top, r.top)
-      same.width = Math.max(same.right, r.right) - left
-      same.height = Math.max(same.bottom, r.bottom) - top
-      same.x = left
-      same.y = top
+      same.left = Math.min(same.left, r.left)
+      same.top = Math.min(same.top, r.top)
+      same.right = Math.max(same.right, r.right)
+      same.bottom = Math.max(same.bottom, r.bottom)
+      same.width = same.right - same.left
+      same.height = same.bottom - same.top
     }
   }
   return out

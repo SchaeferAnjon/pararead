@@ -1,10 +1,11 @@
 // 正文里引用编号的小卡（2026-12-14 task-ewzem 方向 A）：鼠标停 0.3 秒出、移开 0.2 秒收、移进小卡里不收；点编号直接转到参考文献。
-// 重排、原文、对照、译文四种看法共用这一份（以前是 ReflowView 里点了才出的 CitePop）。
+// 重排、原文、对照、译文四种看法共用这一份（以前是 ReflowView 里点了才出的 CitePop）。出卡收卡（useCiteHover）、放哪（usePopPlace）在 @cn/pdf-view 的 note-card.tsx，和划线笔记卡同一套。
 // 顶上「参考文献 [4]」（一处指好几条时一排数字，点哪个看哪条），题目、作者 · 出处 · 年份（先用参考文献原文拆出来的，网上查到了换成查到的，
 // 有摘要放摘要），底下「转到参考文献」「拷贝」「Google 学术」；「加入文献库」「DOI」「打开」收进右上角「⋯」。
 // 小卡不抢键盘（按钮按下不拿焦点，空格照旧翻页）。参考文献表里没有这一条时只写「参考文献表中未找到第 n 条。」。
 import { BookOpen, Check, Copy, CornerDownRight, Ellipsis, ExternalLink, Plus, Search } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { usePopPlace } from '@cn/pdf-view'
 import { t } from '@shared/i18n'
 import { refParts } from '@shared/refs'
 import { api, errText, type SearchHit } from '../api'
@@ -49,7 +50,7 @@ export function CitePop(props: CitePopProps) {
   const [mineId, setMineId] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
+  const pos = usePopPlace(ref, props.anchor, props.bounds)
   const parts = entry ? refParts(entry.text) : null
 
   useEffect(() => {
@@ -73,18 +74,6 @@ export function CitePop(props: CitePopProps) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entry?.text])
-
-  useLayoutEffect(() => {
-    const r = props.anchor()
-    const b = props.bounds()
-    const box = ref.current
-    if (!box || !r || !b) return
-    let left = r.left - 20
-    left = Math.max(b.left + 12, Math.min(left, b.right - box.offsetWidth - 12))
-    let top = r.bottom + 8
-    if (r.bottom + box.offsetHeight + 16 > b.bottom) top = r.top - box.offsetHeight - 8
-    setPos((p) => (p && Math.abs(p.left - left) < 1 && Math.abs(p.top - top) < 1 ? p : { left, top }))
-  })
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -195,77 +184,4 @@ export function CitePop(props: CitePopProps) {
       )}
     </div>
   )
-}
-
-/**
- * 停在编号上 0.3 秒出小卡，移开 0.2 秒收，移进小卡不收；点了「固定」的（认不出那条时点编号）不随移开收。
- * T 里的 key 认是不是同一处：在同一处上移来移去不重新计时。
- */
-export function useCiteHover<T extends { key: string; n: string }>() {
-  const [pop, setPopState] = useState<(T & { pinned: boolean }) | null>(null)
-  const popRef = useRef(pop)
-  const setPop = useCallback((v: (T & { pinned: boolean }) | null) => {
-    popRef.current = v
-    setPopState(v)
-  }, [])
-  const hoverT = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const leaveT = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const pending = useRef<string | null>(null)
-  const overPop = useRef(false)
-  const close = useCallback(() => {
-    clearTimeout(hoverT.current)
-    clearTimeout(leaveT.current)
-    pending.current = null
-    overPop.current = false
-    setPop(null)
-  }, [setPop])
-  const enter = useCallback(
-    (target: T) => {
-      clearTimeout(leaveT.current)
-      if (popRef.current?.key === target.key || pending.current === target.key) return
-      clearTimeout(hoverT.current)
-      pending.current = target.key
-      hoverT.current = setTimeout(() => {
-        pending.current = null
-        setPop({ ...target, pinned: false })
-      }, 300)
-    },
-    [setPop]
-  )
-  const leave = useCallback(() => {
-    clearTimeout(hoverT.current)
-    pending.current = null
-    if (!popRef.current || popRef.current.pinned) return
-    clearTimeout(leaveT.current)
-    leaveT.current = setTimeout(() => !overPop.current && popRef.current && !popRef.current.pinned && setPop(null), 200)
-  }, [setPop])
-  const open = useCallback(
-    (target: T, pinned = true) => {
-      clearTimeout(hoverT.current)
-      clearTimeout(leaveT.current)
-      pending.current = null
-      setPop({ ...target, pinned })
-    },
-    [setPop]
-  )
-  const setN = useCallback((n: string) => popRef.current && setPop({ ...popRef.current, n }), [setPop])
-  useEffect(() => () => (clearTimeout(hoverT.current), clearTimeout(leaveT.current)), [])
-  return {
-    pop,
-    enter,
-    leave,
-    open,
-    close,
-    setN,
-    popHover: {
-      onMouseEnter: () => {
-        overPop.current = true
-        clearTimeout(leaveT.current)
-      },
-      onMouseLeave: () => {
-        overPop.current = false
-        if (popRef.current && !popRef.current.pinned) leaveT.current = setTimeout(close, 200)
-      }
-    }
-  }
 }

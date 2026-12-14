@@ -6,7 +6,7 @@ import { t } from '@shared/i18n'
 import type { Annotation, SettingsView } from '@shared/types'
 import { api, errText, streamRequest } from '../api'
 import { Composer } from '../lib/Composer'
-import { Markdown } from '../lib/Markdown'
+import { CleanMarkdown } from '../lib/Markdown'
 import { Dots } from '../lib/ui'
 import { ThinkChip } from './ThinkPicker'
 
@@ -41,7 +41,7 @@ function Turn(p: { q: string; a: string; streaming?: boolean; error?: string }) 
   return (
     <div className="ex-turn">
       <div className="ubub">{p.q}</div>
-      <div className="ex-ans">{p.a ? <Markdown text={p.a} className="md" /> : p.streaming ? <Dots /> : null}</div>
+      <div className="ex-ans">{p.a ? <CleanMarkdown text={p.a} className="md" /> : p.streaming ? <Dots /> : null}</div>
       {p.error && (
         <div className="ex-err">
           <span className="dot err sm" />

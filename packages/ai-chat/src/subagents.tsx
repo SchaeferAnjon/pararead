@@ -8,6 +8,7 @@
 import { useEffect, useState } from 'react'
 import { agentTook, type SubAgent } from '@cn/ai-engines/shared'
 import { Icon, useUi } from './context'
+import { AbMenu, type AbMenuItem, MenuRow } from './answer-bar'
 import './subagents.css'
 
 export interface SubAgentBarProps {
@@ -20,6 +21,8 @@ export interface SubAgentBarProps {
   canOpen?(path: string): boolean
   /** 都结束了：收起这一条（做完、中断的拿掉） */
   onClear(): void
+  /** 做完的那一行最右边「⋯」里的几样（画布笔记放「存储为技能…」，task-1n6dq）；不给就没有 ⋯ */
+  more?(a: SubAgent): AbMenuItem[]
 }
 
 const ICON: Record<SubAgent['status'], string> = { run: 'loading', ok: 'check', err: 'error', cut: 'circle-slash' }
@@ -27,6 +30,8 @@ const ICON: Record<SubAgent['status'], string> = { run: 'loading', ok: 'check', 
 export function SubAgentBar(p: SubAgentBarProps) {
   const { t } = useUi()
   const [open, setOpen] = useState(false)
+  /** 哪一行的 ⋯ 开着（锚在那颗按钮上） */
+  const [menu, setMenu] = useState<{ id: string; el: HTMLElement } | null>(null)
   const running = p.agents.filter((a) => a.status === 'run')
   // 跑着的每秒走一下「跑了多久」
   const [now, setNow] = useState(() => Date.now())
@@ -76,6 +81,19 @@ export function SubAgentBar(p: SubAgentBarProps) {
                   {t('打开')}
                 </button>
               )}
+              {a.status === 'ok' && p.more && (
+                <button
+                  className={'sag-ib sag-more' + (menu?.id === a.id ? ' open' : '')}
+                  data-testid="subagent-more"
+                  aria-label={t('更多')}
+                  aria-haspopup="menu"
+                  aria-expanded={menu?.id === a.id}
+                  data-tip={t('更多')}
+                  onClick={(e) => setMenu(menu?.id === a.id ? null : { id: a.id, el: e.currentTarget })}
+                >
+                  <Icon name="ellipsis" size={12} />
+                </button>
+              )}
               {(a.status === 'cut' || a.status === 'err') && (
                 <button className="sag-act" data-testid="subagent-rerun" onClick={() => p.onRerun(a.id)}>
                   {t('重新运行')}
@@ -84,6 +102,14 @@ export function SubAgentBar(p: SubAgentBarProps) {
             </li>
           ))}
         </ul>
+      )}
+      {menu && p.more && (
+        <AbMenu anchor={menu.el} label={t('更多')} onClose={() => setMenu(null)}>
+          {(() => {
+            const a = p.agents.find((x) => x.id === menu.id)
+            return a ? p.more(a).map((it) => <MenuRow key={it.id} it={it} close={() => setMenu(null)} />) : null
+          })()}
+        </AbMenu>
       )}
       <div className="sag-head">
         <button className="sag-sum" data-testid="subagents-toggle" aria-expanded={open} onClick={() => setOpen((x) => !x)}>

@@ -88,10 +88,17 @@ describe('想完以后正文开头漏出来的标记', () => {
     const r = feed([msg, start('thinking'), start('text'), text('<thinking_mode>disabled</thinking_mode>'), stop])
     expect(r.final).toBe('')
   })
-  it('想完以后先写一句英文的自言自语再空一行写中文回答（「Text only, explain abstract’s last sentences.」，同一天看图解释真跑）：那一句去掉', () => {
-    const r = feed([msg, start('thinking'), start('text'), text('Text only, explain '), text("abstract's last sentences."), text('\n\n'), text('**结论：** 这段截图是摘要的结尾。'), stop])
-    expect(r.final).toBe('**结论：** 这段截图是摘要的结尾。')
-    expect(r.streamed).toBe(r.final)
+  // 以前按样子去掉「一句英文、空一行、中文」的开头（看图解释真跑录到的「Text only, explain abstract’s last sentences.」）。那是模型把思考写成了正文，
+  // 根子在 Claude Code 第一问的请求以它自己的 system 消息结尾，起进程时先垫一句（claude-prime.ts）以后不再出现（task-42rth）；
+  // 按样子认会删掉正经的开头，规则拿掉了
+  it('正经回答开头就是「Note: …」「注意：…」的照原样给，一个字不删', () => {
+    for (const head of ['Note: the band only records skin conductance at 4 Hz.', 'Note: Reply in Chinese is what the paper asks its raters to do.', '注意：这里的 DEAP 指数据集。'])
+      for (const thought of [true, false]) {
+        const body = `${head}\n\n下面分三点讲：协议、特征、评估。`
+        const r = feed([msg, ...(thought ? [start('thinking')] : []), start('text'), text(head.slice(0, 7)), text(head.slice(7)), text('\n\n'), text('下面分三点讲：协议、特征、评估。'), stop])
+        expect(r.final).toBe(body)
+        expect(r.streamed).toBe(body)
+      }
   })
   it('整个回答只有一个「<br>」（同一天看图解释真跑，卡片空白、还被存进缓存）：当成没有回答，调用方照「没给出回答」重问', () => {
     expect(feed([msg, start('thinking'), start('text'), text('<br>'), stop]).final).toBe('')
@@ -135,6 +142,30 @@ describe('夹在正文中间漏出来的标记（2026-12-14 ParaRead 译页表�
     expect(hasLeak('负导数比例却<thinking_mode>auto</thinking_mode>')).toBe(true)
     expect(hasLeak('<reasoning_effort>5</reasoning_effort>')).toBe(true)
     expect(hasLeak('<b>x</b> thinking')).toBe(false)
+  })
+})
+
+// 回答包一层 <answer>、正文开头写一整块 <thinking>（2026-12-14 task-8nwdq：ParaRead 用户存下的划词解释以「<answer>在这段里，DEAP 是…」开头，
+// 解释卡是按 HTML 排的、看不出来，悬停提示是原样的字才露出来）
+describe('包整段的 <answer>、开头的思考块', () => {
+  it('想完以后「<answer>…</answer>」：开、闭标签都不给，边给的和存的一样', () => {
+    const r = feed([msg, start('thinking'), start('text'), text('<ans'), text('wer>在这段里，DEAP 是作者拿来对标的'), text('一个数据集。\n\n**DEAP 是什么**：Koelstra 等人。'), text('</ans'), text('wer>'), stop])
+    expect(r.final).toBe('在这段里，DEAP 是作者拿来对标的一个数据集。\n\n**DEAP 是什么**：Koelstra 等人。')
+    expect(r.streamed.trim()).toBe(r.final)
+  })
+  it('没想直接写的也去掉；闭标签后面还有字（接着问）照给', () => {
+    const r = feed([msg, start('text'), text('<answer>\n一句话：是基线。\n</answer>\n\n接着问：为什么用 DEAP？'), stop])
+    expect(r.final).toBe('一句话：是基线。\n\n接着问：为什么用 DEAP？')
+  })
+  it('开头一整块「<thinking>…</thinking>」连里面的字去掉，后面再包一层 answer 也去掉', () => {
+    const r = feed([msg, start('text'), text('<thinking>用户要我解释 DEAP，先说结论。</thinking>\n<answer>DEAP 是基线。</answer>'), stop])
+    expect(r.final).toBe('DEAP 是基线。')
+    expect(r.streamed).toBe(r.final)
+  })
+  it('正文中间提到的 <answer>、<think> 不动（讲 R1 那类论文时是正经内容）', () => {
+    const body = '格式奖励要求模型把推理写进 <think> 标签、答案写进 <answer> 标签。'
+    const r = feed([msg, start('thinking'), start('text'), text('**一句话**：'), text(body), stop])
+    expect(r.final).toBe('**一句话**：' + body)
   })
 })
 

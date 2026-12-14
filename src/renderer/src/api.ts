@@ -1,4 +1,4 @@
-import type { SubAgent } from '@cn/ai-engines/shared'
+import { stripModelTags, type SubAgent } from '@cn/ai-engines/shared'
 import type { RendererReport } from '@cn/design/crash-report'
 import type { ThinkLevel } from '@shared/thinking'
 import type { BabelInstallState, LayoutTrState } from '@shared/layoutTr'
@@ -179,6 +179,8 @@ export interface Api {
   senses(paperId: string, items: { en: string; zh: string }[]): Promise<Record<string, SenseSentence[]>>
   cancelSenses(paperId: string): Promise<void>
   aiSelection(reqId: string, kind: 'translate' | 'explain', o: { text: string; paragraph: string; title: string; image?: string }): Promise<void>
+  /** 划词工具条出来了：本机 Claude Code 先把解释的底垫好（task-42rth） */
+  aiWarm(): Promise<void>
   aiAbort(reqId: string): Promise<void>
   chatList(paperId: string): Promise<ChatMessage[]>
   chatContext(paperId: string): Promise<{ truncated: boolean; ratio: number; chars: number }>
@@ -447,7 +449,7 @@ export function reqId(): string {
   return `r${Date.now().toString(36)}${(seq++).toString(36)}`
 }
 
-// 订阅一次流式请求：返回取消函数
+// 订阅一次流式请求：返回取消函数。给出去的字去掉模型漏进来的标签（开头的「<answer>」一类，task-8nwdq）：结果卡、存为笔记、讲解存的都是干净的
 export function streamRequest(
   start: (id: string) => Promise<unknown>,
   on: { delta: (full: string) => void; done: (full: string) => void; error: (msg: string, partial: string) => void; reasoning?: (full: string) => void }
@@ -468,20 +470,20 @@ export function streamRequest(
     }
     if (e.delta) {
       full += e.delta
-      on.delta(full)
+      on.delta(stripModelTags(full))
     }
     if (e.done) {
       off()
-      on.done(full)
+      on.done(stripModelTags(full))
     }
     if (e.error) {
       off()
-      on.error(e.error, full)
+      on.error(e.error, stripModelTags(full))
     }
   })
   start(id).catch((err: Error) => {
     off()
-    on.error(err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), full)
+    on.error(err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), stripModelTags(full))
   })
   return {
     id,

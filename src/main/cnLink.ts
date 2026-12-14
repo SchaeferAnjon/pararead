@@ -23,7 +23,10 @@ import {
   encodeNote,
   type Highlight,
   highlightsOf,
+  hlNoteAs,
+  hlNotesOf,
   type HlKind,
+  mergeHlNotes,
   kindName,
   KINDS_FILE,
   kindsJson,
@@ -45,9 +48,11 @@ import {
   removeSection,
   renameKindIn,
   upsertHighlight,
+  upsertHlNote,
   upsertSection,
   withReadAtProps
 } from '@cn/format'
+import { stripModelTags } from '@cn/ai-engines/shared'
 import { canvasNotesVaults, vaultFolders, type VaultFolder } from '@cn/family/node'
 import { atomicWriteSync } from '@cn/atomic'
 import { commitPaths, unexcludeReadAt } from '@cn/git'
@@ -568,6 +573,8 @@ export class CnLink {
             }
           }
           md = upsertHighlight(md, hlOfAnn(row, hl, link.pdf), link.note, name)
+          // 划线笔记写进「第 N 页 · 划线笔记」那一段（task-8nwdq 方案 B）；打了标签的笔记在问题段里，不另写
+          if (!a.label && (a.note !== (prev?.note ?? '') || !prev?.hl)) md = upsertHlNote(md, { id: hl, text: a.text, page: a.page! }, a.note)
         } else {
           if (prev?.hl && kindOf(prev) !== CONFUSED) md = removeHighlight(md, prev.hl, link.note)
           md = this.putQuestion(md, link, row, name, this.confusedSectionOf(md, link.note, hl))
@@ -706,6 +713,14 @@ export class CnLink {
       saveAnnotation(this.c.db, { ...n, page: u.page, updatedAt: now })
     }
     for (const id of plan.remove) deleteAnnotation(this.c.db, id)
+    // 划线笔记以库里为准（画布笔记那边改了跟上）；库里没有这一条的照旧用数据库里的（还没搬、或者搬的那次提交被撤回了）。
+    // 库里的就是数据库里这一段搬过去的样子（去了标签、头尾空白）时数据库不动：搬进库以后数据库原样留着（用户定）
+    const notes = md ? hlNotesOf(md) : new Map<string, string>()
+    let pulled = 0
+    for (const r of listAnnotations(this.c.db, paperId)) {
+      const n = r.hl && !r.label ? notes.get(r.hl) : undefined
+      if (n !== undefined && n !== r.note && n !== hlNoteAs(stripModelTags(r.note))) (saveAnnotation(this.c.db, { ...r, note: n, updatedAt: now }), pulled++)
+    }
     // 颜色跟着含义表（画布笔记那边换了颜色、删了一种）
     let recolor = 0
     for (const r of listAnnotations(this.c.db, paperId))
@@ -714,7 +729,51 @@ export class CnLink {
         recolor++
       }
     const pending = this.writePending(paperId, commit)
-    return plan.create.length + plan.update.length + plan.remove.length + recolor + pending > 0
+    return plan.create.length + plan.update.length + plan.remove.length + recolor + pending + pulled > 0
+  }
+
+  /**
+   * 划线笔记搬进库（2026-12-14 用户定方案 B、搬的时候去标签，task-8nwdq）：一篇第一次在新版打开时，把数据库里这一篇普通划线的笔记
+   * 按条合进配对笔记的「划线笔记」那几段（库里已经有的那条不动），去掉开头漏进来的「<answer>」一类标签，单独一个提交（能 git revert）。
+   * 数据库只读不删：撤回了 ParaRead 照旧显示数据库里的。写不进去（文件被别的程序改着、没权限）、笔记里有没解决的 Git 冲突就这次不搬，下次打开再试。
+   * 搬过的记在 hl_notes_moved，不重复搬（画布笔记那边删了的一条不会被搬回来）。返回搬了几条
+   */
+  moveNotes(paperId: string): number {
+    const link = this.linkOf(paperId)
+    if (!link) return 0
+    const db = this.c.db
+    db.prepare('CREATE TABLE IF NOT EXISTS hl_notes_moved (paper_id TEXT PRIMARY KEY, at INTEGER NOT NULL)').run()
+    if (db.prepare('SELECT 1 FROM hl_notes_moved WHERE paper_id = ?').get(paperId)) return 0
+    const list = listAnnotations(db, paperId)
+      .filter((a) => a.hl && a.note.trim() && !a.label && kindOf(a) !== CONFUSED && shareable(a))
+      .map((a) => ({ id: a.hl!, text: a.text, page: a.page!, note: a.note }))
+    let added = 0
+    if (list.length) {
+      const cur = this.readNote(link.root, link.note)
+      if (cur === null) return 0
+      if (/^(<{7}|>{7}) /m.test(cur)) {
+        this.c.log(`划线笔记这次没搬进库：${link.note} 里有没解决的冲突`)
+        return 0
+      }
+      try {
+        this.editNote(
+          link,
+          (md) => {
+            const r = mergeHlNotes(md, list, stripModelTags)
+            added = r.added
+            return r.md
+          },
+          null
+        )
+      } catch (e) {
+        this.c.log(`划线笔记这次没搬进库：${(e as Error).message}`)
+        return 0
+      }
+      if (added) void this.commit(link.root, [link.note], `ParaRead：把划线笔记搬进配对笔记 · ${stemOf(link.pdf)}（${added} 条）`) // 不翻：提交说明
+    }
+    db.prepare('INSERT OR REPLACE INTO hl_notes_moved (paper_id, at) VALUES (?, ?)').run(paperId, Date.now())
+    if (added) this.c.log(`划线笔记搬进库：${link.note} ${added} 条`)
+    return added
   }
 
   /** 还没写进笔记的（没有 hl、能写的）一条一条写进去；返回写了几条 */
@@ -1111,7 +1170,8 @@ export class CnLink {
       // 库里列进来、还没在 ParaRead 里开过的一篇：第一次打开时才排重排（列文件夹时不为几十篇一起跑 MinerU）
       const p = getPaper(this.c.db, id)
       if (p?.kind === 'pdf' && !p.reflow.ready && p.reflow.flash === 'none' && p.reflow.basic === 'none') this.c.afterImport(id)
-      const changed = this.syncFromNote(id)
+      const moved = this.moveNotes(id)
+      const changed = this.syncFromNote(id) || moved > 0
       this.watchPaper(id)
       return changed
     })

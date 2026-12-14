@@ -56,3 +56,20 @@
 .am .tstep + .thinking {
   margin-top: 6px;
 }
+/* 能点的一步（宿主给了 onOpen，画布笔记「修改《…》」点了跳到改的那一处）：悬停字变 --t1、动作那半下划线 */
+.am .tstep.go {
+  cursor: pointer;
+  border-radius: 4px;
+}
+.am .tstep.go:hover {
+  color: var(--t1, var(--text));
+}
+.am .tstep.go:hover .sl {
+  text-decoration: underline;
+  text-decoration-color: var(--t3, var(--text-3));
+  text-underline-offset: 3px;
+}
+.am .tstep.go:focus-visible {
+  outline: 2px solid var(--acc-ring, var(--accent));
+  outline-offset: 1px;
+}

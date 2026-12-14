@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BOARD_COL_GAP, BOARD_COL_W, encodePoints, flowPastInk, freeInkBoxes, type InkPoint, newReadingNote, notePathFor, splitDoc } from '../src'
+import { BOARD_COL_GAP, BOARD_COL_W, type BoardBox, clearSpot, encodePoints, flowPastInk, freeInkBoxes, type InkPoint, newReadingNote, notePathFor, splitDoc } from '../src'
 
 /** 一笔：从 (x0,y0) 画到 (x1,y1)，宽 w（相对组原点） */
 const line = (x0: number, y0: number, x1: number, y1: number, w = 4): string =>
@@ -82,6 +82,48 @@ describe('flowPastInk：一排里的列让开手写', () => {
 
   it('手写在这一排上面（比列头还高）不挡', () => {
     expect(flowPastInk([col(300)], at, [{ x: 92, y: -200, w: 400, h: 100 }])).toEqual([92])
+  })
+})
+
+describe('clearSpot：新卡放在画面里不压手写、不压别的卡的空处（和 iPad ClearSpotTests 同样 7 条）', () => {
+  const card = { w: 400, h: 96 }
+  const view = { x: 100, y: 100, w: 900, h: 600 }
+  const G = BOARD_COL_GAP
+  const hits = (x: number, y: number, w: number, h: number, boxes: BoardBox[]) => boxes.some((b) => b.x < x + w && b.x + b.w > x && b.y < y + h && b.y + b.h > y)
+
+  it('near 那里本来就空：原地放', () => {
+    expect(clearSpot(card, { x: 300, y: 200 }, view, [{ x: 0, y: 600, w: 100, h: 50 }])).toEqual({ x: 300, y: 200, inView: true })
+  })
+  it('near 压着一行手写、右边有空：跳到手写右边再空一个列间距（同 flowPastInk）', () => {
+    expect(clearSpot(card, { x: 300, y: 200 }, view, [{ x: 250, y: 180, w: 200, h: 60 }])).toEqual({ x: 450 + G, y: 200, inView: true })
+  })
+  it('画面中间一行行写满、上面有空：放到上面的空处，不压手写', () => {
+    const ink = Array.from({ length: 8 }, (_, i) => ({ x: 40, y: 330 + i * 96, w: 1660, h: 56 }))
+    const s = clearSpot(card, { x: 400, y: 300 }, view, ink)
+    expect(s.inView).toBe(true)
+    expect(hits(s.x - G, s.y - G, card.w + 2 * G, card.h + 2 * G, ink)).toBe(false)
+    expect(s.y + card.h <= 330 - G && s.y >= view.y).toBe(true)
+  })
+  it('别的卡也让开：near 压着一张卡就换到旁边', () => {
+    const cards = [{ x: 280, y: 180, w: 400, h: 140 }]
+    const s = clearSpot(card, { x: 300, y: 200 }, view, cards)
+    expect(s.inView).toBe(true)
+    expect(hits(s.x, s.y, card.w, card.h, cards)).toBe(false)
+  })
+  it('画面里写满了：放在 near 那一行、所有手写的右边（画面外，inView 假）', () => {
+    const ink = Array.from({ length: 12 }, (_, i) => ({ x: 40, y: 60 + i * 70, w: 1660, h: 56 }))
+    const s = clearSpot(card, { x: 400, y: 300 }, view, ink)
+    expect(s).toEqual({ x: 1700 + G, y: 300, inView: false })
+    expect(hits(s.x, s.y, card.w, card.h, ink)).toBe(false)
+  })
+  it('画面比卡还窄：不在画面里找，直接放手写外沿；画面给空框也一样（AI 加卡）', () => {
+    const ink = [{ x: 0, y: 0, w: 300, h: 300 }]
+    expect(clearSpot(card, { x: 10, y: 10 }, { x: 0, y: 0, w: 300, h: 600 }, ink)).toEqual({ x: 300 + G, y: 10, inView: false })
+    expect(clearSpot(card, { x: 10, y: 10 }, { x: 0, y: 0, w: 0, h: 0 }, ink)).toEqual({ x: 300 + G, y: 10, inView: false })
+  })
+  it('上下一样近时先往下', () => {
+    const ink = [{ x: 0, y: 400, w: 2000, h: 50 }]
+    expect(clearSpot(card, { x: 300, y: 377 }, { x: 0, y: 0, w: 2000, h: 2000 }, ink)).toEqual({ x: 300, y: 450 + G, inView: true })
   })
 })
 

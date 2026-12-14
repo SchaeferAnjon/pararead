@@ -182,27 +182,14 @@ export function inkBlocks(pieces: readonly InkPiece[], gap = 150): InkBlock[] {
 export const INK_CARD_GAP = 24
 
 /**
- * 转出来的卡放在哪（设计稿 A「落点」）：手写外框右边空 24、顶对齐；那里压到卡、列、别的笔迹（taken），或者出了画面（view，给了才看），
- * 改放下边空 24、左对齐；都不行，往右、往下一格格（24）找最近的空处。size 是卡的宽高（高按字数估）
+ * 转出来的卡从哪儿开始找（设计稿 A「落点」）：near 是手写外框右边空 24、顶对齐，alt 是下边空 24、左对齐。
+ * 找空处和白板上别的新卡同一个 clearSpot（doc-board.ts，task-03bb7 调度定「同一个功能只写一套代码」）：clearSpot(size, near, 画面, [src, …占着的], BOARD_COL_GAP, alt)，
+ * 右边那里空着就放右边，不然下边，都不行照 clearSpot 在画面里找最近的空处，画面里没有放到那一行外沿。src 自己要放进占着的（不压原手写）
  */
-export function inkCardSpot(src: BoardBox, size: { w: number; h: number }, taken: readonly BoardBox[], view?: BoardBox): { x: number; y: number } {
+export function inkCardFrom(src: BoardBox): { near: { x: number; y: number }; alt: { x: number; y: number } } {
   const g = INK_CARD_GAP
-  const free = (x: number, y: number) => x >= 0 && y >= 0 && !taken.some((r) => r.x < x + size.w + 8 && r.x + r.w > x - 8 && r.y < y + size.h + 8 && r.y + r.h > y - 8)
-  const inView = (x: number, y: number) => !view || (x >= view.x && y >= view.y && x + size.w <= view.x + view.w && y + Math.min(size.h, 80) <= view.y + view.h)
-  const right = { x: Math.round(src.x + src.w + g), y: Math.round(Math.max(0, src.y)) }
-  const below = { x: Math.round(Math.max(0, src.x)), y: Math.round(src.y + src.h + g) }
-  for (const p of [right, below]) if (free(p.x, p.y) && inView(p.x, p.y)) return p
-  let best: { x: number; y: number; d: number } | null = null
-  for (let k = 1; k <= 120; k++) {
-    for (const p of [
-      { x: right.x + k * g, y: right.y },
-      { x: below.x, y: below.y + k * g },
-      { x: right.x, y: right.y + k * g },
-    ]) {
-      const d = Math.hypot(p.x - right.x, p.y - right.y)
-      if ((!best || d < best.d) && free(p.x, p.y)) best = { ...p, d }
-    }
-    if (best && best.d <= k * g) break
+  return {
+    near: { x: Math.round(src.x + src.w + g), y: Math.round(Math.max(0, src.y)) },
+    alt: { x: Math.round(Math.max(0, src.x)), y: Math.round(src.y + src.h + g) },
   }
-  return best ? { x: best.x, y: best.y } : right
 }

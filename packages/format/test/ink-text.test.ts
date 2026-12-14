@@ -13,7 +13,9 @@ import {
   moveUnit,
   convertedGroups,
   inkBlocks,
-  inkCardSpot,
+  inkCardFrom,
+  clearSpot,
+  BOARD_COL_GAP,
   inkSourceOf,
   inkTextBody,
   placeUnit,
@@ -116,25 +118,41 @@ describe('inkBlocks：离得近的并成一块', () => {
   })
 })
 
-describe('inkCardSpot：放在哪', () => {
+describe('手写转成文字的卡放在哪：inkCardFrom 定起点，找空处走 clearSpot（和别的新卡同一套，task-03bb7）', () => {
   const src = { x: 100, y: 300, w: 200, h: 120 }
   const size = { w: 400, h: 90 }
-  it('右边空 24、顶对齐', () => {
-    expect(inkCardSpot(src, size, [])).toEqual({ x: 324, y: 300 })
+  const none = { x: 0, y: 0, w: 0, h: 0 }
+  const spot = (taken: { x: number; y: number; w: number; h: number }[], view = none) => {
+    const f = inkCardFrom(src)
+    const s = clearSpot(size, f.near, view, [src, ...taken], BOARD_COL_GAP, f.alt)
+    return { x: s.x, y: s.y }
+  }
+  it('起点：右边空 24、顶对齐；下边空 24、左对齐', () => {
+    expect(inkCardFrom(src)).toEqual({ near: { x: 324, y: 300 }, alt: { x: 100, y: 444 } })
+  })
+  it('右边空着：放右边', () => {
+    expect(spot([])).toEqual({ x: 324, y: 300 })
   })
   it('右边压到列：放下边空 24、左对齐', () => {
-    expect(inkCardSpot(src, size, [{ x: 330, y: 200, w: 400, h: 200 }])).toEqual({ x: 100, y: 444 })
+    expect(spot([{ x: 330, y: 200, w: 400, h: 200 }])).toEqual({ x: 100, y: 444 })
   })
-  it('右边、下边都压着：往旁边找最近的空处，不压任何东西', () => {
+  it('右边、下边都压着：同一行跳到占着的右边，不压任何东西，也不压原手写', () => {
     const taken = [
       { x: 330, y: 200, w: 400, h: 400 },
       { x: 0, y: 430, w: 800, h: 300 },
     ]
-    const p = inkCardSpot(src, size, taken)
-    for (const r of taken) expect(r.x < p.x + size.w && r.x + r.w > p.x && r.y < p.y + size.h && r.y + r.h > p.y).toBe(false)
+    const p = spot(taken)
+    expect(p).toEqual({ x: 730 + BOARD_COL_GAP, y: 300 })
+    for (const r of [src, ...taken]) expect(r.x < p.x + size.w && r.x + r.w > p.x && r.y < p.y + size.h && r.y + r.h > p.y).toBe(false)
   })
   it('右边出了画面：放下边', () => {
-    expect(inkCardSpot(src, size, [], { x: 0, y: 0, w: 600, h: 800 })).toEqual({ x: 100, y: 444 })
+    expect(spot([], { x: 0, y: 0, w: 600, h: 800 })).toEqual({ x: 100, y: 444 })
+  })
+  it('右边、下边都出了画面：在画面里找空处，不压原手写', () => {
+    const view = { x: 0, y: 0, w: 600, h: 500 }
+    const p = spot([], view)
+    expect(p.x + size.w <= 600 && p.y + size.h <= 500).toBe(true)
+    expect(src.x < p.x + size.w && src.x + src.w > p.x && src.y < p.y + size.h && src.y + src.h > p.y).toBe(false)
   })
 })
 

@@ -11,6 +11,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 input, textarea, select { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 1px; }
 :lang(zh) em { font-style: normal; font-weight: 500; }
+/* 加粗 600（2026-12-14 用户定，task-8nwdq）：<b>、<strong> 默认 700。和画布笔记同一条（@cn/design/notes.css），解释卡、划线笔记的卡、右栏回答、左栏笔记都靠这一条 */
+b, strong { font-weight: 600; }
 .num { font-variant-numeric: tabular-nums; }
 .spacer { flex: 1; }
 .muted { color: var(--text-2); }

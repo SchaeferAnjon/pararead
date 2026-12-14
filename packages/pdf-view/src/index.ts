@@ -185,4 +185,7 @@ export function usePdfPage(o: PdfPageOpts): void {
 
 // PDF 页上的网址能点（task-blobz）：认网址在 urls.ts，方框、悬停、点了交给宿主在 links.tsx
 export { findUrls, type UrlHit } from './urls'
-export { annotLinks, fitToWords, mergeLinks, PdfLinks, textLinks, usePdfLinkHover, type Box, type PageLink } from './links'
+export { annotLinks, fitToWords, lineBoxes, mergeLinks, PdfLinks, textLinks, usePdfLinkHover, type Box, type Edges, type PageLink } from './links'
+
+// 划线笔记的悬停卡（task-8nwdq）和它的出卡、放卡（ParaRead 的引用小卡也用）：ParaRead 四种看法、画布笔记读 PDF 共用
+export { placePop, useCiteHover, useNoteCard, usePopPlace, type NoteCardActs, type NoteCardUi, type NoteHit, type PopPos } from './note-card'

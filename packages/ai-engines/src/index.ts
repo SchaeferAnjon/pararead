@@ -6,6 +6,7 @@
  */
 export * from './engines'
 export * from './claude-text'
+export * from './claude-prime'
 export * from './agent-book'
 export * from './gate-map'
 export * from './engine-api'

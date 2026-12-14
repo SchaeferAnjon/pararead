@@ -1,9 +1,21 @@
 // 本机 Claude Code 这条通道走一遍（要这台电脑上装好并登录了 claude）：
 // 首次引导里选它 → 设置里选它、验证 → 问答（流式、追问、带截图）→ 核心概念（JSON）→ 中途停 → 对照翻译 → 研究 Agent 用工具。
-// node scripts/e2e/claude-code.mjs <数据目录>；E2E_PAPER=<一篇论文的 PDF>
+// 会真调用本机 Claude Code（Haiku），花用户的 Claude 额度：一遍约 10 次（验证 2、抽标题 1、问答 2、看图 1、核心概念 1、中途停 1、
+// Agent 2 到 3），开 E2E_TR_CC=1 再加整篇翻译那几批（样本论文 A 约 6 到 10 次）。all.mjs 默认不跑，要 --only=claude-code 点名。
+// 没有 claude 命令时跳过（退出码 77）。
+// node scripts/e2e/claude-code.mjs <数据目录>；E2E_PAPER=<一篇论文的 PDF>（不给用样本论文 A）
+// 对照翻译：翻译默认走会员或 DeepSeek（不占 Claude 额度），这里起软件时去掉了 DeepSeek 的 Key，所以默认照实跳过；
+// E2E_TR_CC=1 时先在设置里把翻译改成本机 Claude Code 再测
 import { execFileSync } from 'node:child_process'
-import { close, launch, PAPER, shot, sleep } from './drive.mjs'
+import { close, IS_SAMPLE, launch, PAPER, shot, skip, sleep } from './drive.mjs'
+import { TITLE_A } from './sample/index.mjs'
 
+try {
+  execFileSync('/bin/sh', ['-lc', 'command -v claude'], { stdio: 'ignore' })
+} catch {
+  skip('这台电脑上没有 claude 命令（本机 Claude Code 没装）')
+}
+const TR_CC = process.env.E2E_TR_CC === '1'
 const dir = process.argv[2] ?? `${process.cwd()}/tmp/data-cc`
 const { app, win } = await launch(dir, { DEEPSEEK_API_KEY: '' })
 const ev = (fn, ...a) => win.evaluate(fn, ...a)
@@ -82,7 +94,10 @@ try {
   let was = st.done
   await ev(([x, img]) => window.api.chatSend('cc-img', x, { content: '图里左边那一页最大的标题是什么？只答标题', quote: null, image: img }), [id, png])
   for (let i = 0; i < 120 && st.done === was && !st.err; i++) await sleep(500)
-  ok('看图', /propositional|normal forms/i.test(st.text), st.err || st.text.slice(0, 60))
+  // 截图左边那一页最大的标题就是这篇论文的题目：样本论文照 sample/index.mjs 的题目，给了 E2E_PAPER 照导入时抽出来的题目（比前四个词，不管大小写、标点）
+  const words = (x) => x.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+  const want = words(IS_SAMPLE ? TITLE_A : r.paper.title).split(' ').slice(0, 4).join(' ')
+  ok('看图', !!want && words(st.text).includes(want), `${st.err || st.text.slice(0, 60)}｜要有「${want}」`)
 
   // 核心概念（要 JSON 的一次性请求）
   const c = await ev((x) => window.api.concepts(x, true), id)
@@ -97,12 +112,17 @@ try {
   await sleep(2500)
   ok('中途停', st.err === '已停止' && running !== '0' && children() === '0', `停之前 ${running} 个进程，停之后 ${children()} 个｜${st.err}`)
 
-  // 对照：整篇翻译一段一段调
-  await ev(() => [...document.querySelectorAll('.mid-bar .mode-seg .seg-item')][3]?.click())
-  let tr = 0
-  for (let i = 0; i < 45 && tr < 6; i++) (await sleep(1000)), (tr = await win.locator('.tr-text').count())
-  ok('对照翻译', tr >= 6, `${tr} 段，头一段：${(await win.locator('.tr-text').first().innerText().catch(() => '')).slice(0, 40)}`)
-  console.log(await shot(win, 'cc-reflow'))
+  // 对照：整篇翻译一段一段调。翻译用哪家照软件自己算的（trServiceError：这家现在用不了的原因）；E2E_TR_CC=1 先改成本机 Claude Code
+  if (TR_CC) await ev(() => window.api.setSettings({ trService: 'claude-code' }))
+  const trWhy = (await ev(() => window.api.getSettings())).trServiceError
+  if (trWhy) console.log(`跳过 对照翻译：没有翻译 Key（翻译默认走会员或 DeepSeek）；E2E_TR_CC=1 时改用本机 Claude Code 翻｜${trWhy}`)
+  else {
+    await ev(() => [...document.querySelectorAll('.mid-bar .mode-seg .seg-item')][3]?.click())
+    let tr = 0
+    for (let i = 0; i < 45 && tr < 6; i++) (await sleep(1000)), (tr = await win.locator('.tr-text').count())
+    ok('对照翻译', tr >= 6, `${tr} 段，头一段：${(await win.locator('.tr-text').first().innerText().catch(() => '')).slice(0, 40)}`)
+    console.log(await shot(win, 'cc-reflow'))
+  }
 
   // 研究 Agent：用工具看文件、读文件
   const p = await ev(() => window.api.agentCreateProject('cc-demo'))

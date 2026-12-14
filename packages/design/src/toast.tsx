@@ -10,9 +10,9 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { Codicon, type CodiconName } from './index'
-import { createToastStore, dedupe, type ToastAction, type ToastItem, type ToastRects, type ToastSpec, toastBox, type ToastTone } from './toast-store'
+import { createToastStore, dedupe, paneToastBox, type ToastAction, type ToastBox, type ToastItem, type ToastPaneRect, type ToastRects, type ToastSpec, toastBox, type ToastTone } from './toast-store'
 
-export type { ToastTone }
+export type { ToastPaneRect, ToastTone }
 export type ToastActionProps = ToastAction<CodiconName>
 export type ToastProps = ToastSpec<ReactNode, CodiconName>
 type Item = ToastItem<ReactNode, CodiconName>
@@ -92,16 +92,37 @@ function measure(p: ToastPlace, lastW: number): ToastRects {
 /** 位置连着这么多帧没变就不再每帧量（约半秒到四分之一秒） */
 const IDLE = 30
 
-/**
- * 每个窗口挂一个。place 按先后试：第一组左栏看得见的就用它；都看不见（左栏收起）用最后一组（软件自己的左栏那组）的图标栏、底栏摆在窗口左下角。
- * 有提示的时候每一帧量一次（左栏拖宽、收起展开、底下那一行出现消失都跟着），位置连着 IDLE 帧没变就歇着、有动静再量；没提示不量。
- */
-export function ToastHost(props: { place: ToastPlace[]; closeLabel: string }) {
+/** 中间栏、右栏一组在哪（窗口坐标）；center：中间栏那样底部正中、宽照字 */
+export type ToastPaneOf = (at: string) => (ToastPaneRect & { center?: boolean }) | null
+
+/** 软件告诉提示「现在是哪一栏」（用户最后点的那一栏）：不写 at 的提示弹在那一栏底部（偏好「提示按四类放」，task-vv9nd） */
+export const setToastAt = (f: () => string): void => store.setAt(f)
+
+/** at: 'inline' 的那一条（自己画的地方读它：底栏「已提交」那一格）；没有是 null */
+export function useToastItem(key: string): Item | null {
   const items = useSyncExternalStore(store.subscribe, store.list, store.list)
-  const host = useRef<HTMLDivElement>(null)
+  return items.find((x) => x.key === key && !x.leaving) ?? null
+}
+
+let hostUid = 0
+
+/**
+ * 每个窗口挂一个。提示按 at 分几叠：
+ * - 左栏（'left'，和认不出的）：place 按先后试，第一组左栏看得见的就用它；都看不见（左栏收起）用最后一组（软件自己的左栏那组）的图标栏、底栏摆在窗口左下角。
+ *   place 前面几组是盖在上面的弹窗（设置）：看得见时所有提示都弹在它的左栏里（弹窗盖着别的栏）。
+ * - 中间栏、右栏一组：pane(at) 量出来那一块的底部（paneToastBox）；量不到（那一组关了）弹在左栏。
+ * - 底栏（'bar'）：画进 barSlot 那一格，一行字，不浮；没有那一格弹在左栏。
+ * - 'inline'：不画（useToastItem 读的地方自己画）。
+ * 有提示的时候每一帧量一次（拖宽、收起展开、底下那一行出现消失都跟着），位置连着 IDLE 帧没变就歇着、有动静再量；没提示不量。
+ */
+export function ToastHost(props: { place: ToastPlace[]; closeLabel: string; pane?: ToastPaneOf; barSlot?: string }) {
+  const items = useSyncExternalStore(store.subscribe, store.list, store.list)
+  const [uid] = useState(() => `h${++hostUid}`)
   const lastW = useRef(0)
   const place = useRef(props.place)
   place.current = props.place
+  const paneOf = useRef(props.pane)
+  paneOf.current = props.pane
   const any = items.length > 0
   // 左栏多宽记着（收起时提示照这个宽）：收起是按一下键、点一下按钮做的，在它们之前量；拖宽、换窗口大小也量
   useEffect(() => {
@@ -122,29 +143,34 @@ export function ToastHost(props: { place: ToastPlace[]; closeLabel: string }) {
   useLayoutEffect(() => {
     if (!any) return
     let raf = 0
-    let sig = ''
+    const sigs = new Map<Element, string>()
     // 一直没变的帧数：连着 IDLE 帧位置都没变就不再每帧量，等有动静（点、按键、拖、窗口变大小、栏收起展开的过渡、提示多了少了）再接着量。
     // 以前有提示时每一帧都量（整页找左栏、量大小），一条不自己消失的提示挂着时 120 Hz 一直在跑（task-3pz4m）
     let still = 0
+    const leftBox = (): ToastBox => {
+      let rects: ToastRects | null = null
+      for (const p of place.current) {
+        const m = measure(p, lastW.current)
+        if (m.side) {
+          rects = m
+          break
+        }
+      }
+      rects ??= measure(place.current.at(-1)!, lastW.current)
+      if (rects.side) lastW.current = rects.side.width
+      return toastBox(rects, innerWidth)
+    }
     const tick = () => {
       raf = 0
-      const el = host.current
       let changed = false
-      if (el) {
-        let rects: ToastRects | null = null
-        for (const p of place.current) {
-          const m = measure(p, lastW.current)
-          if (m.side) {
-            rects = m
-            break
-          }
-        }
-        rects ??= measure(place.current.at(-1)!, lastW.current)
-        if (rects.side) lastW.current = rects.side.width
-        const b = toastBox(rects, innerWidth)
+      for (const el of document.querySelectorAll<HTMLElement>(`.cn-toasts[data-host="${uid}"]`)) {
+        const at = el.dataset.at!
+        const r = at === 'left' ? null : (paneOf.current?.(at) ?? null)
+        const b = r ? paneToastBox(r, !!r.center) : leftBox()
+        el.dataset.align = r?.center ? 'center' : ''
         const next = `${b.left}|${b.width}|${b.bottom}|${b.top}|${b.folded}`
-        if (next !== sig) {
-          sig = next
+        if (next !== sigs.get(el)) {
+          sigs.set(el, next)
           changed = true
           el.style.left = `${b.left}px`
           el.style.width = `${b.width}px`
@@ -152,7 +178,7 @@ export function ToastHost(props: { place: ToastPlace[]; closeLabel: string }) {
           el.style.maxHeight = `${Math.max(0, b.bottom - b.top)}px`
           el.dataset.folded = b.folded ? '1' : ''
         }
-        // 叠高了放不下的（最旧的在最上面）藏起来，不出左栏
+        // 叠高了放不下的（最旧的在最上面）藏起来，不出那一栏
         const top = b.top
         for (const c of el.children as HTMLCollectionOf<HTMLElement>) {
           const out = c.getBoundingClientRect().top < top - 0.5
@@ -180,17 +206,85 @@ export function ToastHost(props: { place: ToastPlace[]; closeLabel: string }) {
       for (const k of kinds) removeEventListener(k, wake, true)
       mo.disconnect()
     }
-  }, [any])
+  }, [any, uid])
   if (!any) return null
+  // 盖在上面的弹窗（设置）开着：都弹在它的左栏里
+  const overlay = place.current.slice(0, -1).some((p) => [...document.querySelectorAll(p.side)].some(shown))
+  const slot = props.barSlot ? document.querySelector<HTMLElement>(props.barSlot) : null
+  const where = (at: string) => {
+    if (at === 'inline') return null
+    if (overlay || at === 'left') return 'left'
+    if (at === 'bar') return slot ? 'bar' : 'left'
+    return props.pane?.(at) ? at : 'left'
+  }
   // 新的在下面：flex 是 column-reverse，按新到旧排；同一句话两处都说了（白板和软件都报冲突）只画一条，留按钮多的那条
   const list = dedupe(items).sort((a, b) => b.seq - a.seq)
-  return createPortal(
-    <div ref={host} className="cn-toasts" data-testid="toast-stack">
-      {list.map((it) => (
-        <Card key={it.id} it={it} closeLabel={props.closeLabel} />
+  const groups = new Map<string, Item[]>()
+  for (const it of list) {
+    const w = where(it.at)
+    if (w) groups.set(w, [...(groups.get(w) ?? []), it])
+  }
+  const bar = groups.get('bar')
+  groups.delete('bar')
+  return (
+    <>
+      {createPortal(
+        <>
+          {[...groups].map(([at, its]) => (
+            <div key={at} className="cn-toasts" data-testid="toast-stack" data-host={uid} data-at={at}>
+              {its.map((it) => (
+                <Card key={it.id} it={it} closeLabel={props.closeLabel} />
+              ))}
+            </div>
+          ))}
+        </>,
+        document.body,
+      )}
+      {bar && slot && createPortal(bar.slice(0, 1).map((it) => <BarCard key={it.id} it={it} closeLabel={props.closeLabel} />), slot)}
+    </>
+  )
+}
+
+/** 底栏那一格里的一句（后台做完的事）：图标 + 一行字 + 字样的按钮，不浮、不挡；同一时间只画最新的一句 */
+function BarCard({ it, closeLabel }: { it: Item; closeLabel: string }) {
+  const tone = it.tone ?? 'ok'
+  const icon = it.icon === null ? null : (it.icon ?? ICON[tone])
+  const full = it.full ?? (typeof it.text === 'string' ? it.text : undefined)
+  return (
+    <span
+      className={'cn-toast-bar' + (it.leaving ? ' is-leaving' : '')}
+      data-tone={tone}
+      role={it.leaving ? undefined : tone === 'error' ? 'alert' : 'status'}
+      data-testid={it.leaving ? undefined : (it.testId ?? 'toast-bar')}
+      onMouseEnter={() => store.hover(it.id, true)}
+      onMouseLeave={() => store.hover(it.id, false)}
+    >
+      {icon && <Codicon name={icon} size={14} className="cn-toast-ic" />}
+      <span className="cn-toast-bar-t" data-testid={it.leaving ? undefined : `${it.testId ?? 'toast-bar'}-text`} data-tip={full} data-side="above">
+        {it.text}
+      </span>
+      {it.actions?.map((a, i) => (
+        <button
+          key={i}
+          type="button"
+          className="cn-toast-bar-btn"
+          data-testid={a.testId}
+          disabled={a.disabled}
+          {...a.attrs}
+          onClick={() => {
+            a.run()
+            if (!a.stay) store.close(it.id, 'action')
+          }}
+        >
+          {a.label}
+        </button>
       ))}
-    </div>,
-    document.body,
+      {it.close && (
+        <button type="button" className="cn-toast-bar-x" aria-label={closeLabel} onClick={() => store.close(it.id, 'close')}>
+          <Codicon name="close" size={12} />
+        </button>
+      )}
+    </span>
   )
 }
 

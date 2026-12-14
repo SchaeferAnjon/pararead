@@ -27,6 +27,14 @@
   -webkit-app-region: no-drag;
 }
 
+/* 中间栏那一叠（task-vv9nd）：底部正中，宽照字（最宽是这一叠的宽） */
+.cn-toasts[data-align='center'] {
+  align-items: center;
+}
+.cn-toasts[data-align='center'] > .cn-toast {
+  max-width: 100%;
+}
+
 .cn-toast {
   position: relative;
   flex: none;
@@ -188,7 +196,80 @@
   color: var(--ts-t1);
 }
 
+/* 底栏那一格（后台做完的事，task-vv9nd）：一行字跟在底栏别的项后面，不浮、不挡；同底栏的字号和颜色 */
+.cn-toast-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  height: 100%;
+  color: var(--t2, var(--text-2, #555));
+  font-size: 12px;
+  white-space: nowrap;
+  animation: cn-toast-bar-in var(--dur-slow, 180ms) var(--ease, ease-out);
+  transition: opacity var(--dur, 150ms) var(--ease, ease-out);
+}
+.cn-toast-bar.is-leaving {
+  opacity: 0;
+}
+.cn-toast-bar .cn-toast-ic {
+  flex: none;
+}
+.cn-toast-bar[data-tone='ok'] .cn-toast-ic {
+  color: var(--green, #1f8a4c);
+}
+.cn-toast-bar[data-tone='error'] {
+  color: var(--red, #cf3440);
+}
+.cn-toast-bar[data-tone='warn'] .cn-toast-ic {
+  color: var(--yellow, #a86b00);
+}
+.cn-toast-bar-t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cn-toast-bar-btn {
+  flex: none;
+  border: 0;
+  padding: 0 2px;
+  background: transparent;
+  color: var(--acc-t, var(--acc, #2f6fde));
+  font: inherit;
+  cursor: pointer;
+}
+.cn-toast-bar-btn:hover {
+  text-decoration: underline;
+}
+.cn-toast-bar-x {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--t3, #8a8a90);
+  cursor: pointer;
+}
+.cn-toast-bar-x:hover {
+  background: var(--fill, rgba(0, 0, 0, 0.05));
+  color: var(--t1, #1d1d1f);
+}
+@keyframes cn-toast-bar-in {
+  from {
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .cn-toast-bar {
+    animation: none;
+    transition: none;
+  }
   .cn-toast {
     animation: none;
     transition: none;

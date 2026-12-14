@@ -28,6 +28,7 @@ const ALLOWED: Record<string, { calls: string[]; why: string }> = {
   'apps/notes/src/main/agent/fake-engine.ts': { calls: ['writeFileSync', 'appendFileSync'], why: '假 AI 引擎扮演外面的程序改库；测试用的 CN_FAKE_TURN_LOG' },
   'apps/notes/src/main/agent/engines.ts': { calls: ['writeFileSync'], why: '系统临时文件夹里给 AI 引擎的配置，进程退出就删' },
   'apps/notes/src/main/agent/engine-check.ts': { calls: ['writeFileSync'], why: '自查时系统临时文件夹里的空配置' },
+  'apps/notes/src/main/ink-read.ts': { calls: ['writeFileSync'], why: '手写转文字：系统临时文件夹里给 Vision 认的一张 png（osascript 只认文件），认完连文件夹一起删' },
   'apps/notes/src/main/agent/cc-setup.ts': { calls: ['writeFileSync'], why: '系统临时文件夹里给 claude auth login 的 BROWSER 小脚本，登完删' },
   'apps/notes/src/main/mobile-ai/index.ts': { calls: ['writeFileSync'], why: '系统临时文件夹里这一问的截图，答完删' },
   'apps/notes/src/main/mindmap/export.ts': { calls: ['writeFile'], why: '导出 PDF 时系统临时文件夹里的中间网页' },

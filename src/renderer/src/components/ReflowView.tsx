@@ -5,8 +5,7 @@ import { alignPosition } from '@shared/chunk'
 import { sensesKey } from '@shared/hash'
 import { citeQuote, findAuthorYear, findCites, findReferences, plain } from '@shared/refs'
 import { termOf, termRegex } from '@shared/terms'
-import { LABEL_NAME } from '@shared/annLabels'
-import { isOpen, isSettled, openCounts, STATUS_NAME, statusOf, summaryOf } from '@shared/explain'
+import { isOpen, isSettled, openCounts, summaryOf } from '@shared/explain'
 import { alignOffsets, counterpart, cut, needsMd, pairedMarks, senseable, senseText, toMd, type SenseSentence, type Span } from '@shared/senses'
 import { HL_COLORS, type Annotation, type Block, type HlColor, type Idea, type MajorPoint, type Paper, type ReadPosition, type ReflowDoc, type SettingsView, type Term } from '@shared/types'
 import { api, errText, type ReflowProgress } from '../api'
@@ -15,14 +14,16 @@ import { findTextRange, offsetsIn, rangeAt, selectionText } from '../lib/selecti
 import { IdeaGutter, useIdeaPeek } from './IdeaMarks'
 import { useSenses } from '../lib/senses'
 import type { TrState, useTranslations } from '../lib/translations'
-import { authorsShort, fmtElapsed, Skeleton, useEvent, useNotePreview, useToast } from '../lib/ui'
+import { authorsShort, fmtElapsed, Skeleton, useEvent, useToast } from '../lib/ui'
+import { useNoteCard, type NoteActions } from './NoteCard'
 import { MAJOR_NAME } from './LeftPane'
 import { Lightbox } from './Lightbox'
 import type { Jump } from './Reader'
 import type { SelInfo } from './Selection'
 import { t } from '@shared/i18n'
 import { useJumpBack, type BackHandle } from './BackPill'
-import { CitePop, useCiteHover } from './CitePop'
+import { useCiteHover } from '@cn/pdf-view'
+import { CitePop } from './CitePop'
 
 type Tr = ReturnType<typeof useTranslations>
 
@@ -57,6 +58,8 @@ export function ReflowView(props: {
   onReadPdf: () => void
   onRetry: () => void
   onSimple: () => Promise<void>
+  /** 划线笔记悬停卡卡头的含义名、「在笔记中查看」（「编辑」这里自己开笔记卡） */
+  notes?: Omit<NoteActions, 'onEdit'>
 }) {
   const { doc, tr, settings } = props
   const toast = useToast()
@@ -260,6 +263,7 @@ export function ReflowView(props: {
   const onScroll = (): void => {
     back.onScroll()
     if (cite && !cite.pinned) citeHover.leave()
+    preview.onLeave()
     const el = scroller.current
     const p = readPos()
     if (!el || !p) return
@@ -477,7 +481,8 @@ export function ReflowView(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hlTick, props.hoverAnn, cite?.key, peek.id, props.focusIdea])
 
-  const preview = useNotePreview(
+  // 带笔记、标签的划线和术语：悬停出卡（NoteCard.tsx，和 PDF 看法同一张）
+  const preview = useNoteCard(
     useCallback(
       (x: number, y: number) => {
         const pos = document.caretPositionFromPoint?.(x, y)
@@ -487,19 +492,29 @@ export function ReflowView(props: {
           if ((a?.note || a?.label) && r.isPointInRange(pos.offsetNode, pos.offset)) {
             const rects = [...r.getClientRects()]
             const rect = rects.find((q) => y >= q.top && y <= q.bottom) ?? r.getBoundingClientRect()
-            return { note: [a.label ? `【${LABEL_NAME[a.label]} · ${STATUS_NAME[statusOf(a)!]}】${labelHint(a)}` : '', a.note].filter(Boolean).join('\n'), rect }
+            return { key: a.id, rect, note: [a.label ? labelHint(a) : '', a.note].filter(Boolean).join('\n\n'), ann: a }
           }
         }
         for (const h of termRanges.current)
           if (h.range.isPointInRange(pos.offsetNode, pos.offset)) {
             const rect = [...h.range.getClientRects()].find((q) => y >= q.top && y <= q.bottom) ?? h.range.getBoundingClientRect()
             const head = h.term.zh && h.term.zh !== h.term.term ? `${h.term.term}　${h.term.zh}` : h.term.term
-            return { note: h.term.explain ? `${head}\n${h.term.explain}` : head, rect }
+            return { key: `term:${h.term.term}`, rect, note: h.term.explain ?? '', head }
           }
         return null
       },
       [props.anns]
-    )
+    ),
+    {
+      bounds: () => scroller.current?.getBoundingClientRect() ?? null,
+      actions: props.notes && {
+        ...props.notes,
+        onEdit: (a) => {
+          const r = annRanges.current.get(a.id)
+          props.onSelect({ text: a.text, paragraph: '', getRect: () => r?.getBoundingClientRect() ?? null, target: null, existing: a, editNote: true })
+        }
+      }
+    }
   )
 
   // 屏幕上这一点下面的引用号，和点的是里面哪个数（[4, 12] 点在 12 上看第 12 条）
@@ -522,6 +537,7 @@ export function ReflowView(props: {
     props.onBlock(blockId)
   }
   const onCiteMove = (e: React.MouseEvent): void => {
+    if (preview.inside(e)) return
     preview.onMove(e)
     if (e.buttons) return
     const c = citeAt(e.clientX, e.clientY)
@@ -530,7 +546,7 @@ export function ReflowView(props: {
   }
 
   const onMouseUp = (e: React.MouseEvent): void => {
-    if ((e.target as Element).closest('.hoverbar, .citepop, .idea-gut, .idea-peek')) return
+    if ((e.target as Element).closest('.hoverbar, .citepop, .note-card, .idea-gut, .idea-peek')) return
     const sel = window.getSelection()
     if (!sel || sel.isCollapsed || !sel.rangeCount) {
       const pos = document.caretPositionFromPoint?.(e.clientX, e.clientY)
@@ -660,7 +676,7 @@ export function ReflowView(props: {
 
 
   return (
-    <div className="reflow-scroller" ref={scroller} onScroll={onScroll} onMouseUp={onMouseUp} onMouseMove={onCiteMove} onMouseLeave={() => (preview.onLeave(), offHot(), citeHover.leave())} onMouseOver={onOver}>
+    <div className="reflow-scroller" ref={scroller} onScroll={onScroll} onMouseUp={onMouseUp} onMouseDown={preview.press} onMouseMove={onCiteMove} onMouseLeave={() => (preview.onLeave(), offHot(), citeHover.leave())} onMouseOver={onOver}>
       {preview.node}
       <article ref={article} className={`reflow display-${settings.display} tr-${shownTrStyle(props.trPreview ?? settings.trStyle, senseOn, settings.senseStyle)} sg-${settings.senseStyle}${side ? ' lay-side' : ''}`}>
         <h1 className="doc-title">{props.paper.title}</h1>
@@ -736,8 +752,8 @@ export function ReflowView(props: {
 // 悬停提示里标签后面跟的一句：讲过的给一句话讲解，还没讲的说去哪看
 function labelHint(a: Annotation): string {
   const sum = summaryOf(a)
-  if (sum) return `\n${sum}`
-  return isOpen(a) ? `\n${t('在右栏「疑问」里一条条讲')}` : ''
+  if (sum) return sum
+  return isOpen(a) ? t('在右栏「疑问」里一条条讲') : ''
 }
 
 function SectionEnd(p: { title: string; confused: number; doubt: number; onWalk: () => void }) {

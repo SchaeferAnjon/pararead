@@ -110,7 +110,10 @@ body.resizing .reader { transition: none; }
 .note-quote { font-family: var(--font-serif); line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .note-quote.full { display: block; }
 .note-mark { box-decoration-break: clone; -webkit-box-decoration-break: clone; border-radius: 2px; }
-.note-text { line-height: 1.6; margin-top: 4px; white-space: pre-wrap; }
+.note-text { margin-top: 4px; }
+.note-text.md { font-size: inherit; line-height: 1.6; }
+/* 悬停卡上点了「在笔记中查看」：这一条亮一下（同文献库的 land） */
+.note-item.flash { animation: land 1.6s var(--ease); }
 .figs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 6px 18px; }
 .fig-item { display: flex; flex-direction: column; gap: 4px; text-align: left; min-width: 0; }
 .fig-thumb { height: 74px; border-radius: var(--r-sm); background: var(--bg-inset); box-shadow: inset 0 0 0 1px var(--stroke-soft); display: flex; align-items: center; justify-content: center; color: var(--text-3); overflow: hidden; }
@@ -412,6 +415,11 @@ body.resizing .reader { transition: none; }
 .cp-ft a { text-decoration: none; }
 .cp-more { margin-left: auto; }
 .btn.done svg { color: var(--text); }
+/* 划线笔记的悬停卡（@cn/pdf-view 的 note-card.tsx，ParaRead 的样子在 NoteCard.tsx，task-8nwdq）：外框同引用小卡；整条笔记按 Markdown 排（.md，同解释框），太长卡里滚，整张最高半屏；能选字 */
+/* 竖着排、卡里滚、最高半屏、底边渐隐这些架子在 @cn/pdf-view 的 note-card.css（画布笔记读 PDF 同一张卡） */
+.note-card .cp-h .hl-dot { width: 10px; height: 10px; }
+/* 正文和点开的卡、左栏笔记同一个字号（13/1.6，同引用小卡的摘要） */
+.nc-body .md { font-size: var(--fs); line-height: 1.6; }
 /* PDF 看法的引用编号（2026-12-14 task-ewzem 方向 A）：淡淡一层纸面灰底，停上去深一档加 1.5 像素下划线；方框不接鼠标（不挡选字），悬停和点击由 PdfView 按坐标认 */
 .cite-layer { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
 .pdf-cite { position: absolute; border-radius: 3px; background: var(--cite-paper); mix-blend-mode: multiply; }
@@ -470,7 +478,9 @@ body.resizing .reader { transition: none; }
 .card-shot { flex: none; max-height: 80px; max-width: 100%; object-fit: contain; align-self: flex-start; border-radius: var(--r-xs); box-shadow: 0 0 0 1px var(--stroke); margin-bottom: 10px; background: #fff; }
 .card-body { flex: 1; min-height: 0; overflow: auto; font-size: var(--fs-md); line-height: 1.65; }
 .inline-err { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--text-2); margin-top: 4px; flex-wrap: wrap; }
-.note-pop { width: 320px; padding: 12px; background: var(--bg-elevated); }
+.note-pop { width: min(380px, calc(100vw - 24px)); padding: 12px; background: var(--bg-elevated); }
+/* 点开的笔记卡：有笔记时先排好给你看（.md，同悬停卡），太长卡里滚；「编辑」换成文本框 */
+.note-view.md { font-size: var(--fs); line-height: 1.6; max-height: 30vh; overflow: auto; overscroll-behavior: contain; margin-bottom: 2px; user-select: text; -webkit-user-select: text; }
 .note-editor textarea { width: 100%; border: 0; outline: none; background: transparent; resize: none; font-size: var(--fs); line-height: 1.6; padding: 0; min-height: 44px; }
 .note-foot { display: flex; align-items: center; gap: 2px; margin-top: 4px; }
 .note-foot .hl-dot { width: 12px; height: 12px; }

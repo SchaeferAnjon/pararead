@@ -535,7 +535,7 @@ function registerIpc(): void {
       const cacheKey = cyrb53(`${kind}:image\n${s.targetLang}\n${ai.model('vision')}\n${o.image}`)
       const hit = getAiCache(db, cacheKey)
       if (hit) return sendCached(e.sender, reqId, hit)
-      streamTo(e.sender, reqId, [{ role: 'user', content: parts }], { cacheKey, kind: 'vision' })
+      streamTo(e.sender, reqId, [{ role: 'user', content: parts }], { cacheKey, kind: 'vision', noPrime: kind === 'translate' })
       return
     }
     const messages =
@@ -543,8 +543,10 @@ function registerIpc(): void {
     const cacheKey = cyrb53(`${kind}\n${s.targetLang}\n${ai.model()}\n${o.text}\n${kind === 'explain' ? o.paragraph : ''}`)
     const hit = getAiCache(db, cacheKey)
     if (hit) return sendCached(e.sender, reqId, hit)
-    streamTo(e.sender, reqId, messages, { cacheKey })
+    streamTo(e.sender, reqId, messages, { cacheKey, noPrime: kind === 'translate' })
   })
+  // 划词工具条出来了（多半要点「解释」）：本机 Claude Code 先把解释的底垫好，点下去一次请求就答（task-42rth）；别的服务、不会漏的模型什么都不做
+  ipcMain.handle('ai:warm', () => void ai.warm(explainMessages({ text: '', paragraph: '', title: '', lang: settings.get().targetLang })).catch(() => undefined))
   ipcMain.handle('ai:abort', (_e, reqId: string) => (aborts.get(reqId)?.abort(), chatAi?.stop(reqId)))
 
   // AI 问答

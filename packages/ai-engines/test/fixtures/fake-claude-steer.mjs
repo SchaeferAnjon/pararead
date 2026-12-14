@@ -4,6 +4,7 @@
 // 总结写着时（result 之前）来的话：这一轮先结束，再自己另起一轮答它（回显、做一步、另一个 result 只带它的 uuid）。
 // 话里有「中途退出」：读到就退（测停下）。参数一行写进 FAKE_CLAUDE_ARGV。
 import { appendFileSync } from 'node:fs'
+import { answerPrime, isPrime } from './fake-prime.mjs'
 
 const argv = process.argv.slice(2)
 const has = (n) => argv.includes(n)
@@ -33,6 +34,10 @@ process.stdin.on('data', (d) => {
     if (!line) continue
     const m = JSON.parse(line)
     if (m.type !== 'user') continue
+    if (isPrime(m.message.content)) {
+      answerPrime(out, session, m.uuid)
+      continue
+    }
     inbox.push({ uuid: m.uuid, text: typeof m.message.content === 'string' ? m.message.content : m.message.content.map((b) => b.text ?? '').join('') })
     wake?.()
   }

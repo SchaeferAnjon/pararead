@@ -1,6 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { LABEL_NAME } from '@shared/annLabels'
-import { isSettled, STATUS_NAME, statusOf } from '@shared/explain'
+import { isSettled } from '@shared/explain'
 import type * as PdfJs from 'pdfjs-dist'
 import type { Annotation, Idea, Paper, ReadPosition, Ink} from '@shared/types'
 import type { LayoutTrState } from '@shared/layoutTr'
@@ -10,7 +9,7 @@ import { pdfjs } from '../lib/pdf'
 import { PdfLinks, SETTLE_MS, textInBox, usePdfLinkHover, usePdfPage } from '@cn/pdf-view'
 import { findTextRange, normRects, selectionText } from '../lib/selection'
 import { sentMarks, type SentMark } from '../lib/sentMarks'
-import { useNotePreview } from '../lib/ui'
+import { useNoteCard, type NoteActions } from './NoteCard'
 import type { Jump } from './Reader'
 import type { SelInfo } from './Selection'
 import { t } from '@shared/i18n'
@@ -86,6 +85,8 @@ export function PdfView(props: {
   backHandle?: BackHandle
   /** 引用编号小卡里「⋯ › 打开」文献库里已有的那篇 */
   onOpenPaper?: (id: string) => void
+  /** 划线笔记悬停卡卡头的含义名、「在笔记中查看」（「编辑」这里自己开笔记卡） */
+  notes?: Omit<NoteActions, 'onEdit'>
 }) {
   const ideaPeek = useIdeaPeek()
   const { pdf } = props
@@ -377,6 +378,7 @@ export function PdfView(props: {
   const onScroll = (): void => {
     back.onScroll()
     cites.onScroll()
+    preview.onLeave()
     const el = scroller.current
     if (!el || !sizes) return
     const st = el.scrollTop
@@ -446,17 +448,8 @@ export function PdfView(props: {
         flashOn(mark.side === 'tr' ? 'src' : 'tr', mark.ids)
         return props.onSelect(null)
       }
-      if (hit) {
-        const el = document.querySelector(`[data-ann="${hit.id}"]`)
-        props.onSelect({
-          text: hit.text,
-          paragraph: '',
-          getRect: () => el?.getBoundingClientRect() ?? null,
-          bounds: cellOf(el),
-          target: null,
-          existing: hit
-        })
-      } else props.onSelect(null)
+      if (hit) selectAnn(hit)
+      else props.onSelect(null)
       return
     }
     const range = sel.getRangeAt(0)
@@ -522,7 +515,14 @@ export function PdfView(props: {
     for (const k of props.inks) if (k.page === q.page && near(k)) props.onInkErase(k.id)
   }
 
+  /** 点了一条划线：出它的工具条；editNote（悬停卡上点了「编辑」）直接出它的笔记卡、在改的状态 */
+  const selectAnn = (a: Annotation, editNote = false): void => {
+    const el = document.querySelector(`[data-ann="${a.id}"]`)
+    props.onSelect({ text: a.text, paragraph: '', getRect: () => el?.getBoundingClientRect() ?? null, bounds: cellOf(el), target: null, existing: a, ...(editNote ? { editNote } : {}) })
+  }
+
   const onMouseDown = (e: React.MouseEvent): void => {
+    preview.press(e)
     if (props.inkTool && e.button === 0) {
       const q = pagePoint(e)
       if (!q) return
@@ -544,21 +544,24 @@ export function PdfView(props: {
   }
   // 网址能点（@cn/pdf-view 的 links，画布笔记读 PDF 同一套）：PDF 自带的网址链接和字里认出来的（译页上只有字），点了用系统浏览器开（和别处的外链一样）；
   // 框选、手写、按着 Alt 框一块时不算
-  const links = usePdfLinkHover({ root: scroller, open: (url) => void window.open(url, '_blank'), off: (e) => !!props.boxMode || !!props.inkTool || e.altKey, tipClass: 'pop note-tip url' })
-  const preview = useNotePreview(
+  // 鼠标在划线笔记的悬停卡里时不认下面压着的网址
+  const links = usePdfLinkHover({ root: scroller, open: (url) => void window.open(url, '_blank'), off: (e) => !!props.boxMode || !!props.inkTool || e.altKey || preview.inside(e), tipClass: 'pop note-tip url' })
+  // 带笔记（或标签）的划线：悬停出整条笔记的卡（NoteCard.tsx）
+  const preview = useNoteCard(
     useCallback(
       (x: number, y: number) => {
         for (const el of document.querySelectorAll<HTMLElement>('.pdf-hl.noted')) {
           const r = el.getBoundingClientRect()
           if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
             const a = props.anns.find((n) => n.id === el.dataset.ann)
-            if (a?.note || a?.label) return { note: [a.label ? `【${LABEL_NAME[a.label]} · ${STATUS_NAME[statusOf(a)!]}】` : '', a.note].filter(Boolean).join('\n'), rect: r }
+            if (a?.note || a?.label) return { key: a.id, rect: r, note: a.note, ann: a }
           }
         }
         return null
       },
       [props.anns]
-    )
+    ),
+    { bounds: () => scroller.current?.getBoundingClientRect() ?? null, actions: props.notes && { ...props.notes, onEdit: (a) => selectAnn(a, true) } }
   )
 
   const onMouseMove = (e: React.MouseEvent): void => {
@@ -569,6 +572,8 @@ export function PdfView(props: {
       return
     }
     if (erasing.current) return eraseAt(e)
+    // 在划线笔记的悬停卡里：卡自己管，下面压着的编号、网址、划线都不认
+    if (preview.inside(e)) return
     // 一次只出一个悬停提示：停在网址上出网址的提示（links），停在引用编号上出小卡（cites），这两种时都不出划线笔记的提示
     if (links.at(e.clientX, e.clientY)) {
       cites.onLeave()

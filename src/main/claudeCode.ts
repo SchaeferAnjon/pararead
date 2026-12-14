@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
-import { ClaudeText } from '@cn/ai-engines'
+import { baseGone, ClaudeBases, claudeNeedsPrime, claudePrime, ClaudeText, primeBase } from '@cn/ai-engines'
 import { GlmError, type ChatMsg, type ToolCall, type ToolDef } from './glm'
 import { t } from '../shared/i18n'
 import { ccEffort, type ThinkLevel } from '../shared/thinking'
@@ -179,6 +179,10 @@ export interface CcCall {
    * 交给调用方重问；保版面翻译由 trProxy 按 garbled 重试一次，还不对那一段留原文。task-c3zc8）
    */
   strict?: boolean
+  /**
+   * 这一问不用垫（task-42rth）：翻译这类模型不先想、直接写的（2026-12-14 Opus 翻译 12 次 0 次漏）。不给是照模型定（claudeNeedsPrime：Opus 垫）
+   */
+  noPrime?: boolean
 }
 
 interface Line {
@@ -190,9 +194,12 @@ interface Line {
   subtype?: string
 }
 
-/** 这一次的回答不能用、要原样重问（见 ccStream）：cut 是 Claude Code 自己补了一句「你的回答断了，接着写」，empty 是一个正文字都没有 */
+/**
+ * 这一次的回答不能用、要原样重问（见 ccStream）：cut 是 Claude Code 自己补了一句「你的回答断了，接着写」，empty 是一个正文字都没有，
+ * base 是垫好的底分不出去（会话文件没了：底已经丢掉，重问时重垫）
+ */
 class Redo extends Error {
-  constructor(readonly why: 'cut' | 'empty') {
+  constructor(readonly why: 'cut' | 'empty' | 'base') {
     super(why)
   }
 }
@@ -205,6 +212,9 @@ class Redo extends Error {
  * 进程里再出现用户消息就只能是它补的：停掉这个进程，叫调用方把已经给出去的字作废（onRestart），原样重问一次；重问又断了报错。
  * 正文怎么拼和画布笔记那条路同一份（@cn/ai-engines 的 ClaudeText）：模型偶尔先漏出一小段档位标记（「ել<reasoning_effort>5</reasoning_effort>」）
  * 再想，那一段扔掉；扔掉以后一个正文字都没有（想完就结束了）也原样重问一次。
+ * 漏出这些的根子在 Claude Code 把它自己的一条 system 消息放在我们的话后面、模型接着它开口（task-42rth）：Opus 的一问
+ * 从垫好的底会话分出去（@cn/ai-engines 的 claude-prime.ts，ClaudeBases），一次请求就答；底一个模型、一份系统提示词每天垫一次，
+ * 一选中字就先垫好（ccWarm）。底垫不成时当场垫一句。
  */
 export async function ccStream(o: CcCall, onDelta?: (text: string) => void): Promise<string> {
   const cli = await findClaude()
@@ -223,15 +233,56 @@ export async function ccStream(o: CcCall, onDelta?: (text: string) => void): Pro
   }
 }
 
+/** 垫好的底会话（每个模型、每份系统提示词一个，每天换；软件开着时记在这里） */
+const bases = new ClaudeBases()
+
+// 不给系统提示词的话它会用自己写代码的那一套
+const sysText = (system: string): string => system || 'You are a helpful assistant.'
+const baseKey = (o: Pick<CcCall, 'dir' | 'model'>, system: string): string => ClaudeBases.key(['pararead', o.model, sysText(system), o.dir])
+
+/** 系统提示词写进一个临时文件（命令行读文件，Windows 上参数长度有限）；用完调用方删 */
+function sysFileOf(dir: string, system: string): string {
+  mkdirSync(dir, { recursive: true })
+  const f = join(dir, `${randomUUID()}.txt`)
+  writeFileSync(f, sysText(system))
+  return f
+}
+
+// prettier-ignore
+const argsOf = (o: Pick<CcCall, 'model' | 'think'>, sysFile: string): string[] => ['-p', '--system-prompt-file', sysFile, '--tools', '', '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--no-session-persistence',
+  '--model', o.model, '--effort', ccEffort(o.think), '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages']
+
+/** 垫一个底（已经垫好、在垫的不再垫）：给底的会话号，垫不成给 null */
+async function baseFor(cli: Cli, o: Pick<CcCall, 'dir' | 'model' | 'think'>, system: string): Promise<string | null> {
+  return bases.get(baseKey(o, system), async () => {
+    const f = sysFileOf(o.dir, system)
+    try {
+      return await primeBase(cli.path, argsOf(o, f), o.dir, cli.env)
+    } finally {
+      rmSync(f, { force: true })
+    }
+  })
+}
+
+/**
+ * 用户还没问、看样子要问了（ParaRead 一选中字、工具条出来）：会漏的模型先把这几条消息的底垫好，等真问时一次请求就答。
+ * 不会漏的模型、找不到 claude 的什么都不做；同一个底一天只垫一次
+ */
+export async function ccWarm(o: Pick<CcCall, 'dir' | 'model' | 'think' | 'messages'>): Promise<void> {
+  if (!claudeNeedsPrime(o.model)) return
+  const cli = await findClaude()
+  if (!cli) return
+  await baseFor(cli, o, toPrompt(o.messages).system)
+}
+
 async function ccRun(cli: Cli, o: CcCall, onDelta?: (text: string) => void): Promise<string> {
   const { system, content } = toPrompt(o.messages, o.tools)
-  mkdirSync(o.dir, { recursive: true })
-  const sysFile = join(o.dir, `${randomUUID()}.txt`)
-  // 不给系统提示词的话它会用自己写代码的那一套
-  writeFileSync(sysFile, system || 'You are a helpful assistant.')
-  // prettier-ignore
-  const argv = ['-p', '--system-prompt-file', sysFile, '--tools', '', '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--no-session-persistence',
-    '--model', o.model, '--effort', ccEffort(o.think), '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages']
+  const prime = !o.noPrime && claudeNeedsPrime(o.model)
+  // 会漏的模型：从垫好的底分出去（没垫好的这时垫；垫不成当场垫一句）
+  const base = prime ? await baseFor(cli, o, system) : null
+  const sysFile = sysFileOf(o.dir, system)
+  const argv = argsOf(o, sysFile)
+  if (base) argv.push('--resume', base, '--fork-session')
   return new Promise<string>((resolve, reject) => {
     const child = spawn(cli.path, argv, { cwd: o.dir, env: cli.env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
     let buf = ''
@@ -249,9 +300,12 @@ async function ccRun(cli: Cli, o: CcCall, onDelta?: (text: string) => void): Pro
     const onAbort = (): void => stop(new GlmError(t('已停止')))
     if (o.signal?.aborted) onAbort()
     else o.signal?.addEventListener('abort', onAbort, { once: true })
+    // 会漏的模型（Opus）先垫一句（@cn/ai-engines 的 claude-prime.ts）：垫的那一轮的行不管，它答完再写真正的那一问
+    let primed: (m: Line) => boolean = () => false
     const line = (s: string): void => {
       if (!s.trim() || stopped) return
       const j = JSON.parse(s) as Line
+      if (primed(j)) return
       if (j.type === 'user') return stop(new Redo('cut'))
       if (j.type === 'result') result = j
       text.line(j)
@@ -277,6 +331,11 @@ async function ccRun(cli: Cli, o: CcCall, onDelta?: (text: string) => void): Pro
         line(buf)
         if (stopped) return reject(stopped)
         const r = result as Line | null
+        // 底分不出去（会话文件没了）：丢掉它，重问时重垫
+        if (base && (!r || r.is_error) && baseGone(`${r?.result ?? ''} ${errOut}`)) {
+          bases.drop(baseKey(o, system))
+          return reject(new Redo('base'))
+        }
         if (r && !r.is_error) {
           const out = text.final()
           if (o.strict && text.leaks) return reject(Object.assign(new GlmError('reply is not a translation (model tag leaked into the text)'), { kind: 'garbled' }))
@@ -287,7 +346,10 @@ async function ccRun(cli: Cli, o: CcCall, onDelta?: (text: string) => void): Pro
     )
     // 它没起来或者先退了的时候这里会报 EPIPE：真正的原因在上面的 close 里报
     child.stdin.on('error', () => {})
-    child.stdin.end(JSON.stringify({ type: 'user', message: { role: 'user', content } }) + '\n')
+    const ask = (): void => void child.stdin.end(JSON.stringify({ type: 'user', message: { role: 'user', content } }) + '\n')
+    // 分出去的、不用垫的直接问；底垫不成的会漏的模型当场垫一句
+    if (base || !prime) ask()
+    else primed = claudePrime((l) => child.stdin.write(l), ask)
   })
 }
 

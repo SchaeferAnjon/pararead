@@ -21,6 +21,7 @@
  */
 import { linkFrom, linkTo, parseReadingNote, type AskQa, type AskSection } from './reading-note'
 import { encodePath, formatPdfAnchor, parsePdfAnchor, type Rect } from './pdf-link'
+import { hlNotesOf, removeHlNote } from './hl-notes'
 
 /** 划线能用的颜色：前四种是 ParaRead 现有的四色（也是 Zotero 默认的前四色），后四种给「加一种」 */
 export type HlColor = 'yellow' | 'green' | 'blue' | 'red' | 'orange' | 'purple' | 'pink' | 'gray'
@@ -131,6 +132,8 @@ export interface Highlight {
   thread?: string
   asked?: boolean
   understood?: boolean
+  /** 这一道线的笔记（「第 N 页 · 划线笔记」那一段里的，hl-notes.ts）；没有就不带 */
+  note?: string
 }
 
 /** 原文写进 ==…== 之间：一行、不带 ==（会断开高亮）、头尾不是空白和 = */
@@ -276,6 +279,8 @@ export function highlightsOf(md: string, note: string): Highlight[] {
       understood: /看懂了/.test(chunk),
     })
   }
+  const notes = hlNotesOf(md)
+  if (notes.size) for (const h of out) if (notes.has(h.id)) h.note = notes.get(h.id)!
   return out
 }
 
@@ -330,7 +335,8 @@ export function removeHighlight(md: string, id: string, note: string): string {
   const i = lines.findIndex((l) => parseHlLine(l, note)?.id === id)
   if (i < 0) return md
   lines.splice(i, 1)
-  let out = lines.join('\n')
+  // 这一道线的笔记（「划线笔记」那一段里的一条）一起删
+  let out = removeHlNote(lines.join('\n'), id)
   for (const c of heads(out)) {
     const chunk = out.slice(c.from, c.to)
     const ls = chunk.split('\n')

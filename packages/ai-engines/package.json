@@ -8,7 +8,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./shared": "./src/shared/index.ts",
-    "./test/cut-proxy": "./test/cut-proxy.mjs"
+    "./test/cut-proxy": "./test/cut-proxy.mjs",
+    "./inbox": "./src/inbox.ts"
   },
   "dependencies": {
     "@cn/atomic": "workspace:*"

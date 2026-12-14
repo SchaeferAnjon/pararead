@@ -1,0 +1,9 @@
+/* 划线笔记卡（note-card.tsx）的架子：外框、颜色、字号、按钮样子由宿主的 class 给，这里只管竖着排、卡里滚、整张最高半屏、能选字 */
+.note-card { display: flex; flex-direction: column; max-height: 50vh; user-select: text; -webkit-user-select: text; cursor: auto; }
+.note-card .nc-head, .note-card .nc-foot { flex: none; }
+.nc-body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+/* 还没滚到底：底边 24 渐隐，不切半行 */
+.nc-body.more { -webkit-mask-image: linear-gradient(#000 calc(100% - 24px), transparent); mask-image: linear-gradient(#000 calc(100% - 24px), transparent); }
+/* 卡里改：文本框和排好的正文同一个字号行高，跟着字长高（卡里滚） */
+.nc-field { display: block; width: 100%; min-height: 4.8em; margin: 0; padding: 0; border: 0; outline: none; background: transparent; color: inherit; font: inherit; line-height: inherit; resize: none; overflow: hidden; }
+.note-card.editing .nc-foot { justify-content: flex-end; }

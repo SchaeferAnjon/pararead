@@ -7,7 +7,8 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import type * as PdfJs from 'pdfjs-dist'
 import { t } from '@shared/i18n'
 import { citeMarks, refTable, type CiteMark, type RefItem, type RefTable } from '../lib/pdfCites'
-import { CitePop, useCiteHover } from './CitePop'
+import { useCiteHover } from '@cn/pdf-view'
+import { CitePop } from './CitePop'
 import type { JumpFrom } from './BackPill'
 
 type Side = 'src' | 'tr'

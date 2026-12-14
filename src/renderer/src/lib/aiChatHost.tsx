@@ -10,7 +10,7 @@ import { t } from '@shared/i18n'
 import { kbd } from '@shared/kbd'
 import { api } from '../api'
 import { logoOf } from '../components/SettingsPage'
-import { Markdown } from './Markdown'
+import { CleanMarkdown } from './Markdown'
 
 /** 共用组件用到的图标名（Codicons 的叫法，@cn/ai-chat 的 ICON_NAMES）和回答下面那排交进去的几个 → lucide */
 const ICONS: Record<string, LucideIcon> = {
@@ -150,7 +150,7 @@ const chat: ChatHost = {
   },
   pastedUrl: (name) => pasted.get(name) ?? '',
   // 包在 .cn-md 里：样子和画布笔记的回答正文一样（@cn/ai-chat/chat.css），不吃 ParaRead 讲解卡、报告那套 .md
-  renderMarkdown: (text) => <Markdown text={splitFollowups(text).body} className="cn-md" />,
+  renderMarkdown: (text) => <CleanMarkdown text={splitFollowups(text).body} className="cn-md" />,
   plainAnswer: (text) => splitFollowups(text).body,
   copy: (text) => navigator.clipboard.writeText(text),
   openAiSettings: () => void api.openSettings('ai'),

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { providerOf } from '../shared/providers'
-import { ccStream, ccTools, claudeFound, findClaude, type CcCall } from './claudeCode'
+import { ccStream, ccTools, ccWarm, claudeFound, findClaude, type CcCall } from './claudeCode'
 import { chatOnce, chatStream, chatTools, type ChatMsg, type ToolDef } from './glm'
 import type { SettingsStore } from './settings'
 import { t } from '../shared/i18n'
@@ -23,6 +23,7 @@ export interface AiCall {
   noRetry?: boolean // 限流不在这里等（保版面翻译在 trProxy 里按错的种类自己重试）
   onReasoning?: (t: string) => void
   onRestart?: () => void // 本机 Claude Code 的回答中途断了、重问：已经给出去的字和思考作废（claudeCode.ts 的 ccStream）
+  noPrime?: boolean // 本机 Claude Code：这一问是翻译这类，不垫（claudeCode.ts 的 CcCall.noPrime，task-42rth）
 }
 
 export interface AiConf {
@@ -83,7 +84,7 @@ export class Ai {
   /** 批量翻译、意群走这里（trConf 选的那一家）。本机 Claude Code 的回答正文中间漏了档位标记的不收（strict，调用方重问） */
   trOnce(messages: ChatMsg[], o: AiCall = {}): Promise<string> {
     const c = this.trConf()
-    if (providerOf(c.provider).local) return ccStream({ dir: this.localDir, model: c.model, messages, think: o.think ?? this.settings.get().trCcEffort, timeoutMs: o.timeoutMs, signal: o.signal, strict: true })
+    if (providerOf(c.provider).local) return ccStream({ dir: this.localDir, model: c.model, messages, think: o.think ?? this.settings.get().trCcEffort, timeoutMs: o.timeoutMs, signal: o.signal, strict: true, noPrime: true })
     if (!c.baseUrl) throw new Error(t('自定义服务没有填地址：在设置里填写'))
     return chatOnce({
       apiKey: c.apiKey,
@@ -154,7 +155,7 @@ export class Ai {
   private local(messages: ChatMsg[], o: AiCall): CcCall | null {
     const c = this.conf(o.kind)
     if (!providerOf(c.provider).local) return null
-    return { dir: this.localDir, model: c.model, messages, think: o.think, timeoutMs: o.timeoutMs, signal: o.signal, onReasoning: o.onReasoning, onRestart: o.onRestart }
+    return { dir: this.localDir, model: c.model, messages, think: o.think, timeoutMs: o.timeoutMs, signal: o.signal, onReasoning: o.onReasoning, onRestart: o.onRestart, noPrime: o.noPrime }
   }
 
   conf(kind: AiKind = 'text'): AiConf {
@@ -208,6 +209,12 @@ export class Ai {
   stream(messages: ChatMsg[], onDelta: (t: string) => void, o: AiCall = {}): Promise<string> {
     const cc = this.local(messages, o)
     return cc ? ccStream(cc, onDelta) : chatStream(this.opts(messages, o), onDelta)
+  }
+
+  /** 本机 Claude Code：用户看样子要问了，先把这几条消息的底垫好（claudeCode.ts 的 ccWarm）；别的服务什么都不做 */
+  warm(messages: ChatMsg[], o: AiCall = {}): Promise<void> {
+    const cc = this.local(messages, o)
+    return cc ? ccWarm(cc) : Promise.resolve()
   }
 
   tools(messages: ChatMsg[], tools: ToolDef[], o: AiCall = {}) {

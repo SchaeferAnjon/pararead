@@ -11,6 +11,7 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fakeAgents } from './fake-claude-agents.mjs'
+import { answerPrime, isPrime } from './fake-prime.mjs'
 
 const [name, ...argv] = process.argv.slice(2)
 const dir = process.env.FAKE_CLI_STATE
@@ -89,7 +90,22 @@ function claude() {
       process.exitCode = 1
       return
     }
-    const text = /只回一个字/.test(`${flagOf('--system-prompt') ?? ''}${prompt}`) ? '好' : `这是假 Claude Code ${version} 的回答（模型 ${model}，effort ${effort ?? '没给'}）。`
+    // 画布笔记「存储为技能」起草（task-1n6dq）：回一份技能草稿 JSON（名字、正式名字、步骤带依据、模板文件），同 shared/skills.ts 的 fakeDraft
+    const draft = /命令：起草技能/.test(prompt)
+      ? JSON.stringify({
+          name: /用户说了叫「([^」]+)」/.exec(prompt)?.[1] ?? '实验课件',
+          slug: 'lab-courseware',
+          description: '把一篇课程笔记或一份讲义做成单个 HTML 的实验课件。用户说「做成实验课件」时用。',
+          steps: [
+            { t: '读笔记或讲义，拆成 3 到 6 步，每步只讲一件事', e: '子 Agent 写了 3 个分节' },
+            { t: '每步左边放代码、右边用大白话讲这几行在干什么', e: '每格是左右两栏' },
+            { t: '每格代码先在用户的 Python 里运行，输出写在格子下面', e: '运行了 7 格 python3' },
+          ],
+          checks: ['每格代码都运行过、没有报错'],
+          files: [{ path: 'templates/course.html', content: '<!doctype html>\n<title>{{标题}}</title>\n' }],
+        })
+      : null
+    const text = draft ?? (/只回一个字/.test(`${flagOf('--system-prompt') ?? ''}${prompt}`) ? '好' : `这是假 Claude Code ${version} 的回答（模型 ${model}，effort ${effort ?? '没给'}）。`)
     if (state.noStream) out({ type: 'assistant', session_id: session, message: { content: [{ type: 'text', text }] } })
     else {
       out({ type: 'stream_event', session_id: session, event: { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } } })
@@ -108,10 +124,11 @@ function claude() {
       if (m.type === 'control_request' && m.request?.subtype === 'initialize')
         out({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: { models: state.models ?? CLAUDE_MODELS, claude_code_version: version } } })
       else if (m.type === 'control_request') agents.control(m, out)
+      else if (m.type === 'user' && isPrime(m.message?.content)) answerPrime(out, session, m.uuid)
       else if (m.type === 'user') {
         const c = m.message?.content
         const text = typeof c === 'string' ? c : (c ?? []).filter((b) => b.type === 'text').map((b) => b.text).join('')
-        if (!agents.spawn(text, m.uuid, process.cwd()) && !agents.hang(text, m.uuid)) answer(text, m.uuid)
+        if (/命令：起草技能/.test(text) || (!agents.spawn(text, m.uuid, process.cwd()) && !agents.hang(text, m.uuid))) answer(text, m.uuid)
       }
     })
     rl.on('close', () => void agents.drain().then(() => process.exit(process.exitCode ?? 0)))
@@ -125,7 +142,8 @@ function claude() {
     if (flagOf('--resume') === 'gone') return fail(`No conversation found with session ID: gone`)
     // 一问一答（话从标准输入一次给完）也能派后台子 Agent：和 2.1.340 一样等它做完、报完才退（以前的接法这一问一直算没答完）
     const agents = fakeAgents(out, () => session)
-    if (agents.spawn(prompt, undefined, process.cwd())) return void agents.drain().then(() => process.exit(0))
+    // 起草技能的话里会带着原来那句「派子 Agent：…」，不当成又要派一个（task-1n6dq）
+    if (!/命令：起草技能/.test(prompt) && agents.spawn(prompt, undefined, process.cwd())) return void agents.drain().then(() => process.exit(0))
     answer(prompt)
   })
 }

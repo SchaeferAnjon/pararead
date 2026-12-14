@@ -161,33 +161,3 @@ export function authorsShort(a: string[]): string {
   return t('{0} 等 {1} 人', a.slice(0, 3).join(', '), a.length)
 }
 
-// 带笔记的高亮：悬停 300ms 出笔记预览（最宽 240、三行）
-export function useNotePreview(find: (x: number, y: number) => { note: string; rect: DOMRect } | null) {
-  const [tip, setTip] = useState<{ note: string; left: number; top: number } | null>(null)
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const last = useRef('')
-  const onMove = useCallback(
-    (e: React.MouseEvent) => {
-      if (e.buttons) return
-      const hit = find(e.clientX, e.clientY)
-      const key = hit ? hit.note : ''
-      if (key === last.current) return
-      last.current = key
-      if (timer.current) clearTimeout(timer.current)
-      setTip(null)
-      if (hit) timer.current = setTimeout(() => setTip({ note: hit.note, left: hit.rect.left, top: hit.rect.bottom + 6 }), 300)
-    },
-    [find]
-  )
-  const onLeave = useCallback(() => {
-    last.current = ''
-    if (timer.current) clearTimeout(timer.current)
-    setTip(null)
-  }, [])
-  const node = tip ? (
-    <div className="pop note-tip" style={{ left: tip.left, top: tip.top }}>
-      {tip.note}
-    </div>
-  ) : null
-  return { onMove, onLeave, node }
-}

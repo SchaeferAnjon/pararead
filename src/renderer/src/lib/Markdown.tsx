@@ -1,4 +1,5 @@
 import { memo } from 'react'
+import { stripModelTags } from '@cn/ai-engines/shared'
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown'
 import rehypeKatex from 'rehype-katex'
 import rehypeRaw from 'rehype-raw'
@@ -83,3 +84,12 @@ export const Markdown = memo(function Markdown(props: { text: string; inline?: b
     </Wrap>
   )
 })
+
+/**
+ * AI 写的字和笔记：先去掉模型漏进来的标签（开头的「<answer>」、思考块、档位标记，@cn/ai-engines/shared 的 stripModelTags），再按上面的 Markdown 排。
+ * 划词解释的结果卡、右栏 AI 回答（@cn/ai-chat 经 aiChatHost 的 renderMarkdown）、划线笔记的悬停卡和点开的卡、左栏笔记都用这一个（task-8nwdq）。
+ * 已经存下的带标签的笔记只在显示时去掉，不改存的字。
+ */
+export function CleanMarkdown(props: { text: string; className?: string }) {
+  return <Markdown text={stripModelTags(props.text)} className={props.className} />
+}

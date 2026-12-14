@@ -26,7 +26,8 @@ import { cliEnv, findCli, INSTALL_HINT } from './cli'
 import { t } from './shared/i18n'
 import { RpcProcess } from './jsonrpc'
 import { type AcpCall, codexGate, geminiGate, type GateStep, opencodeGate, passGate } from './gate-map'
-import { ClaudeProc, firstLine, type GateHooks, MCP_NAME } from './claude-proc'
+import { CLAUDE_ENV, ClaudeProc, firstLine, type GateHooks, MCP_NAME } from './claude-proc'
+import { baseGone, ClaudeBases, claudeNeedsPrime, primeBase } from './claude-prime'
 
 export { MCP_NAME }
 
@@ -244,6 +245,12 @@ const CLAUDE_QUIET = new Set(['ToolSearch'])
  * 派子 Agent、交付页），有了 Bash 它会真去建任务、派子 Agent；hooks 每问一次都会跑；用户的 MCP（邮件、日历、交易账户）在不问人的
  * 模式下会直接动手。读 PDF 以前照 CN-89 读用户设置，2026-12-12 起也不读（task-9pkxa 已定 8），hooks 照样关掉。两种都 --strict-mcp-config：MCP 只接我们的。
  */
+/** 垫好的底（claude-prime.ts，task-42rth）：画布笔记、ParaRead 右栏问答这一路共用 */
+const claudeBases = new ClaudeBases()
+/** 底的 key 里不算的参数值：每次都不一样的临时文件、端口，想多久（每问自己给） */
+const VOLATILE = new Set(['--mcp-config', '--settings', '--effort', '--resume'])
+const stableArgs = (args: readonly string[]): string[] => args.map((a, i) => (i > 0 && VOLATILE.has(args[i - 1]!) ? '*' : a))
+
 export function claudeArgs(r: Pick<EngineRun, 'system' | 'appendSystem' | 'mcp' | 'model' | 'effort' | 'images' | 'keepSession' | 'readOnly' | 'fork' | 'omni'>, resume?: string, mcpConfig?: string, gate?: string): string[] {
   const omni = !!r.omni && (!r.mcp || !!mcpConfig)
   const args = [
@@ -437,22 +444,34 @@ export function claudeEngine(command?: string, prefix: string[] = []): Engine {
       // 上一问的常驻进程正在收尾（标准输入关了还没退、没有在跑的子 Agent）：等它退了再 --resume，不然两个进程写同一个会话
       const old = r.session ? lives.get(r.session) : undefined
       if (old && !old.closed && !old.retired) await old.exited
-      const once = async (resume: string | undefined): Promise<EngineOutcome> => {
+      /** 这一段对话从哪个垫好的底分出去（task-42rth）；分不出去时记成 false，重来时当场垫一句 */
+      let baseKey: string | null = null
+      const once = async (resume: string | undefined, useBase = true): Promise<EngineOutcome> => {
         const config = r.mcp ? mcpConfigFile(r.mcp) : null
         const hooks: GateHooks = { write: r.beforeWrite, tool: r.beforeTool }
         // 全能模式的 AI 对话：自己写文件前等软件点头（同一个文件同一时间只让一段对话写）
         const gate = r.omni && (r.beforeWrite || r.beforeTool) && !r.appendSystem && (!r.mcp || config) ? await writeGate(r.beforeWrite, r.beforeTool, hooks) : null
-        const args = [...prefix, ...claudeArgs(r, resume, config?.path, gate?.settings)]
-        if (stream && !args.includes('--input-format')) args.push('--input-format', 'stream-json')
         // 写进去的用户消息读到时回显（立即发送的那句据此写「第 N 步后」）
-        if (stream) args.push('--replay-user-messages')
+        const replay = stream ? ['--replay-user-messages'] : []
+        const fresh = [...prefix, ...claudeArgs(r, resume, config?.path, gate?.settings), ...replay]
+        // 新的一段对话、会漏的模型（Opus，claudeNeedsPrime）：从垫好的底分出去（claude-prime.ts，task-42rth），一次请求就答；
+        // 底按这一问的参数垫（同样的系统提示词、工具），一个模型、一份系统提示词、一个工作目录每天一个
+        const leaky = !resume && claudeNeedsPrime(r.model ?? CLAUDE_MODEL)
+        if (leaky && useBase) baseKey = ClaudeBases.key(['engine', r.model ?? CLAUDE_MODEL, r.system, r.cwd, ...stableArgs(fresh)])
+        const base = leaky && useBase && baseKey ? await claudeBases.get(baseKey, () => primeBase(exe, fresh, r.cwd, cliEnv(CLAUDE_ENV))) : null
+        const args = base ? [...prefix, ...claudeArgs({ ...r, fork: true }, base, config?.path, gate?.settings), ...replay] : fresh
+        // 底垫不成：第一问当场先垫一句，要用 stream-json 起
+        const prime = leaky && !base
+        const streamIn = stream || prime
+        if (streamIn && !args.includes('--input-format')) args.push('--input-format', 'stream-json')
         const text = withHistory(r, !resume)
         const p = new ClaudeProc({
           exe,
           args,
           cwd: r.cwd,
           live,
-          stream,
+          stream: streamIn,
+          prime,
           sig,
           hooks,
           ...(r.model ? { model: r.model } : {}),
@@ -467,19 +486,29 @@ export function claudeEngine(command?: string, prefix: string[] = []): Engine {
         procs.add(p)
         if (live) p.onSession = (id) => lives.set(id, p)
         try {
-          return await p.send(r, stream ? content(text) : r.images?.length ? claudeImageMessage(text, r.images) : text)
+          return await p.send(r, streamIn ? content(text) : r.images?.length ? claudeImageMessage(text, r.images) : text)
         } finally {
           // 一问一答：进程退出时已经收拾过；常驻的等它退出时收拾
           if (!live) await p.exited
         }
       }
-      if (!r.session) return once(undefined)
+      // 从底分出去时底的会话文件没了（清过 ~/.claude）：丢掉这个底，这一问当场垫一句
+      const fresh = async (): Promise<EngineOutcome> => {
+        try {
+          return await once(undefined)
+        } catch (e) {
+          if (r.signal.aborted || !baseKey || !baseGone(String((e as Error).message))) throw e
+          claudeBases.drop(baseKey)
+          return once(undefined, false)
+        }
+      }
+      if (!r.session) return fresh()
       try {
         return await once(r.session)
       } catch (e) {
         // 会话找不到了（清过 ~/.claude）：从头开一个，补上最近几轮
         if (r.signal.aborted || !/No conversation found|session|conversation/i.test(String((e as Error).message))) throw e
-        return once(undefined)
+        return fresh()
       }
     },
   }

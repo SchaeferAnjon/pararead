@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CONFUSED, DEFAULT_KINDS, DOUBT_MARK, highlightsOf, kindsJson, KINDS_FILE, linkTo, notePathFor, openConfused, parseReadAt, parseReadingNote, prop, READ_AT_FILE, upsertHighlight } from '@cn/format'
+import { CONFUSED, DEFAULT_KINDS, DOUBT_MARK, highlightsOf, kindsJson, KINDS_FILE, linkTo, notePathFor, openConfused, parseReadAt, parseReadingNote, prop, READ_AT_FILE, removeHlNote, upsertHighlight, upsertHlNote } from '@cn/format'
 
 vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
@@ -566,5 +566,111 @@ describe('框一块问的截图写进库（task-up6cz：0.2.7 笔记里有图的
     const imgs2 = imgsOf(readFileSync(join(other, w.note), 'utf8'), w.note)
     expect(imgs2).toHaveLength(1)
     expect(existsSync(join(other, imgs2[0]!.path))).toBe(true)
+  })
+})
+
+// 划线笔记搬进库（2026-12-14 用户定方案 B，task-8nwdq）：打开一篇时搬一次、单独一个提交、能撤回、数据库只读不删、库里已有的不覆盖、以库为准
+describe('划线笔记搬进配对笔记', () => {
+  beforeEach(() => addPaper('p1', 'H1', { root: vault, path: PDF }))
+  const OLD = '<answer>在这段里，**AffectiveROAD** 是作者用的数据集。\n\n- 13 次驾驶</answer>'
+
+  /** 旧版存下的：划线写进了笔记（有 hl），笔记只在数据库里 */
+  async function oldVersion(): Promise<Annotation> {
+    const a = save(ann('a1'))
+    saveAnnotation(db, { ...a, note: OLD })
+    await cn.settled()
+    return getAnnotation(db, 'a1')!
+  }
+
+  it('打开时搬一次：多一段「划线笔记」、去掉开头的 <answer>、单独一个提交；revert 以后回到原样，数据库原样留着', async () => {
+    const a = await oldVersion()
+    const before = note()
+    const head = git('rev-parse', 'HEAD').trim()
+    expect(cn.moveNotes('p1')).toBe(1)
+    await cn.settled()
+    expect(note()).toContain(`## 第 2 页 · 划线笔记\n- ==we selected the AffectiveROAD dataset== <!-- cn:hl-note=${a.hl} -->\n  在这段里，**AffectiveROAD** 是作者用的数据集。\n\n  - 13 次驾驶\n`)
+    expect(highlightsOf(note(), NOTE)[0]!.note).toBe('在这段里，**AffectiveROAD** 是作者用的数据集。\n\n- 13 次驾驶')
+    expect(git('rev-list', '--count', `${head}..HEAD`).trim()).toBe('1')
+    expect(git('log', '--format=%s', '-1')).toContain('ParaRead：把划线笔记搬进配对笔记 · Paper One（1 条）')
+    expect(git('show', '--stat', '--format=', 'HEAD').trim()).toMatch(/Paper One 笔记\.md \| \d+ \+{3,}/)
+    expect(getAnnotation(db, 'a1')!.note).toBe(OLD)
+    // 搬完照常读一遍库（打开时 syncFromNote 跟着跑）：库里的就是搬过去的样子，数据库不跟着改
+    cn.syncFromNote('p1', false)
+    expect(getAnnotation(db, 'a1')!.note).toBe(OLD)
+    // 搬过不再搬
+    expect(cn.moveNotes('p1')).toBe(0)
+    git('revert', '--no-edit', 'HEAD')
+    expect(note()).toBe(before)
+    cn.syncFromNote('p1', false)
+    expect(getAnnotation(db, 'a1')!.note).toBe(OLD)
+  })
+
+  it('库里已经有这一条（画布笔记那边写过）：不覆盖，按条合；之后以库为准', async () => {
+    const a = await oldVersion()
+    const md = note().replace(/\n*$/, `\n\n## 第 2 页 · 划线笔记\n- ==we selected the AffectiveROAD dataset== <!-- cn:hl-note=${a.hl} -->\n  画布笔记里写的\n`)
+    writeFileSync(join(vault, NOTE), md)
+    expect(cn.moveNotes('p1')).toBe(0)
+    expect(note()).toBe(md)
+    cn.syncFromNote('p1', false)
+    expect(getAnnotation(db, 'a1')!.note).toBe('画布笔记里写的')
+  })
+
+  it('笔记里有没解决的 Git 冲突：这次不搬，下次再试', async () => {
+    await oldVersion()
+    writeFileSync(join(vault, NOTE), note() + '\n<<<<<<< HEAD\n我的\n=======\n别人的\n>>>>>>> other\n')
+    const md = note()
+    expect(cn.moveNotes('p1')).toBe(0)
+    expect(note()).toBe(md)
+    writeFileSync(join(vault, NOTE), md.replace(/\n<<<<<<<[\s\S]*$/, '\n'))
+    expect(cn.moveNotes('p1')).toBe(1)
+  })
+
+  it('画布笔记那边把笔记清空（留一项、下面没有字）：ParaRead 跟着清空，不回头显示数据库里的旧字；撤回搬家那个提交照旧用数据库里的', async () => {
+    const a = await oldVersion()
+    expect(cn.moveNotes('p1')).toBe(1)
+    await cn.settled()
+    const moved = note()
+    // 画布笔记清空这一条（reading:hl:note 写空 = upsertHlNote 留空项）
+    writeFileSync(join(vault, NOTE), upsertHlNote(moved, { id: a.hl!, text: a.text, page: a.page! }, ''))
+    expect(note()).toContain(`<!-- cn:hl-note=${a.hl} -->`)
+    cn.syncFromNote('p1', false)
+    expect(getAnnotation(db, 'a1')!.note).toBe('')
+    // 再开一次也不搬回来
+    expect(cn.moveNotes('p1')).toBe(0)
+    // 对照：没清空、只撤回了搬家那个提交（库里没有这一项）时用数据库里的
+    writeFileSync(join(vault, NOTE), moved)
+    saveAnnotation(db, { ...getAnnotation(db, 'a1')!, note: OLD })
+    writeFileSync(join(vault, NOTE), removeHlNote(moved, a.hl!))
+    cn.syncFromNote('p1', false)
+    expect(getAnnotation(db, 'a1')!.note).toBe(OLD)
+  })
+
+  it('在 ParaRead 里清空笔记：库里那一条留空项（画布笔记也认成清空），新划的线不留空项', async () => {
+    const a = save(ann('a1'))
+    expect(note()).not.toContain('cn:hl-note=')
+    save({ ...a, note: '第一版' })
+    save({ ...getAnnotation(db, 'a1')!, note: '' })
+    expect(note()).toContain(`- ==we selected the AffectiveROAD dataset== <!-- cn:hl-note=${a.hl} -->\n`)
+    expect(highlightsOf(note(), NOTE)[0]!.note).toBe('')
+  })
+
+  it('在 ParaRead 里改笔记写进同一条；两边同时改：写之前重读文件，只换这一条，后写的赢、别的条不动', async () => {
+    const a = save(ann('a1'))
+    save({ ...a, note: '第一版' })
+    expect(highlightsOf(note(), NOTE)[0]!.note).toBe('第一版')
+    const b = save(ann('b1', { text: 'which has 13 drives' }))
+    save({ ...b, note: '另一条' })
+    // 画布笔记那边改了 a1 那一条
+    writeFileSync(join(vault, NOTE), note().replace('  第一版', '  画布笔记改的'))
+    cn.syncFromNote('p1', false)
+    expect(getAnnotation(db, 'a1')!.note).toBe('画布笔记改的')
+    // ParaRead 接着改 b1：a1 那一条照画布笔记改的留着
+    save({ ...getAnnotation(db, 'b1')!, note: '另一条改过' })
+    const hs = highlightsOf(note(), NOTE)
+    expect(hs.find((h) => h.text === 'we selected the AffectiveROAD dataset')!.note).toBe('画布笔记改的')
+    expect(hs.find((h) => h.text === 'which has 13 drives')!.note).toBe('另一条改过')
+    // ParaRead 后改 a1：后写的赢
+    save({ ...getAnnotation(db, 'a1')!, note: 'ParaRead 后改的' })
+    expect(highlightsOf(note(), NOTE).find((h) => h.text === 'we selected the AffectiveROAD dataset')!.note).toBe('ParaRead 后改的')
   })
 })
