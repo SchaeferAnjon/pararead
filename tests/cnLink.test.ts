@@ -34,8 +34,9 @@ let db: DB
 let cn: CnLink
 let settings: { cnVaults: CnVault[]; cnLastPlace: { root: string; folder: string } | null }
 
-// core.quotepath=false：中文路径照原样列出（CI 上没有这个全局设置，ls-files 会把中文写成 \\351… 转义）
-const git = (...a: string[]) => execFileSync('git', ['-c', 'core.quotepath=false', '-C', vault, ...a], { encoding: 'utf8' })
+// core.quotepath=false：中文路径照原样列出（CI 上没有这个全局设置，ls-files 会把中文写成 \\351… 转义）；
+// core.autocrlf=false：Windows 上 git 默认取出来换成 CRLF（revert 以后的笔记就和原来的不一样了）
+const git = (...a: string[]) => execFileSync('git', ['-c', 'core.quotepath=false', '-c', 'core.autocrlf=false', '-C', vault, ...a], { encoding: 'utf8' })
 
 function addPaper(id: string, hash: string, link: { root: string; path: string } | null, extra: Record<string, unknown> = {}): void {
   db.prepare("INSERT INTO papers (id, title, authors, tags, file_name, file_hash, page_count, created_at, vault, vault_path) VALUES (?, ?, '[]', '[]', ?, ?, 5, ?, ?, ?)").run(

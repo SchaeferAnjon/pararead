@@ -3,7 +3,8 @@
 // （开头就是用户看到的那句「抱歉…续写」），result 只有后一轮；第二次起一问一答答完。
 import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { createRequire } from 'node:module'
+import { delimiter, dirname, join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { CLAUDE_PRIME } from '@cn/ai-engines'
 import { ccStream, ccWarm, findClaude } from '../src/main/claudeCode'
@@ -243,7 +244,7 @@ describe('划词解释交给本机 Claude Code 的拼法（task-615my 排查过�
 // 整个回答只有「件 Note: Reply in Chinese.」一类（@cn/ai-engines test/fixtures/claude-firstturn-note-2.1.346.jsonl 是那次原样的流）。
 // 假的 claude 照这个样子：没垫过一句就答成那份，垫过就照 plan 答
 describe('本机 Claude Code：Opus 从垫好的底分出去（task-42rth）', () => {
-  const NOTE = readFileSync(join(__dirname, '../../../packages/ai-engines/test/fixtures/claude-firstturn-note-2.1.346.jsonl'), 'utf8')
+  const NOTE = readFileSync(join(dirname(createRequire(import.meta.url).resolve('@cn/ai-engines')), '../test/fixtures/claude-firstturn-note-2.1.346.jsonl'), 'utf8')
   const bases = () => (existsSync(join(bin, 'bases')) ? readFileSync(join(bin, 'bases'), 'utf8').trim().split('\n') : [])
   const sys = (s: string): ChatMsg[] => [
     { role: 'system', content: s },
